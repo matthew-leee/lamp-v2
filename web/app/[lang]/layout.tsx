@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { loadStorefrontData, readSiteCopy } from "@/lib/api";
+import { sanitizeMetadataCopy } from "@/lib/format";
 import { htmlLang, isLocale, t, ui, type Locale } from "@/lib/i18n";
 import { StorefrontProvider } from "@/components/storefront-context";
 import ExhibitionHeader from "@/components/exhibition-header";
@@ -24,25 +25,42 @@ export async function generateMetadata({
     config.brandName.trim() !== ""
       ? config.brandName
       : t(ui.defaultExhibitionTitle, locale);
+  // `{pieces}` stays available for legacy operator copy, but the RENDERED value
+  // passes through `sanitizeMetadataCopy`: a legacy `meta.home.*` row that still
+  // says "16 numbered pieces" / "16 件編號作品" (or carries a parallel-import
+  // provenance line) never reaches the browser tab, a search result or a social
+  // card — the clean localized exhibition copy is used instead (DROP-01 /
+  // TRUST-03, founder decision 2026-10-27: zero piece counters and zero
+  // provenance framing on client surfaces).
   const vars = { brand: displayBrand, pieces: catalogue.total_pieces };
-
-  const title = readSiteCopy(
-    siteContent,
-    "meta.home.title",
-    locale,
-    vars,
+  const fallbackTitle =
     locale === "zh-HK"
       ? `${displayBrand} | 典藏建築燈飾展`
-      : `${displayBrand} | Curated Architectural Lighting`,
-  );
-  const description = readSiteCopy(
-    siteContent,
-    "meta.home.description",
-    locale,
-    vars,
+      : `${displayBrand} | Curated Architectural Lighting`;
+  const fallbackDescription =
     locale === "zh-HK"
       ? `${displayBrand} 香港限量典藏設計展。`
-      : `${displayBrand} curated design exhibition, Hong Kong.`,
+      : `${displayBrand} curated design exhibition, Hong Kong.`;
+
+  const title = sanitizeMetadataCopy(
+    readSiteCopy(
+      siteContent,
+      "meta.home.title",
+      locale,
+      vars,
+      fallbackTitle,
+    ),
+    fallbackTitle,
+  );
+  const description = sanitizeMetadataCopy(
+    readSiteCopy(
+      siteContent,
+      "meta.home.description",
+      locale,
+      vars,
+      fallbackDescription,
+    ),
+    fallbackDescription,
   );
 
   return {
@@ -81,7 +99,6 @@ export default async function LocaleLayout({
       ? config.brandName
       : t(ui.defaultExhibitionTitle, locale);
   const vars = { brand: displayBrand, pieces: catalogue.total_pieces };
-  const disclosure = readSiteCopy(siteContent, "trust.disclosure", locale, vars);
   const location = readSiteCopy(
     siteContent,
     "footer.location",
@@ -139,34 +156,22 @@ export default async function LocaleLayout({
             brandNameNative={config.brandNameNative}
             brandLogoUrl={config.brandLogoUrl}
           />
-          <BagDrawer lang={locale} totalDropPieces={catalogue.total_pieces} />
+          <BagDrawer lang={locale} />
           <main>{children}</main>
           <footer className="no-print border-t border-[var(--border-hairline)] bg-[var(--surface-card)]">
             <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-5 py-12 sm:px-10 lg:flex-row lg:items-end">
-              <div className="max-w-3xl">
-                <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
-                  {displayBrand} · {location}
-                </p>
-                <p
-                  lang={htmlLang[locale]}
-                  className="mt-3 text-xs leading-relaxed text-[var(--text-secondary)]"
-                >
-                  {disclosure}
-                </p>
-              </div>
+              <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+                {displayBrand} · {location}
+              </p>
+              {/* Public footer surfaces only: the operator studio is reached
+                  directly at /admin, never advertised on the storefront. */}
               <div className="flex flex-wrap gap-6 text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                 <Link href={`/${locale}/orders`} className="hover:text-[var(--text-primary)]">
-                  {locale === "zh-HK" ? "訂單查詢" : "Order Lookup"}
+                  {t(ui.navOrderLookup, locale)}
                 </Link>
-                {locale === "zh-HK" ? (
-                  <Link href="/admin" className="hover:text-[var(--text-primary)]">
-                    後台管理
-                  </Link>
-                ) : (
-                  <Link href="/admin" className="hover:text-[var(--text-primary)]">
-                    Studio Admin
-                  </Link>
-                )}
+                <Link href={`/${locale}/contact`} className="hover:text-[var(--text-primary)]">
+                  {t(ui.navContact, locale)}
+                </Link>
               </div>
             </div>
           </footer>

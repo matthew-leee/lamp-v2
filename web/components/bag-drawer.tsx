@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
 import LampStage from "./lamp-stage";
-import { formatEditionBadge, formatMoney, formatProductTitle } from "@/lib/format";
+import { formatMoney, formatProductTitle } from "@/lib/format";
+import {
+  isValidEmailAddress,
+  isValidHkPhoneNumber,
+} from "@/lib/settings-validation";
 import {
   clearPendingAttemptKey,
   getOrCreatePendingAttemptKey,
@@ -14,13 +18,7 @@ import {
 } from "@/lib/recent-order";
 import { t, ui, type Locale } from "@/lib/i18n";
 
-export default function BagDrawer({
-  lang,
-  totalDropPieces,
-}: {
-  lang: Locale;
-  totalDropPieces: number;
-}) {
+export default function BagDrawer({ lang }: { lang: Locale }) {
   const {
     lit,
     bag,
@@ -79,6 +77,28 @@ export default function BagDrawer({
   async function handleCheckoutSubmit(e: FormEvent) {
     e.preventDefault();
     if (populatedItems.length === 0 || submitting) return;
+
+    // VALID-01: `type="email"` accepts `a@com` and `type="tel"` accepts any
+    // text, so both values are format-checked here before an order is created.
+    // The cart and every typed field stay untouched on failure — the shopper
+    // only has to correct the one invalid value.
+    if (!isValidEmailAddress(customerEmail)) {
+      setErrorMsg(
+        lang === "zh-HK"
+          ? "電郵地址格式不正確，請輸入完整的電郵地址（例如 collector@example.com）。已填寫的資料不會被清除。"
+          : "That email address looks incomplete. Please enter a full address such as collector@example.com — your details have been kept.",
+      );
+      return;
+    }
+    if (!isValidHkPhoneNumber(customerPhone)) {
+      setErrorMsg(
+        lang === "zh-HK"
+          ? "電話號碼格式不正確，請輸入 8 位香港電話號碼（可加 +852，例如 9123 4567）。已填寫的資料不會被清除。"
+          : "That phone number looks incomplete. Please enter an 8-digit Hong Kong number (an optional +852 prefix is fine), e.g. 9123 4567 — your details have been kept.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg(null);
 
@@ -268,11 +288,6 @@ export default function BagDrawer({
                   copy.colourway,
                   lang,
                 );
-                const badge = formatEditionBadge(
-                  product.pieces,
-                  totalDropPieces,
-                  lang,
-                );
                 return (
                   // `@container` per line item: the stepper + line total row
                   // measures THIS card's own inline width and stacks below
@@ -294,18 +309,13 @@ export default function BagDrawer({
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col justify-between">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                            {badge}
-                          </p>
-                          <Link
-                            href={`/${lang}/products/${slug}`}
-                            onClick={() => setBagOpen(false)}
-                            className="mt-0.5 block text-sm font-medium hover:underline"
-                          >
-                            {title}
-                          </Link>
-                        </div>
+                        <Link
+                          href={`/${lang}/products/${slug}`}
+                          onClick={() => setBagOpen(false)}
+                          className="block text-sm font-medium hover:underline"
+                        >
+                          {title}
+                        </Link>
                         <button
                           type="button"
                           onClick={() => removeFromBag(slug)}
@@ -450,12 +460,13 @@ export default function BagDrawer({
 
               <div className="flex flex-col gap-1">
                 <label htmlFor="bag-cust-addr" className="text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK" ? "香港送遞地址 *" : "Hong Kong Delivery Address *"}
+                  {lang === "zh-HK"
+                    ? "香港送遞地址（選填）"
+                    : "Hong Kong Delivery Address (Optional)"}
                 </label>
                 <textarea
                   id="bag-cust-addr"
                   rows={2}
-                  required
                   value={deliveryAddress}
                   onChange={(e) => setDeliveryAddress(e.target.value)}
                   placeholder={

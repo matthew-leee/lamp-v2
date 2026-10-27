@@ -973,7 +973,7 @@ mod tests {
             crud_request(
                 "PUT",
                 "/api/admin/settings/brand.name",
-                r#"{"value":"ATELIER"}"#,
+                r#"{"value":"KRONOS"}"#,
             ),
             StatusCode::SERVICE_UNAVAILABLE,
             DB_GATE,
@@ -1354,7 +1354,7 @@ mod tests {
                     .uri("/api/admin/settings/brand.name")
                     .header("content-type", "application/json")
                     .header("cookie", test_session_cookie())
-                    .body(Body::from(r#"{"value":"ATELIER"}"#.to_string()))
+                    .body(Body::from(r#"{"value":"KRONOS"}"#.to_string()))
                     .unwrap(),
             )
             .await
@@ -1574,7 +1574,7 @@ mod tests {
                     .uri("/api/orders/reserve")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"slug":"ph-2-1-table-chrome","quantity":17,"payment_method":"card","customer_name":"A","customer_email":"a@b.c"}"#
+                        r#"{"slug":"ph-2-1-table-chrome","quantity":17,"payment_method":"card","customer_name":"A","customer_email":"collector@example.com","customer_phone":"+852 9123 4567"}"#
                             .to_string(),
                     ))
                     .unwrap(),
@@ -1596,7 +1596,7 @@ mod tests {
                     .uri("/api/orders/reserve")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"slug":"ph-2-1-table-chrome","payment_method":"card","customer_name":"A","customer_email":"a@b.c"}"#
+                        r#"{"slug":"ph-2-1-table-chrome","payment_method":"card","customer_name":"A","customer_email":"collector@example.com","customer_phone":"+852 9123 4567"}"#
                             .to_string(),
                     ))
                     .unwrap(),

@@ -9,7 +9,7 @@ import {
   type CatalogueProduct,
   type PublicOrderItem,
 } from "@/lib/api";
-import { formatEditionBadge, formatMoney, formatProductTitle } from "@/lib/format";
+import { formatMoney, formatProductTitle } from "@/lib/format";
 import { htmlLang, t, ui, type Locale } from "@/lib/i18n";
 
 /**
@@ -32,6 +32,13 @@ export interface PublicOrderData {
   fps_reference: string;
   expires_at: string;
   created_at: string;
+  /**
+   * OPTIONAL end to end (VAL-02): the cart drawer / PDP checkout collect it as
+   * a convenience, never a requirement, so it can be "" on an order — and a
+   * public order payload may omit it entirely. The Collector's Pass renders the
+   * localized concierge note instead of a blank line in that case.
+   */
+  delivery_address?: string | null;
   items?: PublicOrderItemData[];
   email_receipt?: {
     subject: string;
@@ -44,7 +51,11 @@ interface CheckoutSettlementClientProps {
   initialOrder: PublicOrderData;
   product: CatalogueProduct | null;
   allProducts?: CatalogueProduct[];
-  totalPieces: number;
+  /**
+   * Retained so the existing checkout route keeps its explicit contract; the
+   * founder-approved UI no longer renders any piece-count badge from it.
+   */
+  totalPieces?: number;
   brandName: string;
   whatsappNumber: string | null;
   fpsId?: string | null;
@@ -79,7 +90,6 @@ export default function CheckoutSettlementClient({
   initialOrder,
   product,
   allProducts = [],
-  totalPieces,
   brandName,
   fpsId = null,
   fpsAccountName = null,
@@ -90,9 +100,17 @@ export default function CheckoutSettlementClient({
 }: CheckoutSettlementClientProps) {
   const { lit, refreshStock } = useStorefront();
   const [order, setOrder] = useState<PublicOrderData>(initialOrder);
-  const [countdown, setCountdown] = useState(() =>
-    formatRemainingTime(initialOrder.expires_at),
-  );
+  // G-02: `formatRemainingTime` reads `Date.now()`, so calling it while the
+  // server renders (or during hydration) produces a different `mm:ss` string
+  // than the one in the server HTML whenever a second boundary is crossed in
+  // between — React then reports a hydration mismatch and throws the tree
+  // away. The first paint is therefore deliberately DETERMINISTIC (`--:--`),
+  // and the real remaining time is computed from the effect below, which only
+  // runs on the client after hydration has committed.
+  const [countdown, setCountdown] = useState<{
+    expired: boolean;
+    label: string;
+  }>(() => ({ expired: false, label: "--:--" }));
 
   // Card payment inputs
   const [cardholderName, setCardholderName] = useState("ALEX CHAN");
@@ -114,9 +132,11 @@ export default function CheckoutSettlementClient({
   const [confirmCancel, setConfirmCancel] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCountdown(formatRemainingTime(order.expires_at));
-    }, 1000);
+    const tick = () => setCountdown(formatRemainingTime(order.expires_at));
+    // Fill the hold countdown immediately on mount instead of waiting 1 s, so
+    // the placeholder never lingers once the client has hydrated.
+    tick();
+    const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
   }, [order.expires_at]);
 
@@ -199,14 +219,10 @@ export default function CheckoutSettlementClient({
     const title = found
       ? formatProductTitle(found.model, copy.model_alt, copy.colourway, lang)
       : it.product_slug;
-    const badge = found
-      ? formatEditionBadge(found.pieces, totalPieces, lang)
-      : "";
     return {
       ...it,
       product: found,
       title,
-      badge,
     };
   });
 
@@ -214,6 +230,10 @@ export default function CheckoutSettlementClient({
     ui.orderStatusMap[order.status] ?? ui.orderStatusMap.reserved!;
   const isPaid = order.status === "paid" || order.status === "fulfilled";
   const isReserved = order.status === "reserved";
+  // VAL-02: an address is a convenience, not a checkout requirement, so an
+  // order without one is a normal outcome — the pass says so out loud instead of
+  // printing an empty row the customer cannot interpret.
+  const deliveryAddress = (order.delivery_address ?? "").trim();
 
   async function reloadOrder() {
     const res = await fetch(
@@ -523,11 +543,6 @@ export default function CheckoutSettlementClient({
                       >
                         <div>
                           <h2 className="font-display text-xl">{it.title}</h2>
-                          {it.badge && (
-                            <p className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                              {it.badge}
-                            </p>
-                          )}
                         </div>
                         <span className="tabular-nums font-mono text-sm">
                           × {it.quantity}
@@ -962,12 +977,7 @@ export default function CheckoutSettlementClient({
                     </div>
                   )}
                   <div className="flex min-w-0 flex-1 flex-col justify-center">
-                    {it.badge && (
-                      <p className="text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                        {it.badge}
-                      </p>
-                    )}
-                    <h3 className="mt-0.5 font-display text-base">{it.title}</h3>
+                    <h3 className="font-display text-base">{it.title}</h3>
                     <div className="mt-1 flex flex-col gap-0.5 text-xs text-[var(--text-secondary)] @[15rem]:flex-row @[15rem]:items-baseline @[15rem]:justify-between">
                       <span className="tabular-nums">
                         {formatMoney(it.unit_price_cents, order.currency)} ×{" "}
@@ -988,6 +998,21 @@ export default function CheckoutSettlementClient({
                   {lang === "zh-HK" ? "香港專人送遞" : "Hong Kong Delivery"}
                 </dt>
                 <dd>{lang === "zh-HK" ? "免費送遞" : "Complimentary"}</dd>
+              </div>
+              {/* Intrinsic two-part row: the label keeps its own width, the
+                  value absorbs the rest and wraps, so a long address never
+                  widens the pass and no magic max-width is required. */}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <dt className="shrink-0 text-[var(--text-secondary)]">
+                  {lang === "zh-HK" ? "送遞地址" : "Delivery Address"}
+                </dt>
+                <dd className="min-w-0 flex-1 text-right break-words">
+                  {deliveryAddress !== ""
+                    ? deliveryAddress
+                    : lang === "zh-HK"
+                      ? "專人將透過 WhatsApp / 電話與你確認送遞地址"
+                      : "Our concierge will confirm your delivery address via WhatsApp / phone"}
+                </dd>
               </div>
               {order.fps_reference && (
                 <div className="flex justify-between">
@@ -1015,7 +1040,9 @@ export default function CheckoutSettlementClient({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Sent Email Notification Preview"
+          aria-label={
+            lang === "zh-HK" ? "電郵收據預覽" : "Email Receipt Preview"
+          }
           className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowEmailModal(false);

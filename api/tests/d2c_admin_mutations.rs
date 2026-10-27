@@ -703,6 +703,102 @@ fn settings_round_trip_presence_wins_empty_override_and_delete_revert() {
     );
 }
 
+/// The four contact-channel keys are part of the public contract: each one is
+/// admin-writable, publicly readable through `GET /api/settings`, and accepts
+/// the EMPTY override as its explicit OFF state (the storefront then renders no
+/// channel at all instead of a dead link). Probe values are never real handles.
+#[test]
+fn contact_channel_settings_are_admin_writable_and_publicly_served() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "mut_contact_settings");
+    db.apply_migrations();
+    let state = boot_mutations(&db);
+    let cookie = minted_session_cookie(&state);
+    let router = admin_router(state);
+
+    // DETERMINISM: the pre-write serving state, never an absolute default.
+    let before = served_settings(&db, &router, &cookie);
+    let probes = [
+        ("contact.email", "concierge@example.com"),
+        ("contact.facebook", "https://www.facebook.com/example-page"),
+        (
+            "contact.instagram",
+            "https://www.instagram.com/example-studio",
+        ),
+        (
+            "contact.carousell",
+            "https://www.carousell.com/example-studio",
+        ),
+    ];
+
+    for (key, value) in probes {
+        let uri = format!("/api/admin/settings/{key}");
+
+        // (1) The override lands in the row AND is served publicly.
+        let (status, body) = call(
+            &db,
+            &router,
+            &cookie,
+            Method::PUT,
+            &uri,
+            &setting_json(value),
+        );
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "writing {key} must be accepted: {body}"
+        );
+        assert_eq!(
+            settings_row(&db, key),
+            Some((key.to_string(), value.to_string())),
+            "the settings row must carry exactly the written value for {key}"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!(value)),
+            "GET /api/settings must serve {key}"
+        );
+
+        // (2) The empty override is the explicit OFF state: present and empty.
+        let (status, body) = call(&db, &router, &cookie, Method::PUT, &uri, &setting_json(""));
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "the empty override of {key} must be accepted: {body}"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!("")),
+            "the OFF state of {key} must be served as present-and-empty"
+        );
+
+        // (3) Delete reverts to EXACTLY the pre-write snapshot.
+        let (status, body) = call(&db, &router, &cookie, Method::DELETE, &uri, "");
+        assert_eq!(status, StatusCode::OK, "deleting {key} must succeed");
+        assert_eq!(body, OK_BODY);
+        assert_eq!(
+            settings_row(&db, key),
+            None,
+            "the {key} override row must be gone after the delete"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie),
+            before,
+            "after deleting the {key} override the endpoint must serve the \
+             pre-write state again"
+        );
+    }
+
+    // Every accepted write audited exactly once: value, empty, delete x 4 keys.
+    assert_eq!(
+        audit_rows(&db).len(),
+        probes.len() * 3,
+        "each accepted contact-settings write must write exactly one audit row"
+    );
+}
+
 /// The second company key with a value SHAPE (`currency`: `^[A-Z]{3}$`, the
 /// only validated value form in `validate_setting`): snapshot -> the valid
 /// form lands and serves -> the invalid form is rejected with the exact body

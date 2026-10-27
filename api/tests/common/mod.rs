@@ -108,6 +108,7 @@ const MIGRATIONS: &[&str] = &[
     "0006_orders_reservations.sql",
     "0007_multi_sku_fps_media.sql",
     "0008_payment_email_session_hardening.sql",
+    "0009_clean_parallel_import_copy.sql",
 ];
 
 /// Where the migration files live on disk, resolved at compile time so the

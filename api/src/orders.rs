@@ -128,9 +128,12 @@ fn default_order_item_art_hue() -> i32 {
 
 /// `POST /api/orders/reserve` body. Supports both single-SKU (`slug` +
 /// `quantity`) and multi-SKU Shopping Cart (`items: [{ slug, quantity }]`)
-/// requests (`CART-01`). `quantity`, `customer_phone` and `delivery_address`
-/// may be omitted (defaults below). No price field exists here on purpose —
-/// see the module docs: money comes from the DB.
+/// requests (`CART-01`). `quantity` and `delivery_address` may be omitted
+/// (defaults below; the delivery address is optional everywhere on the site).
+/// `customer_phone` defaults to `""` for wire-compatibility but must pass
+/// [`is_valid_hk_phone`], so a client that omits it is refused — and
+/// `customer_email` must pass [`is_valid_email`]. No price field exists here
+/// on purpose — see the module docs: money comes from the DB.
 ///
 /// `locale` remembers the customer's storefront language ("en" / "zh-HK",
 /// LANG-01) on the order row so every later email speaks it; `idempotency_key`
@@ -513,9 +516,92 @@ pub fn normalized_reservation_items(
     Ok(merged)
 }
 
+/// Email SHAPE check for every customer-facing email input (founder finding:
+/// "i type a@com and i passed the check"). Deliverability is still the mail
+/// gateway's question — this only refuses strings that cannot be an address:
+///
+/// * no NUL, no whitespace anywhere (after trimming the outer padding),
+/// * exactly one `@`, with a NON-EMPTY local part and domain,
+/// * local part may not start or end with `.` and may not contain `..`,
+/// * domain needs at least one `.` (so a bare `a@com` is refused), no empty
+///   labels (`a@b..co`, trailing dot), no label starting or ending with `-`,
+/// * the final (TLD) label must be at least 2 ASCII alphabetic characters, so
+///   `a@b.c` and `a@b.c0m` are refused while `a@b.co` passes.
+///
+/// Pure (no I/O, no shared state) so the reservation endpoint and its tests
+/// exercise the exact same rule; the web tier applies the same rule client-side.
+pub fn is_valid_email(raw: &str) -> bool {
+    let email = raw.trim();
+    if email.is_empty() || email.contains('\0') || email.chars().any(char::is_whitespace) {
+        return false;
+    }
+    // Split once: a second '@' lands in the domain and is refused below.
+    let Some((local, domain)) = email.split_once('@') else {
+        return false;
+    };
+    if local.is_empty()
+        || domain.is_empty()
+        || domain.contains('@')
+        || local.starts_with('.')
+        || local.ends_with('.')
+        || local.contains("..")
+    {
+        return false;
+    }
+    if !domain.contains('.') {
+        return false;
+    }
+    let labels: Vec<&str> = domain.split('.').collect();
+    if labels.iter().any(|label| label.is_empty()) {
+        return false;
+    }
+    // A TLD of one character (`a@b.c`) or a non-alphabetic one (`a@b.c0m`)
+    // is not a real top-level domain; both are typing mistakes.
+    let tld = labels.last().copied().unwrap_or("");
+    if tld.len() < 2 || !tld.chars().all(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    labels
+        .iter()
+        .all(|label| !label.starts_with('-') && !label.ends_with('-'))
+}
+
+/// Hong Kong phone SHAPE check for every phone input (founder finding: "i type
+/// \"a\" and got passed. need to be a valid phone number of hk"):
+///
+/// * trim, then drop spaces, hyphens and parentheses (typed formatting),
+/// * drop an optional `+852` / `852` country prefix,
+/// * require EXACTLY 8 ASCII digits whose first digit is `2`-`9` (the live HK
+///   numbering ranges; `0`/`1` are not assignable to a subscriber number).
+///
+/// So `91234567`, `9123 4567`, `+852 6123-4567` and `2123 4567` pass while
+/// `a`, `12345`, `12345678` and `01234567` are refused.
+pub fn is_valid_hk_phone(raw: &str) -> bool {
+    let compact: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '-' | '(' | ')'))
+        .collect();
+    // Only strip the prefix when it really is the country code: an 8-digit
+    // local number starting with `852` (e.g. `8523 4567`) keeps its digits.
+    let national = if let Some(rest) = compact.strip_prefix("+852") {
+        rest
+    } else if compact.len() == 11 && compact.starts_with("852") {
+        &compact[3..]
+    } else {
+        compact.as_str()
+    };
+    let bytes = national.as_bytes();
+    bytes.len() == 8 && bytes.iter().all(u8::is_ascii_digit) && matches!(bytes[0], b'2'..=b'9')
+}
+
 /// Field rules for [`CreateReservationRequest`]. Every text field is NUL-free
 /// (Postgres TEXT cannot hold a NUL; a 503 from the DB would be the wrong
-/// answer to a client mistake) and the required ones are non-empty.
+/// answer to a client mistake), the required ones are non-empty, `customer_email`
+/// and `customer_phone` must have a usable shape ([`is_valid_email`],
+/// [`is_valid_hk_phone`]) and `delivery_address` stays OPTIONAL (founder
+/// finding: every address input is optional across the site) — an empty address
+/// is valid, a NUL byte is not.
 pub fn validate_reservation(req: &CreateReservationRequest) -> Result<(), String> {
     normalized_reservation_items(req)?;
     if !matches!(req.payment_method.as_str(), "card" | "fps") {
@@ -528,13 +614,17 @@ pub fn validate_reservation(req: &CreateReservationRequest) -> Result<(), String
         return Err("customer_name is required".to_string());
     }
     reject_nul("customer_name", &req.customer_name)?;
-    // Shape check only (an "@" somewhere): deliverability is the mail
-    // gateway's question, not this endpoint's.
-    if !req.customer_email.contains('@') {
-        return Err("customer_email must contain @".to_string());
-    }
+    // NUL first so the (more specific) NUL contract keeps its own message;
+    // then the shape check.
     reject_nul("customer_email", &req.customer_email)?;
+    if !is_valid_email(&req.customer_email) {
+        return Err("customer_email must be a valid email address".to_string());
+    }
     reject_nul("customer_phone", &req.customer_phone)?;
+    if !is_valid_hk_phone(&req.customer_phone) {
+        return Err("customer_phone must be a valid Hong Kong phone number".to_string());
+    }
+    // Delivery address is OPTIONAL (empty is fine); only a NUL byte is refused.
     reject_nul("delivery_address", &req.delivery_address)?;
     // An idempotency key is OPTIONAL (older clients send none), but when
     // present and non-blank it must be a usable ledger key: NUL-free (it is
@@ -2417,7 +2507,7 @@ mod tests {
             payment_method: "card".to_string(),
             customer_name: "Ada Buyer".to_string(),
             customer_email: "ada@example.com".to_string(),
-            customer_phone: "+852 0000 0000".to_string(),
+            customer_phone: "+852 9123 4567".to_string(),
             delivery_address: "1 Test Road".to_string(),
             locale: "en".to_string(),
             idempotency_key: None,
@@ -2441,24 +2531,130 @@ mod tests {
         assert_eq!(validate_reservation(&req), Ok(()));
         req.payment_method = "fps".to_string();
         assert_eq!(validate_reservation(&req), Ok(()));
-        // Optional fields may stay empty.
-        req.customer_phone = String::new();
+        // The delivery address is OPTIONAL (every address input on the site is):
+        // an empty address is a valid reservation.
         req.delivery_address = String::new();
         assert_eq!(validate_reservation(&req), Ok(()));
+        // The phone is NOT optional, but its formatting is free: a bare local
+        // number without the +852 prefix is accepted.
+        req.customer_phone = "2123 4567".to_string();
+        assert_eq!(validate_reservation(&req), Ok(()));
+        req.customer_phone = String::new();
+        assert_eq!(
+            validate_reservation(&req),
+            Err(PHONE_SHAPE_ERR.to_string()),
+            "an empty phone is not a HK phone number"
+        );
     }
 
     #[test]
     fn reservation_json_defaults_the_optional_fields() {
-        let parsed: CreateReservationRequest = serde_json::from_str(
-            r#"{"slug":"s","payment_method":"fps","customer_name":"A","customer_email":"a@b.c"}"#,
+        let mut parsed: CreateReservationRequest = serde_json::from_str(
+            r#"{"slug":"s","payment_method":"fps","customer_name":"A","customer_email":"a@b.co"}"#,
         )
         .expect("body must parse");
         assert_eq!(parsed.quantity, 1);
-        assert_eq!(parsed.customer_phone, "");
-        assert_eq!(parsed.delivery_address, "");
+        assert_eq!(parsed.customer_phone, "", "phone defaults to empty");
+        assert_eq!(parsed.delivery_address, "", "address defaults to empty");
         assert_eq!(parsed.locale, "en");
         assert_eq!(parsed.idempotency_key, None);
+        // The serde default is still an EMPTY phone, which is not a HK phone:
+        // a client that omits the field is refused with the shape error.
+        assert_eq!(
+            validate_reservation(&parsed),
+            Err(PHONE_SHAPE_ERR.to_string())
+        );
+        parsed.customer_phone = "9123 4567".to_string();
         assert_eq!(validate_reservation(&parsed), Ok(()));
+    }
+
+    /// The exact `customer_email`/`customer_phone` error bodies (a client
+    /// contract, compared byte-for-byte by the suites below).
+    const EMAIL_SHAPE_ERR: &str = "customer_email must be a valid email address";
+    const PHONE_SHAPE_ERR: &str = "customer_phone must be a valid Hong Kong phone number";
+
+    #[test]
+    fn is_valid_email_accepts_real_addresses() {
+        for good in [
+            "collector@example.com",
+            "a@b.co",
+            "ada@example.com",
+            "ada.lovelace+orders@mail.example.org",
+            "  ada@example.com  ", // outer padding is trimmed
+            "ADA@EXAMPLE.COM",
+        ] {
+            assert!(is_valid_email(good), "{good:?} must be a valid email");
+        }
+    }
+
+    #[test]
+    fn is_valid_email_rejects_missing_tld_and_bad_shapes() {
+        for (bad, why) in [
+            ("", "empty"),
+            ("   ", "blank"),
+            ("a", "no @ at all"),
+            ("a@com", "domain has no dot (founder report)"),
+            ("a@b", "domain has no dot"),
+            ("a@b.c", "one-character TLD"),
+            ("a@b.c0m", "non-alphabetic TLD"),
+            ("a@b.c0", "digit in the TLD"),
+            ("@example.com", "empty local part"),
+            ("a@", "empty domain"),
+            (".ada@example.com", "local starts with a dot"),
+            ("ada.@example.com", "local ends with a dot"),
+            ("ada..b@example.com", "double dot in the local part"),
+            ("ada@example..com", "empty domain label"),
+            ("ada@example.com.", "trailing dot = empty TLD label"),
+            ("ada@.example.com", "leading empty domain label"),
+            ("ada@-example.com", "domain label starts with a hyphen"),
+            ("ada@example-.com", "domain label ends with a hyphen"),
+            ("ada@@example.com", "two @ signs"),
+            ("ada lovelace@example.com", "whitespace inside"),
+            ("ada@exa mple.com", "whitespace inside the domain"),
+            ("ada@example.com\u{0}", "NUL byte"),
+        ] {
+            assert!(!is_valid_email(bad), "{bad:?} must be refused ({why})");
+        }
+    }
+
+    #[test]
+    fn is_valid_hk_phone_accepts_hk_shapes() {
+        // Live HK subscriber ranges start 2-9; the country prefix and typed
+        // separators are optional.
+        for good in [
+            "91234567",
+            "9123 4567",
+            "+852 6123-4567",
+            "2123 4567",
+            "+85291234567",
+            "85291234567",
+            "(852) 9123-4567",
+            "  9123 4567  ",
+            "8523 4567", // a LOCAL number that starts with 852
+        ] {
+            assert!(is_valid_hk_phone(good), "{good:?} must be a valid HK phone");
+        }
+    }
+
+    #[test]
+    fn is_valid_hk_phone_rejects_bad_shapes() {
+        for (bad, why) in [
+            ("", "empty"),
+            ("   ", "blank"),
+            ("a", "not a number (founder report)"),
+            ("12345", "too short"),
+            ("12345678", "starts with 1 (not a subscriber range)"),
+            ("01234567", "starts with 0 (not a subscriber range)"),
+            ("9123456", "seven digits"),
+            ("912345678", "nine digits"),
+            ("+852 1234 5678", "starts with 1"),
+            ("+852", "the prefix alone"),
+            ("+1 415 555 0100", "not a HK country code"),
+            ("9123 456a", "letter inside"),
+            ("9123 4567\u{0}", "NUL byte"),
+        ] {
+            assert!(!is_valid_hk_phone(bad), "{bad:?} must be refused ({why})");
+        }
     }
 
     #[test]
@@ -2567,11 +2763,13 @@ mod tests {
             ),
             (
                 |r| r.customer_email = "no-at-sign".to_string(),
-                "customer_email must contain @",
+                EMAIL_SHAPE_ERR,
             ),
+            (|r| r.customer_email = String::new(), EMAIL_SHAPE_ERR),
+            (|r| r.customer_email = "a@com".to_string(), EMAIL_SHAPE_ERR),
             (
-                |r| r.customer_email = String::new(),
-                "customer_email must contain @",
+                |r| r.customer_email = "ada@example".to_string(),
+                EMAIL_SHAPE_ERR,
             ),
             (
                 |r| r.customer_email = "a@b\u{0}.c".to_string(),
@@ -2581,6 +2779,17 @@ mod tests {
                 |r| r.customer_phone = "+852\u{0}".to_string(),
                 "customer_phone contains a NUL byte",
             ),
+            (|r| r.customer_phone = "a".to_string(), PHONE_SHAPE_ERR),
+            (|r| r.customer_phone = "12345".to_string(), PHONE_SHAPE_ERR),
+            (
+                |r| r.customer_phone = "12345678".to_string(),
+                PHONE_SHAPE_ERR,
+            ),
+            (
+                |r| r.customer_phone = "01234567".to_string(),
+                PHONE_SHAPE_ERR,
+            ),
+            (|r| r.customer_phone = String::new(), PHONE_SHAPE_ERR),
             (
                 |r| r.delivery_address = "x\u{0}y".to_string(),
                 "delivery_address contains a NUL byte",

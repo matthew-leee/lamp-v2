@@ -681,3 +681,61 @@ test("admin layout: header and main keep mobile-safe inline padding (W1-D)", () 
     );
   }
 });
+
+test("contact page: 44px channel actions, mobile-first grid and no magic widths (W4-B)", () => {
+  const file = "app/[lang]/contact/page.tsx";
+  const source = readSource(file);
+  const elements = elementTags(source);
+
+  // Every configured channel renders the SAME action template, so one element
+  // must carry the >= 44px block floor and the full card width.
+  const actions = elements.filter(({ className }) => {
+    const tokens = classTokens(className);
+    return (
+      tokens.includes("min-h-11") &&
+      tokens.includes("w-full") &&
+      tokens.includes("inline-flex")
+    );
+  });
+  assert.equal(
+    actions.length,
+    1,
+    "the channel CTA must be one shared template used by all five channels",
+  );
+  assertBlockFloor(file, actions[0], 44, "contact channel CTA");
+
+  // No fixed inline widths anywhere on the page: the cards must size from the
+  // 320px phone column up, not from a desktop pixel guess.
+  for (const { className, line } of elements) {
+    assert.doesNotMatch(
+      className,
+      /(?:^|\s)w-\[\d/,
+      `${file}:${line} must not hardcode an inline pixel width`,
+    );
+    assert.doesNotMatch(
+      className,
+      /overflow-x-hidden|(?:^|\s)overflow-hidden/,
+      `${file}:${line} must never mask horizontal overflow`,
+    );
+  }
+
+  // Mobile-first: a single column that may only become 2-up from `sm`.
+  const grid = elements.find(({ className }) => {
+    const tokens = classTokens(className);
+    return tokens.includes("grid-cols-1") && tokens.includes("sm:grid-cols-2");
+  });
+  assert.ok(grid, `${file} must start as a 1-column phone grid`);
+
+  // Long handles / numbers wrap inside their card instead of widening the page.
+  const wrappers = elements.filter(({ className }) =>
+    classTokens(className).includes("break-words"),
+  );
+  assert.ok(wrappers.length > 0, `${file} must wrap long contact values`);
+
+  // Truthful page padding at 320px and on desktop.
+  const root = tagAtStart(source, "<div className=\"mx-auto");
+  const mobile = inlinePaddingPx(root.className, "base");
+  const desktop = inlinePaddingPx(root.className, "sm");
+  assert.ok(mobile >= 16, `${file}:${root.line} needs >= 16px phone padding (found ${mobile})`);
+  assert.ok(desktop >= 40, `${file}:${root.line} needs >= 40px desktop padding (found ${desktop})`);
+});

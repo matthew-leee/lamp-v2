@@ -1,0 +1,31 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 64 64"
+  width="64"
+  height="64"
+  role="img"
+  aria-label="Architectural lamp with halo"
+>
+  <title>Architectural lamp with halo</title>
+  <!--
+    G-01 brand-neutral storefront icon. A charcoal tile with a bone dome shade,
+    stem and plinth, the warm 2700K glow spilling from the shade opening, and two
+    concentric Daylight halo arcs — the exhibition's two atmospheres in one mark.
+    Drawn with flat fills and a hairline stroke only, so it stays legible at 16px.
+  -->
+  <rect width="64" height="64" rx="14" fill="#1e1b18" />
+  <g
+    fill="none"
+    stroke="#e59a32"
+    stroke-width="1.6"
+    stroke-linecap="round"
+    opacity="0.85"
+  >
+    <path d="M12 31a20 20 0 0 1 40 0" />
+    <path d="M17.5 31a14.5 14.5 0 0 1 29 0" />
+  </g>
+  <path d="M19.5 32.5a12.5 12.5 0 0 1 25 0Z" fill="#f6f1eb" />
+  <ellipse cx="32" cy="33.4" rx="8.6" ry="2.1" fill="#e59a32" />
+  <rect x="30.4" y="33" width="3.2" height="10" rx="1.6" fill="#f6f1eb" />
+  <rect x="23.5" y="43" width="17" height="3" rx="1.5" fill="#f6f1eb" />
+</svg>

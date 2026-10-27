@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { loadStorefrontData, readSiteCopy } from "@/lib/api";
-import { formatProductTitle } from "@/lib/format";
+import { formatProductTitle, sanitizeMetadataCopy } from "@/lib/format";
 import { isLocale, t, ui, type Locale } from "@/lib/i18n";
 import ProductStoryClient from "@/components/product-story-client";
 
@@ -45,12 +45,21 @@ export async function generateMetadata({
     pieces: catalogue.total_pieces,
     subject: displayTitle,
   };
-  const description = readSiteCopy(
-    siteContent,
-    "meta.product.descriptionTemplate",
-    locale,
-    vars,
-    `${displayTitle} · ${displayBrand}`,
+  // Same metadata gate as the home route: the seeded template still says "A
+  // numbered piece of the … opening drop", which is a piece COUNT framing the
+  // storefront no longer renders (DROP-01, founder decision 2026-10-27), so the
+  // clean `title · brand` description is used whenever the template needs
+  // sanitizing.
+  const descriptionFallback = `${displayTitle} · ${displayBrand}`;
+  const description = sanitizeMetadataCopy(
+    readSiteCopy(
+      siteContent,
+      "meta.product.descriptionTemplate",
+      locale,
+      vars,
+      descriptionFallback,
+    ),
+    descriptionFallback,
   );
 
   return {
@@ -119,8 +128,9 @@ export default async function ProductStoryPage({
     subject: displayTitle,
   };
 
+  // TRUST-03 founder decision: the PDP no longer renders a "parallel-import"
+  // provenance block at all, so that CMS key is not resolved here.
   const copy = {
-    disclosure: readSiteCopy(siteContent, "trust.disclosure", locale, vars),
     warrantyPending: readSiteCopy(siteContent, "warranty.pending", locale, vars),
     enquiryMessage: readSiteCopy(
       siteContent,
@@ -169,7 +179,6 @@ export default async function ProductStoryPage({
         lang={locale}
         product={product}
         siblings={siblings}
-        totalPieces={catalogue.total_pieces}
         currency={config.currency}
         whatsappNumber={config.whatsappNumber}
         copy={copy}

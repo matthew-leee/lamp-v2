@@ -66,6 +66,11 @@ export interface SiteConfig {
   brandLogoUrl: string | null;
   siteUrl: string;
   whatsappNumber: string | null;
+  /** Published contact channels rendered by `/[lang]/contact`. */
+  contactEmail: string | null;
+  facebookUrl: string | null;
+  instagramUrl: string | null;
+  carousellUrl: string | null;
   currency: string;
   gaMeasurementId: string | null;
   gscVerification: string | null;
@@ -124,6 +129,29 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     "contact.whatsapp",
     process.env.NEXT_PUBLIC_WHATSAPP_NUMBER,
   );
+  // CON-01: the contact channels are public settings with the same
+  // presence-wins layering as every other storefront value — an admin override
+  // beats the bootstrap env default, and an EMPTY override means "hidden".
+  const contactEmail = resolveLayered(
+    overrides,
+    "contact.email",
+    process.env.NEXT_PUBLIC_CONTACT_EMAIL,
+  );
+  const facebookUrl = resolveLayered(
+    overrides,
+    "contact.facebook",
+    process.env.NEXT_PUBLIC_FACEBOOK_URL,
+  );
+  const instagramUrl = resolveLayered(
+    overrides,
+    "contact.instagram",
+    process.env.NEXT_PUBLIC_INSTAGRAM_URL,
+  );
+  const carousellUrl = resolveLayered(
+    overrides,
+    "contact.carousell",
+    process.env.NEXT_PUBLIC_CAROUSELL_URL,
+  );
   const currency =
     resolveLayered(overrides, "currency", process.env.NEXT_PUBLIC_CURRENCY) ?? "HKD";
   const rawGa = resolveLayered(
@@ -159,6 +187,10 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     brandLogoUrl,
     siteUrl,
     whatsappNumber,
+    contactEmail,
+    facebookUrl,
+    instagramUrl,
+    carousellUrl,
     currency,
     gaMeasurementId,
     gscVerification,

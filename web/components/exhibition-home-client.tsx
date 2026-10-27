@@ -1,41 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useStorefront } from "./storefront-context";
 import LampStage from "./lamp-stage";
 import type { CatalogueProduct } from "@/lib/api";
 import {
-  buildWhatsAppUrl,
-  formatEditionBadge,
+  formatDesignYear,
   formatMoney,
   formatProductTitle,
+  sanitizeFramingCopy,
 } from "@/lib/format";
+import { orderHeroSlides } from "@/lib/hero-order";
 import { htmlLang, t, ui, type BilingualText, type Locale } from "@/lib/i18n";
 
 interface ExhibitionHomeClientProps {
   lang: Locale;
   products: CatalogueProduct[];
-  totalPieces: number;
   currency: string;
   brandName: string;
   brandNameNative: string | null;
   brandLogoUrl?: string | null;
-  whatsappNumber: string | null;
   copy: {
-    heroEyebrow: string;
     heroLead: string;
     dropFraming: string;
-    piecesHeading: string;
-    atmosphereCaption: string;
-    disclosure: string;
-    warrantyPending: string;
-    enquiryIntro: string;
-    enquiryMessage: string;
   };
 }
-
-const pad2 = (n: number): string => String(n).padStart(2, "0");
 
 const HERO_SLOGAN_FALLBACK: BilingualText = {
   en: "Sculptural Danish light, in Hong Kong.",
@@ -102,27 +92,6 @@ function conciseHeroSlogan(raw: string, locale: Locale): string {
   return wordCount > 6 ? HERO_SLOGAN_FALLBACK[locale] : trimmed;
 }
 
-/**
- * TRUST-02 (2026-10-23 Founder Decision): never compare our price against
- * competitor or local showroom retail prices anywhere on the storefront.
- */
-function sanitizeFramingCopy(raw: string, locale: Locale, totalPieces: number): string {
-  const trimmed = raw.trim();
-  // Covers explicit showroom/retail copy *and* generic discount phrasing
-  // ("Save 20% off list", "under list", "saving", "優惠") so no CMS string
-  // can smuggle a competitor price comparison onto the storefront.
-  const hasCompetitorComparison =
-    /showroom|15%|\d+\s*%|save\b|saving|off\s+list|under\s+list|dealer|retail|competitor|陳列室|專門店|折|優惠/i.test(
-      trimmed,
-    );
-  if (!trimmed || hasCompetitorComparison) {
-    return locale === "zh-HK"
-      ? `香港存倉限量 ${totalPieces} 件編號藏品，配置合規英規三腳插頭或 USB-C 充電系統，專人預約直送府上。`
-      : `A numbered Hong Kong vault edition of ${totalPieces} architectural pieces, complete with Type G power compliance and direct local delivery.`;
-  }
-  return trimmed;
-}
-
 function IntrinsicBilingualSpan({
   text,
   lang,
@@ -150,27 +119,26 @@ function IntrinsicBilingualSpan({
 export default function ExhibitionHomeClient({
   lang,
   products,
-  totalPieces,
   currency,
   brandName,
   brandNameNative,
   brandLogoUrl,
-  whatsappNumber,
   copy,
 }: ExhibitionHomeClientProps) {
-  const { lit, toggleLit, stockMap, stockLoading, addToBag, setBagOpen } =
-    useStorefront();
+  const { lit, stockMap, addToBag } = useStorefront();
 
-  const [heroStageMode, setHeroStageMode] = useState<"photo" | "scale">("photo");
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroVisible, setHeroVisible] = useState(true);
   const [carouselPaused, setCarouselPaused] = useState(false);
-  // Explicit, discoverable pause for touch and keyboard users: `carouselPaused`
-  // above is the transient hover/focus pause and cannot be reached on a phone.
-  const [manualPaused, setManualPaused] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
 
-  const heroCount = products.length;
+  // G-06: the Hero rotates in a presentation order derived from the product
+  // data — dual-photo (real daylight + lit photography) architectural pieces
+  // lead, so the Daylight 5500K stage opens on a lamp photographed in a bright
+  // room rather than on a dark studio cut-out. The galleries below keep the
+  // operator's database order untouched.
+  const heroSlides = useMemo(() => orderHeroSlides(products), [products]);
+  const heroCount = heroSlides.length;
   const heroIndexRef = useRef(0);
   const heroFadeTimer = useRef<number | null>(null);
 
@@ -200,16 +168,16 @@ export default function ExhibitionHomeClient({
     [heroCount, reducedMotion],
   );
 
-  // DROP-01: auto-rotation pauses while the visitor inspects the carousel,
-  // stays paused when they press the explicit Pause control, and stops entirely
-  // for `prefers-reduced-motion: reduce`.
+  // DROP-01: the dissolve rotation pauses while the visitor hovers or focuses
+  // the carousel (the whole stage is one product link now, so keyboard focus
+  // pauses it too) and never starts under `prefers-reduced-motion: reduce`.
   useEffect(() => {
-    if (manualPaused || carouselPaused || reducedMotion || heroCount <= 1) return;
+    if (carouselPaused || reducedMotion || heroCount <= 1) return;
     const timer = window.setInterval(() => {
       goToHeroIndex(heroIndexRef.current + 1);
     }, 2200);
     return () => window.clearInterval(timer);
-  }, [manualPaused, carouselPaused, reducedMotion, heroCount, goToHeroIndex]);
+  }, [carouselPaused, reducedMotion, heroCount, goToHeroIndex]);
 
   useEffect(() => {
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -243,12 +211,6 @@ export default function ExhibitionHomeClient({
     new Set(otherProducts.map((p) => p.family.trim())),
   );
 
-  const totalAvailableUnits = products.reduce((sum, p) => {
-    const avail = stockMap?.[p.slug]?.available;
-    return sum + (typeof avail === "number" ? avail : p.units_in_drop);
-  }, 0);
-
-  const whatsappHref = buildWhatsAppUrl(whatsappNumber, copy.enquiryMessage);
   const { displayBrand, alternateBrand } = resolveBrandWordmarks(
     brandName,
     brandNameNative,
@@ -257,31 +219,15 @@ export default function ExhibitionHomeClient({
   const logoUrl =
     typeof brandLogoUrl === "string" ? brandLogoUrl.trim() : "";
   const slogan = conciseHeroSlogan(copy.heroLead, lang);
-  const activeHeroProduct = products[heroIndex] ?? products[0];
-  const activeHeroCopy = activeHeroProduct
-    ? (activeHeroProduct.content[lang] ?? {})
-    : {};
-
-  const activeAtmosphereLabel = lit
-    ? t(ui.atmosphereNight, lang)
-    : t(ui.atmosphereDay, lang);
-  const allAtmosphereLabels = [
-    ui.atmosphereDay.en,
-    ui.atmosphereDay["zh-HK"],
-    ui.atmosphereNight.en,
-    ui.atmosphereNight["zh-HK"],
-  ];
-
-  const activeStageToggleLabel =
-    heroStageMode === "photo"
-      ? t(ui.stageModeScale, lang)
-      : t(ui.stageModeDay, lang);
-  const allStageToggleLabels = [
-    ui.stageModeScale.en,
-    ui.stageModeScale["zh-HK"],
-    ui.stageModeDay.en,
-    ui.stageModeDay["zh-HK"],
-  ];
+  const activeHeroProduct = heroSlides[heroIndex] ?? heroSlides[0];
+  const activeHeroTitle = activeHeroProduct
+    ? formatProductTitle(
+        activeHeroProduct.model,
+        activeHeroProduct.content[lang]?.model_alt,
+        activeHeroProduct.content[lang]?.colourway,
+        lang,
+      )
+    : "";
 
   const stockLine = (product: CatalogueProduct) => {
     const stockInfo = stockMap?.[product.slug];
@@ -315,8 +261,9 @@ export default function ExhibitionHomeClient({
 
   // GALLERY I & III: full architectural plinth card.
   // Uses CSS subgrid (`row-span-5 grid grid-rows-subgrid`) so every internal
-  // row (stage, badge+meta, title, dimensions+stock, price+CTAs) aligns
-  // horizontally across sibling cards without magic `min-h-[...]` heights.
+  // row (stage, meta, title, stock, price+CTAs) aligns horizontally across
+  // sibling cards without magic `min-h-[...]` heights. The span must equal the
+  // card's DIRECT children count — five here.
   const renderPlinthCard = (product: CatalogueProduct) => {
     const pCopy = product.content[lang] ?? {};
     const title = formatProductTitle(
@@ -325,7 +272,6 @@ export default function ExhibitionHomeClient({
       pCopy.colourway,
       lang,
     );
-    const badge = formatEditionBadge(product.pieces, totalPieces, lang);
     const soldOut = isProductSoldOut(product);
     return (
       <article
@@ -343,19 +289,14 @@ export default function ExhibitionHomeClient({
             lit={lit}
             imageDayUrl={product.image_day_url}
             imageLitUrl={product.image_lit_url}
-            badgeText={badge}
-            dimensionsText={product.dimensions}
             aspectClass="aspect-[4/3]"
             altText={title}
           />
         </Link>
 
         <div className="pt-1">
-          <p className="text-[10px] tracking-[0.18em] uppercase text-[var(--color-glow)]">
-            {badge}
-          </p>
-          <p className="mt-1 text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-            {[product.brand, product.designer, product.design_year]
+          <p className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+            {[product.brand, product.designer, formatDesignYear(product.design_year, lang)]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -373,21 +314,11 @@ export default function ExhibitionHomeClient({
           </Link>
         </h3>
 
-        <div className="space-y-1.5 self-end">
-          {product.dimensions && (
-            <p className="tabular-nums text-xs text-[var(--text-secondary)]">
-              {product.dimensions}
-            </p>
-          )}
-          <div>{stockLine(product)}</div>
-        </div>
+        <div className="self-end">{stockLine(product)}</div>
 
         {/* Aligned bottom bar: price + actions */}
         <div className="@container self-end border-t border-[var(--border-hairline)] pt-4">
-          <p className="text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-            {t(ui.housePriceLabel, lang)}
-          </p>
-          <p className="tabular-nums mt-1 font-sans text-2xl font-semibold text-[var(--text-primary)]">
+          <p className="tabular-nums font-sans text-2xl font-semibold text-[var(--text-primary)]">
             {formatMoney(product.price_cents, currency)}
           </p>
 
@@ -415,7 +346,8 @@ export default function ExhibitionHomeClient({
   // GALLERY II: compact 5-colourway portable card.
   // Uses CSS subgrid (`row-span-4 grid grid-rows-subgrid`) so colourway titles,
   // stock indicators, and price/action bars align across all 5 columns without
-  // truncating titles or hardcoding `min-h-[...]`.
+  // truncating titles or hardcoding `min-h-[...]`. The span equals the card's
+  // DIRECT children count — four here.
   const renderPortableCard = (product: CatalogueProduct) => {
     const pCopy = product.content[lang] ?? {};
     const colour = pCopy.colourway || product.slug;
@@ -425,7 +357,6 @@ export default function ExhibitionHomeClient({
       undefined,
       lang,
     );
-    const badge = formatEditionBadge(product.pieces, totalPieces, lang);
     const soldOut = isProductSoldOut(product);
     return (
       <article
@@ -442,7 +373,6 @@ export default function ExhibitionHomeClient({
             lit={lit}
             imageDayUrl={product.image_day_url}
             imageLitUrl={product.image_lit_url}
-            badgeText={badge}
             aspectClass="aspect-square"
             altText={colour}
             compact
@@ -458,9 +388,12 @@ export default function ExhibitionHomeClient({
               {colour}
             </Link>
           </h3>
+          {/* G-07: the colourway card is only ~200px wide in the five-column
+              shelf, so the model subtitle is set at 11px medium (not 10px
+              regular) to stay readable at 1440px without crowding the title. */}
           <p
             lang={htmlLang[lang]}
-            className="mt-0.5 text-[10px] tracking-[0.08em] uppercase text-[var(--text-secondary)]"
+            className="mt-1 text-[11px] font-medium leading-snug tracking-[0.06em] uppercase text-[var(--text-secondary)]"
           >
             {modelName}
           </p>
@@ -472,18 +405,23 @@ export default function ExhibitionHomeClient({
           <p className="tabular-nums font-sans text-lg font-semibold text-[var(--text-primary)]">
             {formatMoney(product.price_cents, currency)}
           </p>
-          <div className="mt-2.5 grid grid-cols-1 gap-1.5 @[12rem]:grid-cols-2">
+          {/* G-07: CTAs read at 11px medium on both buttons, and the pair only
+              splits into two columns once the `@container` footer is wide
+              enough for a full label (`@[15rem]`); narrower cards keep stacked
+              full-width buttons instead of squeezing two labels into ~96px.
+              The subgrid rows and the container itself are unchanged. */}
+          <div className="mt-2.5 grid grid-cols-1 gap-1.5 @[15rem]:grid-cols-2">
             <button
               type="button"
               disabled={soldOut}
               onClick={() => addToBag(product.slug, 1, true)}
-              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 py-2 text-[10px] font-medium tracking-[0.08em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             >
               {soldOut ? t(ui.stockSoldOut, lang) : t(ui.addToBag, lang)}
             </button>
             <Link
               href={`/${lang}/products/${product.slug}`}
-              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-hairline)] px-2 py-2 text-[10px] tracking-[0.08em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
+              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-hairline)] bg-[var(--surface-card)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
             >
               {t(ui.viewDetails, lang)}
             </Link>
@@ -495,34 +433,17 @@ export default function ExhibitionHomeClient({
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-28 sm:px-10">
-      {/* First-Fold Viewport-Bounded Stage (Telemetry Bar + Asymmetric Hero):
+      {/* First-Fold Viewport-Bounded Stage (Asymmetric Hero):
           Fits 100% within calc(100dvh - var(--header-height)) on 16:9 (1440×740)
           and 16:10 (1440×900) laptops without scrolling, with the carousel visual
-          stage using `flex-1 min-h-0` to absorb viewport height differences. */}
+          stage using `flex-1 min-h-0` to absorb viewport height differences.
+          The founder-approved layout carries no telemetry bar, no counts and no
+          control chrome — just the brand emblem, one line of framing and one CTA
+          beside the clickable rotating stage. */}
       <div className="lg:flex lg:min-h-[calc(100dvh-var(--header-height))] lg:max-h-[calc(100dvh-var(--header-height))] lg:flex-col">
-        {/* Top Exhibition Telemetry Bar (shrink-0 fixed chrome) */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] py-2 text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-block size-2 shrink-0 rounded-full bg-[var(--color-glow)]" />
-            <span lang={htmlLang[lang]}>{copy.heroEyebrow}</span>
-          </div>
-          <div className="tabular-nums flex flex-wrap items-center gap-5">
-            <span>
-              {lang === "zh-HK" ? "編號作品總數" : "NUMBERED EDITION"}:{" "}
-              <strong className="text-[var(--text-primary)]">{totalPieces}</strong>
-            </span>
-            <span>
-              {lang === "zh-HK" ? "香港存倉可認購" : "AVAILABLE IN HK VAULT"}:{" "}
-              <strong className="text-[var(--text-primary)]">
-                {stockLoading ? "—" : totalAvailableUnits}
-              </strong>
-            </span>
-          </div>
-        </div>
-
         {/* DROP-01: Asymmetric Hero */}
         <section className="grid flex-1 min-h-0 items-stretch gap-6 py-4 lg:grid-cols-12 lg:gap-10 lg:py-5">
-          {/* Left: Company logo frame + short slogan + framing + controls */}
+          {/* Left: brand emblem + short slogan + one line of framing + CTA */}
           <div className="flex min-h-0 flex-col justify-between py-1 lg:col-span-6">
             <div>
               <div className="inline-flex flex-wrap items-center gap-3">
@@ -562,16 +483,6 @@ export default function ExhibitionHomeClient({
                     </span>
                   )}
                 </div>
-
-                {copy.heroEyebrow && (
-                  <span
-                    lang={htmlLang[lang]}
-                    className="inline-flex items-center gap-2 border border-[var(--border-hairline)] bg-[var(--surface-card)] px-2.5 py-1.5 text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)]"
-                  >
-                    <span className="inline-block size-1.5 rounded-full bg-[var(--color-glow)]" />
-                    {copy.heroEyebrow}
-                  </span>
-                )}
               </div>
 
               <h1
@@ -585,64 +496,23 @@ export default function ExhibitionHomeClient({
                 lang={htmlLang[lang]}
                 className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--text-secondary)]"
               >
-                {sanitizeFramingCopy(copy.dropFraming, lang, totalPieces)}
+                {sanitizeFramingCopy(copy.dropFraming, lang)}
               </p>
             </div>
 
             <div className="mt-5">
-              <div className="grid grid-cols-1 gap-2.5 min-[420px]:grid-cols-2 sm:flex sm:flex-wrap">
-                <a
-                  href="#collection"
-                  className="inline-flex min-h-11 items-center justify-center bg-[var(--text-primary)] px-6 py-3 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
-                >
-                  <IntrinsicBilingualSpan
-                    text={EXPLORE_COLLECTION_CTA}
-                    lang={lang}
-                  />
-                </a>
-
-                <button
-                  type="button"
-                  onClick={toggleLit}
-                  aria-pressed={lit}
-                  className="inline-flex min-h-11 items-center justify-center gap-2.5 border border-[var(--border-strong)] bg-[var(--surface-card)] px-5 py-3 text-xs tracking-[0.15em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
-                >
-                  <span
-                    className={`inline-block size-2.5 shrink-0 rounded-full ${
-                      lit
-                        ? "bg-[var(--color-glow)] shadow-[0_0_10px_var(--color-glow)]"
-                        : "border border-[var(--text-secondary)]"
-                    }`}
-                  />
-                  <span className="intrinsic-stack">
-                    <span>{activeAtmosphereLabel}</span>
-                    {allAtmosphereLabels.map((ghost) =>
-                      ghost === activeAtmosphereLabel ? null : (
-                        <span
-                          key={ghost}
-                          aria-hidden="true"
-                          className="intrinsic-ghost"
-                        >
-                          {ghost}
-                        </span>
-                      ),
-                    )}
-                  </span>
-                </button>
-              </div>
-
-              {copy.atmosphereCaption && (
-                <p
-                  lang={htmlLang[lang]}
-                  className="mt-4 max-w-xl border-l-2 border-[var(--color-glow)] pl-3 text-xs leading-snug text-[var(--text-secondary)]"
-                >
-                  {copy.atmosphereCaption}
-                </p>
-              )}
+              <a
+                href="#collection"
+                className="inline-flex min-h-11 items-center justify-center bg-[var(--text-primary)] px-6 py-3 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
+              >
+                <IntrinsicBilingualSpan text={EXPLORE_COLLECTION_CTA} lang={lang} />
+              </a>
             </div>
           </div>
 
-          {/* Right: Auto-rotating product carousel (2.2s, pauses on hover/focus) */}
+          {/* Right: the rotating stage IS the product link — no control strip,
+              no price bar. Rotation pauses on hover/focus and never starts
+              under `prefers-reduced-motion: reduce`. */}
           {activeHeroProduct && (
             <div className="flex min-h-0 flex-col lg:col-span-6">
               <div
@@ -655,194 +525,29 @@ export default function ExhibitionHomeClient({
                 onMouseLeave={() => setCarouselPaused(false)}
                 onFocusCapture={() => setCarouselPaused(true)}
                 onBlurCapture={() => setCarouselPaused(false)}
-                className="@container card-exhibition flex flex-1 min-h-0 flex-col justify-between p-3.5 sm:p-4"
+                className="card-exhibition flex flex-1 min-h-0 flex-col p-3.5 sm:p-4"
               >
-                {/* Carousel controls (shrink-0): prev/next arrows, an explicit
-                    pause/play toggle reachable by touch & keyboard, the blueprint
-                    toggle, and the numbered indicator reel. */}
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => goToHeroIndex(heroIndexRef.current - 1)}
-                      disabled={heroCount <= 1}
-                      aria-label={t(ui.heroCarouselPrev, lang)}
-                      className="inline-flex min-h-9 min-w-9 items-center justify-center border border-[var(--border-hairline)] px-2 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)] disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      ←
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => goToHeroIndex(heroIndexRef.current + 1)}
-                      disabled={heroCount <= 1}
-                      aria-label={t(ui.heroCarouselNext, lang)}
-                      className="inline-flex min-h-9 min-w-9 items-center justify-center border border-[var(--border-hairline)] px-2 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)] disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      →
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManualPaused((paused) => !paused)}
-                      disabled={heroCount <= 1}
-                      aria-pressed={manualPaused}
-                      aria-label={
-                        manualPaused
-                          ? t(ui.heroCarouselPlay, lang)
-                          : t(ui.heroCarouselPause, lang)
-                      }
-                      className="inline-flex min-h-9 min-w-9 items-center justify-center border border-[var(--border-hairline)] px-2 text-xs leading-none text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)] disabled:cursor-not-allowed disabled:opacity-30"
-                    >
-                      <span aria-hidden="true">
-                        {manualPaused ? "▶" : "⏸"}
-                      </span>
-                    </button>
-                    {activeHeroProduct.art_variant !== "none" && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setHeroStageMode((mode) =>
-                            mode === "photo" ? "scale" : "photo",
-                          )
-                        }
-                        className="inline-flex min-h-9 min-w-9 items-center justify-center border border-[var(--border-hairline)] px-2 text-[10px] tracking-[0.1em] uppercase text-[var(--text-secondary)] transition-colors hover:border-[var(--color-glow)] hover:text-[var(--text-primary)]"
-                      >
-                        <span className="intrinsic-stack">
-                          <span>{activeStageToggleLabel}</span>
-                          {allStageToggleLabels.map((ghost) =>
-                            ghost === activeStageToggleLabel ? null : (
-                              <span
-                                key={ghost}
-                                aria-hidden="true"
-                                className="intrinsic-ghost"
-                              >
-                                {ghost}
-                              </span>
-                            ),
-                          )}
-                        </span>
-                      </button>
-                    )}
-                  </div>
-
-                  {/* `justify-start` (not `justify-end`) matters once the reel
-                      overflows: with `flex-end` Chrome clips the first
-                      indicators into the unreachable negative scroll region
-                      (scrollWidth == clientWidth), so reel-1 could never be
-                      scrolled into view at 320px. Aligned right it is
-                      indistinguishable when the row fits. */}
-                  <div className="reel-x flex max-w-full min-w-0 items-center justify-start gap-1">
-                    {products.map((product, index) => {
-                      const isActive = index === heroIndex;
-                      return (
-                        <button
-                          key={product.slug}
-                          type="button"
-                          onClick={() => goToHeroIndex(index)}
-                          aria-label={`${pad2(index + 1)} · ${formatProductTitle(
-                            product.model,
-                            product.content[lang]?.model_alt,
-                            product.content[lang]?.colourway,
-                            lang,
-                          )}`}
-                          aria-current={isActive ? "true" : undefined}
-                          data-active={isActive ? "true" : undefined}
-                          className={`reel-${index + 1} tabular-nums inline-flex min-h-9 min-w-9 items-center justify-center border px-2 text-[10px] tracking-[0.06em] transition-colors ${
-                            isActive
-                              ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-page)]"
-                              : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--color-glow)] hover:text-[var(--text-primary)]"
-                          }`}
-                        >
-                          {pad2(index + 1)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Active product with smooth dissolve transition & flex-1 min-h-0 stage */}
-                <div
-                  className={`mt-2.5 flex flex-1 min-h-0 flex-col justify-between gap-3 transition-opacity duration-300 motion-reduce:transition-none ${
+                {/* The entire rotating stage is one link to the active
+                    product's PDP: a tap anywhere on the carousel opens it. */}
+                <Link
+                  href={`/${lang}/products/${activeHeroProduct.slug}`}
+                  aria-label={`${t(ui.viewDetails, lang)}: ${activeHeroTitle}`}
+                  className={`flex flex-1 min-h-0 flex-col transition-opacity duration-300 motion-reduce:transition-none ${
                     heroVisible ? "opacity-100" : "opacity-0"
                   }`}
                 >
-                  <div className="flex flex-1 min-h-0 flex-col">
-                    <LampStage
-                      hue={activeHeroProduct.art_hue}
-                      variant={activeHeroProduct.art_variant}
-                      lit={lit}
-                      imageDayUrl={activeHeroProduct.image_day_url}
-                      imageLitUrl={activeHeroProduct.image_lit_url}
-                      badgeText={formatEditionBadge(
-                        activeHeroProduct.pieces,
-                        totalPieces,
-                        lang,
-                      )}
-                      dimensionsText={activeHeroProduct.dimensions}
-                      mode={heroStageMode}
-                      aspectClass="aspect-[16/10] lg:aspect-auto lg:flex-1 lg:min-h-0"
-                      fit="contain"
-                      altText={formatProductTitle(
-                        activeHeroProduct.model,
-                        activeHeroCopy.model_alt,
-                        activeHeroCopy.colourway,
-                        lang,
-                      )}
-                      priority
-                    />
-                  </div>
-
-                  <div className="flex flex-col gap-3 border-t border-[var(--border-hairline)] pt-2.5 @[28rem]:flex-row @[28rem]:items-center @[28rem]:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                        {[
-                          activeHeroProduct.brand,
-                          activeHeroProduct.designer,
-                          activeHeroProduct.design_year,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </p>
-                      <Link
-                        href={`/${lang}/products/${activeHeroProduct.slug}`}
-                        className="mt-0.5 block font-display text-sm font-medium leading-snug text-[var(--text-primary)] hover:underline sm:text-base"
-                      >
-                        {formatProductTitle(
-                          activeHeroProduct.model,
-                          activeHeroCopy.model_alt,
-                          activeHeroCopy.colourway,
-                          lang,
-                        )}
-                      </Link>
-                      <div className="mt-1 flex flex-wrap items-center gap-3">
-                        <span className="tabular-nums font-sans text-xl font-semibold leading-none text-[var(--text-primary)]">
-                          {formatMoney(activeHeroProduct.price_cents, currency)}
-                        </span>
-                        {stockLine(activeHeroProduct)}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 @[28rem]:flex @[28rem]:shrink-0">
-                      <button
-                        type="button"
-                        disabled={isProductSoldOut(activeHeroProduct)}
-                        onClick={() => addToBag(activeHeroProduct.slug, 1, true)}
-                        className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-3 py-2 text-[11px] font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-                      >
-                        <IntrinsicBilingualSpan text={ui.addToBag} lang={lang} />
-                      </button>
-                      <Link
-                        href={`/${lang}/products/${activeHeroProduct.slug}`}
-                        className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-hairline)] px-3 py-2 text-[11px] tracking-[0.12em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
-                      >
-                        <IntrinsicBilingualSpan
-                          text={ui.viewDetails}
-                          lang={lang}
-                          suffix=" →"
-                        />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
+                  <LampStage
+                    hue={activeHeroProduct.art_hue}
+                    variant={activeHeroProduct.art_variant}
+                    lit={lit}
+                    imageDayUrl={activeHeroProduct.image_day_url}
+                    imageLitUrl={activeHeroProduct.image_lit_url}
+                    aspectClass="aspect-[16/10] lg:aspect-auto lg:flex-1 lg:min-h-0"
+                    fit="contain"
+                    altText={activeHeroTitle}
+                    priority
+                  />
+                </Link>
               </div>
             </div>
           )}
@@ -852,18 +557,6 @@ export default function ExhibitionHomeClient({
       {/* DROP-01: two categorized product lineup galleries (no duplicate
           catalogue grid, no edition matrix, no competitor price comparisons). */}
       <section id="collection" className="mt-10 space-y-12">
-        <div className="border-b border-[var(--border-hairline)] pb-6">
-          <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
-            {lang === "zh-HK" ? "策展作品目錄" : "CURATED EXHIBITION CATALOGUE"}
-          </p>
-          <h2
-            lang={htmlLang[lang]}
-            className="mt-2 font-display text-3xl text-[var(--text-primary)]"
-          >
-            {copy.piecesHeading}
-          </h2>
-        </div>
-
         {/* GALLERY I — Flagship PH Table Series (3-column subgrid plinths) */}
         {phProducts.length > 0 && (
           <div>
@@ -881,19 +574,12 @@ export default function ExhibitionHomeClient({
         {/* GALLERY II — Panthella 160 V3 Portable Series (5-colourway subgrid shelf) */}
         {panthellaProducts.length > 0 && (
           <div>
-            <div className="flex flex-wrap items-end justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
-              <div>
-                <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
-                  {lang === "zh-HK"
-                    ? "第二展區 · Verner Panton Panthella 160 V3 便攜檯燈全色系長廊"
-                    : "GALLERY II · VERNER PANTON PANTHELLA 160 V3 PORTABLE SERIES"}
-                </p>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK"
-                    ? "5 款色調橫向並列展示，一眼飽覽全系列現貨及價格"
-                    : "All 5 portable colourways side-by-side on one architectural shelf"}
-                </p>
-              </div>
+            <div className="border-b border-[var(--border-hairline)] pb-4">
+              <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
+                {lang === "zh-HK"
+                  ? "第二展區 · Verner Panton Panthella 160 V3 便攜檯燈全色系長廊"
+                  : "GALLERY II · VERNER PANTON PANTHELLA 160 V3 PORTABLE SERIES"}
+              </p>
             </div>
             <div className="mt-5 grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
               {panthellaProducts.map(renderPortableCard)}
@@ -926,71 +612,6 @@ export default function ExhibitionHomeClient({
             </div>
           );
         })}
-      </section>
-
-      {/* Provenance, House Warranty & Private Concierge Section (TRUST-01) */}
-      <section
-        id="provenance"
-        className="mt-28 border-t border-[var(--border-hairline)] pt-16"
-      >
-        <div className="grid gap-10 lg:grid-cols-3">
-          <div className="card-exhibition p-6 sm:p-8">
-            <p className="text-[11px] tracking-[0.2em] uppercase text-[var(--color-glow)]">
-              01 · {t(ui.specDisclosure, lang)}
-            </p>
-            <p
-              lang={htmlLang[lang]}
-              className="mt-4 text-sm leading-relaxed text-[var(--text-primary)]"
-            >
-              {copy.disclosure}
-            </p>
-          </div>
-
-          <div className="card-exhibition p-6 sm:p-8">
-            <p className="text-[11px] tracking-[0.2em] uppercase text-[var(--color-glow)]">
-              02 · {t(ui.specWarranty, lang)}
-            </p>
-            <p
-              lang={htmlLang[lang]}
-              className="mt-4 text-sm leading-relaxed text-[var(--text-primary)]"
-            >
-              {copy.warrantyPending}
-            </p>
-          </div>
-
-          <div className="card-exhibition flex flex-col justify-between p-6 sm:p-8">
-            <div>
-              <p className="text-[11px] tracking-[0.2em] uppercase text-[var(--color-glow)]">
-                03 · {t(ui.conciergeCta, lang)}
-              </p>
-              <p
-                lang={htmlLang[lang]}
-                className="mt-4 text-sm leading-relaxed text-[var(--text-primary)]"
-              >
-                {copy.enquiryIntro}
-              </p>
-            </div>
-            <div className="mt-6 flex flex-wrap gap-3">
-              {whatsappHref && (
-                <a
-                  href={whatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center border border-[var(--border-strong)] bg-[var(--text-primary)] px-5 py-3 text-xs tracking-[0.16em] uppercase text-[var(--surface-page)]"
-                >
-                  {t(ui.conciergeCta, lang)} ↗
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={() => setBagOpen(true)}
-                className="border border-[var(--border-hairline)] px-5 py-3 text-xs tracking-[0.16em] uppercase hover:border-[var(--color-glow)]"
-              >
-                {t(ui.bagTitle, lang)}
-              </button>
-            </div>
-          </div>
-        </div>
       </section>
     </div>
   );

@@ -10,17 +10,21 @@
 //!   socket-path URL (incl. a socket override riding a sanctioned host:port)
 //!   and an unparseable string. The ambient policy tests pin
 //!   `assert_ambient_pg_env_clean` the same ungated way (mock env).
-//! * `migrations_apply_in_order_on_fresh_db`: migrations 0001..0006 applied in
-//!   order produce the exact verified opening-drop state (10 tables, seeded
+//! * `migrations_apply_in_order_on_fresh_db`: migrations 0001..0009 applied in
+//!   order produce the exact verified opening-drop state (12 tables, seeded
 //!   counts, the TRUST-02 missing reference price, single-language 404 titles
-//!   per LANG-01).
+//!   per LANG-01, and copy that never mentions parallel import nor quotes a
+//!   showroom comparison price — 0009's cleanup).
 //! * `seed_replay_twice_is_idempotent`: re-running 0003 (the seed) is a no-op
 //!   on an already seeded database — the ON CONFLICT ... DO NOTHING contract.
 //! * `seed_never_overwrites_admin_edits`: the same DO NOTHING contract means an
 //!   existing row is never overwritten, so admin edits always win over the
 //!   seed.
+//! * `parallel_import_cleanup_is_idempotent_and_never_clobbers_admin_copy`:
+//!   replaying 0009 is a no-op (its `replace()` guards match the verbatim
+//!   seeded phrases only) and an admin-rewritten paragraph survives it.
 //!
-//! The three DB-backed tests skip (loudly, via the shared helper) when
+//! The DB-backed tests skip (loudly, via the shared helper) when
 //! `STOREFRONT_TEST_DATABASE_URL` is unset, so plain `cargo test` stays green
 //! without a scratch server; `scratch_target_validation` never skips. Tests
 //! are plain `#[test]` fns driving the harness runtime through
@@ -31,7 +35,7 @@ mod common;
 
 use common::{assert_ambient_pg_env_clean, validate_scratch_target, ScratchDb};
 
-/// The verified public schema after 0001..0008 (sorted, `information_schema`
+/// The verified public schema after 0001..0009 (sorted, `information_schema`
 /// order). A new table is a deliberate migration-contract change: update this
 /// list consciously, never by making the test fuzzy.
 const EXPECTED_TABLES: &[&str] = &[
@@ -69,7 +73,8 @@ const EDIT_MARKER: &str = "ADMIN-EDIT-MARKER-9c2f";
 /// by real reservations and verified gateway events), and
 /// `revoked_admin_sessions` is written only by admin logout (0008).
 /// `site_content` is 36 rows after 0003 plus the 6 atmosphere rows
-/// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42.
+/// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42. 0009
+/// only REWRITES existing values (copy cleanup), so it never moves a count.
 struct SeedCounts {
     products: i64,
     pieces: i64,
@@ -189,6 +194,62 @@ fn site_content_value(db: &ScratchDb, key: &str, locale: &str) -> Option<String>
     })
 }
 
+/// One `product_content` value by (product slug, locale, field), or `None`
+/// when the row is absent.
+fn product_content_value(db: &ScratchDb, slug: &str, locale: &str, field: &str) -> Option<String> {
+    db.block_on(async {
+        sqlx::query_scalar::<_, String>(
+            "SELECT pc.value FROM product_content pc \
+             JOIN products p ON p.id = pc.product_id \
+             WHERE p.slug = $1 AND pc.locale = $2 AND pc.field = $3",
+        )
+        .bind(slug)
+        .bind(locale)
+        .bind(field)
+        .fetch_optional(db.pool())
+        .await
+        .unwrap_or_else(|e| {
+            panic!("product_content lookup failed for ({slug}, {locale}, {field}): {e}")
+        })
+    })
+}
+
+/// Every seeded copy row still mentioning parallel import, as
+/// `(table, row id, locale)` triples — EMPTY is the 0009 contract. Case-
+/// insensitive on the ASCII phrases; `平行進口` has no case.
+fn parallel_import_mentions(db: &ScratchDb) -> Vec<(String, String, String)> {
+    db.block_on(async {
+        sqlx::query_as::<_, (String, String, String)>(
+            "SELECT 'site_content' AS source, key AS row_id, locale FROM site_content \
+             WHERE lower(value) LIKE '%parallel-import%' \
+                OR lower(value) LIKE '%parallel import%' \
+                OR value LIKE '%平行進口%' \
+             UNION ALL \
+             SELECT 'product_content', p.slug || '.' || pc.field, pc.locale \
+             FROM product_content pc JOIN products p ON p.id = pc.product_id \
+             WHERE lower(pc.value) LIKE '%parallel-import%' \
+                OR lower(pc.value) LIKE '%parallel import%' \
+                OR pc.value LIKE '%平行進口%' \
+             ORDER BY 1, 2, 3",
+        )
+        .fetch_all(db.pool())
+        .await
+        .expect("parallel-import copy sweep failed")
+    })
+}
+
+/// The five values 0009 rewrites, in a fixed order — compared before and after
+/// a migration replay to prove the replay is a no-op.
+fn cleaned_copy_snapshot(db: &ScratchDb) -> Vec<Option<String>> {
+    vec![
+        product_content_value(db, "ph-2-1-table-chrome", "zh-HK", "electrical"),
+        site_content_value(db, "drop.framing", "en"),
+        site_content_value(db, "drop.framing", "zh-HK"),
+        site_content_value(db, "trust.disclosure", "en"),
+        site_content_value(db, "trust.disclosure", "zh-HK"),
+    ]
+}
+
 /// NETWORK-FREE endpoint-allowlist test: `validate_scratch_target` is pure
 /// (it parses and inspects the URL, never connects), so this runs on every
 /// `cargo test` with no env gate and pins both the accepted spellings and the
@@ -284,12 +345,13 @@ fn migrations_apply_in_order_on_fresh_db() {
 
     let tables = public_tables(&db);
     let expected: Vec<String> = EXPECTED_TABLES.iter().map(|t| t.to_string()).collect();
-    assert_eq!(tables, expected, "public base tables after 0001..0006");
+    assert_eq!(tables, expected, "public base tables after 0001..0009");
 
     // SeedCounts::assert_opening_drop covers ALL 12 tables: the seeded five at
     // their verified counts plus settings/audit_log/admin_users/orders/
-    // payment_events/revoked_admin_sessions at 0.
-    SeedCounts::read(&db).assert_opening_drop("0001..0006");
+    // payment_events/revoked_admin_sessions at 0. 0009 only REWRITES values,
+    // so the counts must be identical to the 0001..0008 contract.
+    SeedCounts::read(&db).assert_opening_drop("0001..0009");
 
     // DROP-01 numbering: pieces 1-16, spread over exactly the 8 seeded SKUs.
     let (min_piece, max_piece, distinct_products) = db.block_on(async {
@@ -301,8 +363,8 @@ fn migrations_apply_in_order_on_fresh_db() {
         .await
         .expect("pieces numbering query failed")
     });
-    assert_eq!(min_piece, 1, "lowest piece number after 0001..0006");
-    assert_eq!(max_piece, 16, "highest piece number after 0001..0006");
+    assert_eq!(min_piece, 1, "lowest piece number after 0001..0009");
+    assert_eq!(max_piece, 16, "highest piece number after 0001..0009");
     assert_eq!(
         distinct_products, 8,
         "piece numbers must cover all 8 seeded products"
@@ -324,7 +386,7 @@ fn migrations_apply_in_order_on_fresh_db() {
         .unwrap_or_else(|| {
             panic!(
                 "seeded product {NO_REFERENCE_PRICE_SLUG} must exist after \
-                 0001..0006 (TRUST-02)"
+                 0001..0009 (TRUST-02)"
             )
         });
     let unpriced_references: i64 = db.block_on(async {
@@ -360,9 +422,107 @@ fn migrations_apply_in_order_on_fresh_db() {
         assert_eq!(
             site_content_value(&db, key, locale).as_deref(),
             Some(want),
-            "site_content ({key}, {locale}) after 0001..0006"
+            "site_content ({key}, {locale}) after 0001..0009"
         );
     }
+
+    // 0009 copy cleanup: NO seeded row in either copy table may mention
+    // parallel import / 平行進口 (the founder-facing provenance rewrite).
+    assert_eq!(
+        parallel_import_mentions(&db),
+        Vec::new(),
+        "no seeded copy may mention parallel import after 0001..0009"
+    );
+
+    // 0009 (product copy): the PH electrical spec describes authentic goods,
+    // never the sourcing channel.
+    let electrical = product_content_value(&db, "ph-2-1-table-chrome", "zh-HK", "electrical")
+        .unwrap_or_else(|| {
+            panic!("ph-2-1-table-chrome (zh-HK) electrical copy must exist after 0001..0009")
+        });
+    assert!(
+        electrical.contains("原裝歐洲規格正貨並於香港開箱驗收"),
+        "the PH electrical copy must say 正貨 after 0009: {electrical}"
+    );
+
+    // 0009 (site copy): `drop.framing` quotes no competitor/showroom price and
+    // keeps its {pieces} placeholder (the seed-count contract).
+    for locale in ["en", "zh-HK"] {
+        let framing = site_content_value(&db, "drop.framing", locale)
+            .unwrap_or_else(|| panic!("drop.framing ({locale}) must exist after 0001..0009"));
+        for token in ["15%", "showroom", "Showroom", "陳列室", "under retail"] {
+            assert!(
+                !framing.contains(token),
+                "drop.framing ({locale}) must not quote {token:?}: {framing}"
+            );
+        }
+        assert!(
+            framing.contains("{pieces}"),
+            "drop.framing ({locale}) must keep the {{pieces}} placeholder: {framing}"
+        );
+    }
+
+    // 0009 (site copy): the provenance disclosure loses only the
+    // "parallel-import" label — the factual independent-seller disclosure stays.
+    for (locale, independent_seller) in [
+        ("en", "not an authorised Louis Poulsen dealer"),
+        ("zh-HK", "並非 Louis Poulsen 授權經銷商"),
+    ] {
+        let disclosure = site_content_value(&db, "trust.disclosure", locale)
+            .unwrap_or_else(|| panic!("trust.disclosure ({locale}) must exist after 0001..0009"));
+        assert!(
+            disclosure.contains("{brand}"),
+            "trust.disclosure ({locale}) must keep its {{brand}} placeholder: {disclosure}"
+        );
+        assert!(
+            disclosure.contains(independent_seller),
+            "trust.disclosure ({locale}) must keep the independent-seller fact: {disclosure}"
+        );
+    }
+}
+
+/// 0009 replay safety: the cleanup rewrites the VERBATIM seeded phrases only,
+/// so replaying it is a no-op AND an admin-rewritten paragraph survives it
+/// (the product studio is the copy owner after launch, never a migration).
+#[test]
+fn parallel_import_cleanup_is_idempotent_and_never_clobbers_admin_copy() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "copy_cleanup");
+    db.apply_migrations();
+    assert_eq!(parallel_import_mentions(&db), Vec::new());
+
+    // The replay is a no-op on every value 0009 touches, and it never adds or
+    // removes rows.
+    let before = cleaned_copy_snapshot(&db);
+    db.apply_migration_file("0009_clean_parallel_import_copy.sql");
+    assert_eq!(
+        cleaned_copy_snapshot(&db),
+        before,
+        "replaying 0009 must leave the cleaned values untouched"
+    );
+    SeedCounts::read(&db).assert_opening_drop("0009 replay");
+
+    // An admin rewrite is never clobbered: the guarded `replace()` no longer
+    // matches once the seeded sentence is gone.
+    const ADMIN_MARKER: &str = "ADMIN-REWRITTEN-FRAMING-7a1c — {pieces} pieces.";
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE site_content SET value = $1 \
+             WHERE key = 'drop.framing' AND locale = 'en'",
+        )
+        .bind(ADMIN_MARKER)
+        .execute(db.pool())
+        .await
+        .expect("admin copy rewrite failed");
+    });
+    db.apply_migration_file("0009_clean_parallel_import_copy.sql");
+    assert_eq!(
+        site_content_value(&db, "drop.framing", "en").as_deref(),
+        Some(ADMIN_MARKER),
+        "0009 must never overwrite admin-rewritten storefront copy"
+    );
 }
 
 #[test]
@@ -372,7 +532,7 @@ fn seed_replay_twice_is_idempotent() {
     };
     let db = ScratchDb::new(&url, "seed_replay");
     db.apply_migrations();
-    SeedCounts::read(&db).assert_opening_drop("0001..0006");
+    SeedCounts::read(&db).assert_opening_drop("0001..0009");
 
     // Replay 0003 twice more: each replay must apply without error (the whole
     // file runs through sqlx; a conflict would surface as a panic) and leave

@@ -124,20 +124,34 @@ export default function ExhibitionHeader({
   const compactAtmosphereLabel = lit
     ? t(ui.atmosphereNightShort, lang)
     : t(ui.atmosphereDayShort, lang);
-  const allAtmosphereLabels = [
-    ui.atmosphereDay.en,
-    ui.atmosphereDay["zh-HK"],
-    ui.atmosphereNight.en,
-    ui.atmosphereNight["zh-HK"],
-  ];
+  // Every label a control can ever display reserves its width in the same grid
+  // cell, so a locale swap or an atmosphere toggle cannot resize it. Deduped:
+  // the Kelvin read-out is identical in both locales (`5500K` / `2700K`), and a
+  // repeated ghost would both waste a cell and collide with its React key.
+  const allAtmosphereLabels = Array.from(
+    new Set([
+      ui.atmosphereDay.en,
+      ui.atmosphereDay["zh-HK"],
+      ui.atmosphereNight.en,
+      ui.atmosphereNight["zh-HK"],
+    ]),
+  );
+  const allAtmosphereShortLabels = Array.from(
+    new Set([
+      ui.atmosphereDayShort.en,
+      ui.atmosphereDayShort["zh-HK"],
+      ui.atmosphereNightShort.en,
+      ui.atmosphereNightShort["zh-HK"],
+    ]),
+  );
 
   /**
    * Truthful `--header-height` synchronisation.
    *
    * The header is two-tiered on phones and single-row on desktop, so any static
-   * guess is wrong for one of them. `--header-height` drives anchor offsets
-   * (`#collection`, `#provenance`), the PDP sticky top and the homepage
-   * first-fold height, so it must equal the real rendered height at all times.
+   * guess is wrong for one of them. `--header-height` drives the `#collection`
+   * anchor offset, the PDP sticky top and the homepage first-fold height, so it
+   * must equal the real rendered height at all times.
    *
    * The measured element is the *inner* wrapper, never the `<header>` box: the
    * header carries `min-block-size: var(--header-height)` (glass-header), so
@@ -200,7 +214,7 @@ export default function ExhibitionHeader({
   return (
     <header
       ref={headerRef}
-      className="glass-header no-print sticky top-0 z-40 w-full"
+      className="glass-header backdrop-blur-[20px] no-print sticky top-0 z-40 w-full"
     >
       <div
         ref={headerInnerRef}
@@ -208,9 +222,22 @@ export default function ExhibitionHeader({
       >
         {/* Tier 1 on phones (flex, brand left / utilities right) and the 3-zone
             structural grid on desktop (start · centre nav · end utilities).
-            `md:grid-cols-[1fr_auto_1fr]` keeps the centre nav optically centred
-            and stops `EN ↔ 中文` growth from shoving the utility cluster. */}
-        <div className="flex items-center justify-between gap-2 py-2 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center md:gap-4 md:py-2.5">
+
+            G-03: the tracks are `auto | minmax(0,1fr) | auto`, NOT the symmetric
+            `1fr auto 1fr`. Symmetric side tracks each take the width of the
+            WIDER side, so the desktop utility cluster (~493px with both full
+            bilingual labels) reserved 493px on the LEFT as well: 493 + nav +
+            493 could never fit inside `max-w-7xl` (1280px), at ANY viewport —
+            the cart trigger was pushed past the right edge from 768px to
+            ~1400px. `auto` tracks hug the brand and the utilities, and the
+            middle `minmax(0,1fr)` track lets the centre nav absorb the slack
+            (and shrink gracefully instead of overflowing).
+
+            Zero `EN ↔ 中文` shift is preserved by the intrinsic label stacks
+            (`.intrinsic-stack`), not by the track arithmetic: every control
+            reserves the widest locale's width, so all three zones measure the
+            same before and after a locale swap. */}
+        <div className="flex items-center justify-between gap-2 py-2 md:grid md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center md:gap-3 md:py-2.5 lg:gap-4">
           {/* Zone 1 (Start): Brand Wordmark / Logo.
               `shrink-0` below `sm` protects the brand slot: the tighter
               `tracking-[0.08em]` wordmark (~132px for "LIGHTING EXHIBITION" at
@@ -249,35 +276,45 @@ export default function ExhibitionHeader({
 
           {/* Zone 2 (Centre, desktop only) + Tier 2 source on phones is rendered
               below as the touch-friendly 3-column anchor row. */}
+          {/* The 768–1023px band runs a slightly tighter nav (11px / reduced
+              tracking / smaller gap) so the same three destinations, the brand
+              and the utilities share one row with real breathing room; `lg:`
+              restores the exhibition tracking. `min-w-0` on the nav and its
+              links is the safety net: if an unusually long operator brand ever
+              squeezes the middle track, the labels wrap instead of pushing the
+              cart past the viewport edge. */}
           <nav
             aria-label="Primary Exhibition Navigation"
-            className="hidden items-center justify-self-center gap-7 text-xs tracking-[0.14em] uppercase text-[var(--text-secondary)] md:flex lg:gap-9"
+            className="hidden min-w-0 items-center justify-self-center gap-4 text-[11px] tracking-[0.12em] uppercase text-[var(--text-secondary)] md:flex lg:gap-6 lg:text-xs lg:tracking-[0.14em] xl:gap-9"
           >
             <Link
               href={`/${lang}#collection`}
-              className="transition-colors hover:text-[var(--text-primary)]"
+              className="min-w-0 transition-colors hover:text-[var(--text-primary)]"
             >
               <BilingualIntrinsicLabel text={ui.navCollection} lang={lang} />
             </Link>
             <Link
-              href={`/${lang}#provenance`}
-              className="transition-colors hover:text-[var(--text-primary)]"
-            >
-              <BilingualIntrinsicLabel text={ui.navProvenance} lang={lang} />
-            </Link>
-            <Link
               href={`/${lang}/orders`}
-              className="transition-colors hover:text-[var(--text-primary)]"
+              className="min-w-0 transition-colors hover:text-[var(--text-primary)]"
             >
               <BilingualIntrinsicLabel text={ui.navOrderLookup} lang={lang} />
+            </Link>
+            <Link
+              href={`/${lang}/contact`}
+              className="min-w-0 transition-colors hover:text-[var(--text-primary)]"
+            >
+              <BilingualIntrinsicLabel text={ui.navContact} lang={lang} />
             </Link>
           </nav>
 
           {/* Zone 3 (End): Room Dimmer + Language Switcher + Shopping Cart */}
-          <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-2.5">
-            {/* Room Dimmer: compact glowing Kelvin read-out on phones, the full
-                four-label intrinsic stack (Daylight 5500K / Nocturne 2700K, both
-                locales) plus the `L` shortcut hint from `sm` upwards. */}
+          <div className="flex shrink-0 items-center justify-self-end gap-1 sm:gap-2.5 xl:gap-2.5">
+            {/* Room Dimmer: the compact glowing Kelvin read-out (5500K / 2700K)
+                carries the state from 360px up to `xl:` (1280px), where the full
+                four-label intrinsic stack (Daylight 5500K / Nocturne 2700K in
+                both locales) plus the `L` shortcut hint appear. G-03: the full
+                label is ~204px wide on its own — showing it from `sm:` is what
+                starved the 768–1279px header. */}
             <button
               type="button"
               onClick={toggleLit}
@@ -296,28 +333,45 @@ export default function ExhibitionHeader({
               {/* Below 360px the 19-character wordmark and the Kelvin read-out
                   cannot share a 320px line, so the button keeps its state dot
                   (plus aria-label/title) at the narrowest width and restores
-                  the compact Kelvin label from 360px up. */}
+                  the compact Kelvin label from 360px up. The compact label is
+                  an intrinsic stack of BOTH temperatures, so `5500K ↔ 2700K`
+                  cannot change the button's width either. */}
               <span
                 aria-hidden="true"
-                className="tabular-nums hidden min-[360px]:inline sm:hidden"
+                className="tabular-nums hidden min-[360px]:inline-flex xl:hidden"
               >
-                {compactAtmosphereLabel}
+                <span className="intrinsic-stack">
+                  <span>{compactAtmosphereLabel}</span>
+                  {allAtmosphereShortLabels.map((ghost) =>
+                    ghost === compactAtmosphereLabel ? null : (
+                      <span
+                        key={ghost}
+                        aria-hidden="true"
+                        className="intrinsic-ghost"
+                      >
+                        {ghost}
+                      </span>
+                    ),
+                  )}
+                </span>
               </span>
-              <span className="intrinsic-stack sm-only-inline-grid">
-                <span>{activeAtmosphereLabel}</span>
-                {allAtmosphereLabels.map((ghost) =>
-                  ghost === activeAtmosphereLabel ? null : (
-                    <span
-                      key={ghost}
-                      aria-hidden="true"
-                      className="intrinsic-ghost"
-                    >
-                      {ghost}
-                    </span>
-                  ),
-                )}
+              <span className="hidden xl:inline-flex">
+                <span className="intrinsic-stack">
+                  <span>{activeAtmosphereLabel}</span>
+                  {allAtmosphereLabels.map((ghost) =>
+                    ghost === activeAtmosphereLabel ? null : (
+                      <span
+                        key={ghost}
+                        aria-hidden="true"
+                        className="intrinsic-ghost"
+                      >
+                        {ghost}
+                      </span>
+                    ),
+                  )}
+                </span>
               </span>
-              <kbd className="hidden border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-secondary)] sm:inline-block">
+              <kbd className="hidden border border-[var(--border-hairline)] px-1.5 py-0.5 text-[10px] leading-none text-[var(--text-secondary)] xl:inline-block">
                 L
               </kbd>
             </button>
@@ -347,16 +401,18 @@ export default function ExhibitionHeader({
               })}
             </nav>
 
-            {/* Shopping Cart Drawer Trigger */}
+            {/* Shopping Cart Drawer Trigger (G-03: compact basket glyph + count
+                badge below `xl:`, full bilingual label from `xl:` up, so the
+                768–1279px row has room for the brand and the centre nav). */}
             <button
               type="button"
               onClick={() => setBagOpen(true)}
               aria-label={`${t(ui.navBag, lang)} (${totalBagUnits})`}
-              className="relative inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 text-[10px] tracking-[0.08em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 sm:gap-2 sm:px-3.5 sm:text-xs sm:tracking-[0.14em]"
+              className="relative inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 text-[10px] tracking-[0.08em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 sm:gap-2 sm:px-3 sm:text-xs sm:tracking-[0.12em] xl:px-3.5 xl:tracking-[0.14em]"
             >
-              {/* Below sm: the compact cart button shows the basket glyph +
-                  count pill so the brand wordmark on the left always has
-                  generous breathing room; from sm: up it shows the full
+              {/* Below xl: the compact cart button shows the basket glyph +
+                  count badge so the brand wordmark and centre nav always have
+                  generous breathing room; from xl: up it shows the full
                   bilingual "Shopping Cart / 購物車" label. */}
               <svg
                 viewBox="0 0 24 24"
@@ -366,20 +422,20 @@ export default function ExhibitionHeader({
                 strokeWidth="1.6"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="size-4 sm:hidden"
+                className="size-4 sm:size-[18px] xl:hidden"
               >
                 <path d="M3.5 5h2l1.7 9.4a1.6 1.6 0 0 0 1.58 1.32h7.8a1.6 1.6 0 0 0 1.57-1.24L19.6 7.2H6.2" />
                 <circle cx="9.6" cy="19.2" r="1.15" />
                 <circle cx="16.6" cy="19.2" r="1.15" />
               </svg>
-              <span className="hidden sm:inline-flex">
+              <span className="hidden xl:inline-flex">
                 <BilingualIntrinsicLabel text={ui.navBag} lang={lang} />
               </span>
-              {/* Below sm: the count rides as a corner badge on the basket
+              {/* Below xl: the count rides as a corner badge on the basket
                   glyph so the ~34px icon button leaves room for the wordmark
-                  at 320px; from sm: it returns to the inline pill beside the
+                  at 320px; from xl: it returns to the inline pill beside the
                   bilingual "Shopping Cart / 購物車" label. */}
-              <span className="tabular-nums absolute -right-1 -top-1 inline-flex items-center justify-center rounded-full bg-[var(--color-glow)] px-1 py-0.5 text-[10px] leading-none font-semibold text-[var(--text-on-glow)] sm:static sm:right-auto sm:top-auto sm:min-w-0 sm:px-1.5 sm:text-[11px]">
+              <span className="tabular-nums absolute -right-1 -top-1 inline-flex items-center justify-center rounded-full bg-[var(--color-glow)] px-1 py-0.5 text-[10px] leading-none font-semibold text-[var(--text-on-glow)] xl:static xl:right-auto xl:top-auto xl:min-w-0 xl:px-1.5 xl:text-[11px]">
                 {totalBagUnits}
               </span>
             </button>
@@ -397,16 +453,16 @@ export default function ExhibitionHeader({
             <BilingualIntrinsicLabel text={ui.navCollection} lang={lang} />
           </Link>
           <Link
-            href={`/${lang}#provenance`}
-            className="inline-flex min-h-9 items-center justify-center px-1 text-center transition-colors hover:text-[var(--text-primary)]"
-          >
-            <BilingualIntrinsicLabel text={ui.navProvenance} lang={lang} />
-          </Link>
-          <Link
             href={`/${lang}/orders`}
             className="inline-flex min-h-9 items-center justify-center px-1 text-center transition-colors hover:text-[var(--text-primary)]"
           >
             <BilingualIntrinsicLabel text={ui.navOrderLookup} lang={lang} />
+          </Link>
+          <Link
+            href={`/${lang}/contact`}
+            className="inline-flex min-h-9 items-center justify-center px-1 text-center transition-colors hover:text-[var(--text-primary)]"
+          >
+            <BilingualIntrinsicLabel text={ui.navContact} lang={lang} />
           </Link>
         </div>
       </div>

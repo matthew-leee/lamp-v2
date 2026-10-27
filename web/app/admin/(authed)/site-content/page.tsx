@@ -5,26 +5,50 @@ import AdminCsvSyncClient from "@/components/admin-csv-sync-client";
 export const metadata: Metadata = { title: "Site Copy Studio" };
 export const dynamic = "force-dynamic";
 
-const HUMAN_LABELS: Record<string, { section: string; title: string }> = {
-  "hero.eyebrow": { section: "Hero Stage", title: "Top Exhibition Eyebrow" },
-  "hero.lead": { section: "Hero Stage", title: "Primary Exhibition Headline ({pieces} supported)" },
-  "hero.leadPaired": { section: "Hero Stage", title: "Secondary Brand Positioning Line ({brand} supported)" },
-  "drop.framing": { section: "Collection Framing", title: "Drop Introduction Paragraph ({pieces} supported)" },
-  "drop.piecesHeading": { section: "Collection Framing", title: "Collection Grid Section Heading ({pieces} supported)" },
-  "atmosphere.dayLabel": { section: "Atmosphere Dimmer", title: "Daylight 5500K Mode Label" },
-  "atmosphere.nightLabel": { section: "Atmosphere Dimmer", title: "Nocturne 2700K Mode Label" },
-  "atmosphere.caption": { section: "Atmosphere Dimmer", title: "Hero Lighting Physics Caption" },
-  "trust.disclosure": { section: "Provenance & Trust", title: "Parallel-Import Independent Seller Disclosure ({brand} supported)" },
-  "warranty.pending": { section: "Provenance & Trust", title: "House Warranty Statement ({brand} supported)" },
-  "reference.pending": { section: "Provenance & Trust", title: "Unquoted Showroom Reference Price Fallback" },
-  "enquiry.intro": { section: "Concierge", title: "WhatsApp Concierge Invitation" },
-  "enquiry.messageTemplate": { section: "Concierge", title: "Prefilled WhatsApp Message Template ({brand}, {subject})" },
-  "enquiry.dropSubject": { section: "Concierge", title: "Homepage Concierge Subject Name" },
-  "footer.location": { section: "Footer & SEO", title: "Footer City / Location Label" },
-  "meta.home.title": { section: "Footer & SEO", title: "Homepage Browser Title ({brand} supported)" },
-  "meta.home.description": { section: "Footer & SEO", title: "Homepage Meta Description ({brand}, {pieces})" },
-  "meta.product.descriptionTemplate": { section: "Footer & SEO", title: "Product Page Meta Description ({brand}, {subject})" },
+/**
+ * Every key the storefront actually reads, and nothing else.
+ *
+ * The founder-approved 2026-10-27 storefront removed the telemetry bar, the
+ * hero eyebrow/atmosphere caption, the numbered-edition grid heading, the
+ * provenance disclosure panel and the showroom reference-price fallback, so
+ * their CMS rows are no longer rendered anywhere. Editing them would be a
+ * dead-end control (save, see nothing change) and their old labels still said
+ * "Parallel-Import", so they are NOT offered for editing here — they are
+ * listed as archived keys instead (the rows stay in the DB for the CSV export
+ * and audit history).
+ */
+const LIVE_KEY_LABELS: Record<string, { section: string; title: string }> = {
+  "hero.lead": {
+    section: "Hero Stage",
+    title: "Hero Slogan (five to six words; longer copy falls back)",
+  },
+  "drop.framing": {
+    section: "Collection Framing",
+    title: "Drop Introduction Paragraph",
+  },
+  "warranty.pending": {
+    section: "Product Page",
+    title: "House Warranty Statement ({brand} supported)",
+  },
+  "footer.location": {
+    section: "Footer & SEO",
+    title: "Footer City / Location Label",
+  },
+  "meta.home.title": {
+    section: "Footer & SEO",
+    title: "Homepage Browser Title ({brand} supported)",
+  },
+  "meta.home.description": {
+    section: "Footer & SEO",
+    title: "Homepage Meta Description ({brand} supported; counters stripped)",
+  },
+  "meta.product.descriptionTemplate": {
+    section: "Footer & SEO",
+    title: "Product Page Meta Description ({brand}, {subject})",
+  },
 };
+
+const LIVE_KEYS = new Set(Object.keys(LIVE_KEY_LABELS));
 
 export default async function AdminSiteContentPage({
   searchParams,
@@ -38,7 +62,11 @@ export default async function AdminSiteContentPage({
   const content =
     (data as { content?: Record<string, Record<string, string>> } | null)
       ?.content ?? {};
-  const keys = Object.keys(content);
+  const allKeys = Object.keys(content);
+  // Only storefront-consumed keys get an editor: a retired row must never look
+  // like a working control.
+  const keys = allKeys.filter((key) => LIVE_KEYS.has(key));
+  const archivedKeys = allKeys.filter((key) => !LIVE_KEYS.has(key));
 
   return (
     <div className="space-y-8">
@@ -46,11 +74,15 @@ export default async function AdminSiteContentPage({
         <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--color-glow)]">
           SIDE-BY-SIDE BILINGUAL COPY STUDIO
         </p>
-        <h1 className="mt-1 font-serif text-3xl">Site Copy ({keys.length} Keys)</h1>
+        <h1 className="mt-1 font-serif text-3xl">
+          Site Copy ({keys.length} Live{" "}
+          {keys.length === 1 ? "Key" : "Keys"})
+        </h1>
         <p className="mt-2 text-xs text-[var(--text-secondary)]">
           Edit English and 繁體中文 side-by-side and save both in one click.
-          Variables <code>{"{brand}"}</code>, <code>{"{pieces}"}</code>, and{" "}
-          <code>{"{subject}"}</code> are interpolated automatically.
+          Variables <code>{"{brand}"}</code> and <code>{"{subject}"}</code> are
+          interpolated automatically. Every key below is rendered on the live
+          storefront.
         </p>
       </div>
 
@@ -77,7 +109,7 @@ export default async function AdminSiteContentPage({
 
       <div className="space-y-5">
         {keys.map((key) => {
-          const meta = HUMAN_LABELS[key];
+          const meta = LIVE_KEY_LABELS[key];
           const enVal = content[key]?.en ?? "";
           const zhVal = content[key]?.["zh-HK"] ?? "";
           return (
@@ -143,6 +175,32 @@ export default async function AdminSiteContentPage({
           );
         })}
       </div>
+
+      {/* Archived rows (read-only): nothing here changes the storefront, so no
+          editor and no save button is offered — only a plain explanation. */}
+      {archivedKeys.length > 0 && (
+        <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-5">
+          <h2 className="font-serif text-lg">
+            Archived Keys ({archivedKeys.length})
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            These rows exist in the database but are no longer rendered on the
+            storefront, so they are read-only here. They stay available in the
+            CSV export above for audit history; delete them with the bulk sync
+            if they are no longer wanted.
+          </p>
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {archivedKeys.map((key) => (
+              <li
+                key={key}
+                className="font-mono text-xs text-[var(--text-secondary)]"
+              >
+                <code>{key}</code>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

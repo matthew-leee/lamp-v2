@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { ArtVariant } from "@/lib/api";
 
 interface LampStageProps {
@@ -9,7 +9,6 @@ interface LampStageProps {
   lit: boolean;
   imageDayUrl?: string;
   imageLitUrl?: string;
-  badgeText?: string;
   dimensionsText?: string;
   mode?: "photo" | "scale";
   aspectClass?: string;
@@ -141,7 +140,6 @@ export default function LampStage({
   lit,
   imageDayUrl = "",
   imageLitUrl = "",
-  badgeText,
   dimensionsText,
   mode = "photo",
   aspectClass = "aspect-[4/5]",
@@ -152,6 +150,19 @@ export default function LampStage({
 }: LampStageProps) {
   const [dayImgFailed, setDayImgFailed] = useState(false);
   const [litImgFailed, setLitImgFailed] = useState(false);
+
+  // A decode/network failure belongs to ONE URL, never to the component: the
+  // Hero carousel and the PDP photo tabs reuse this stage with a different
+  // `imageDayUrl` / `imageLitUrl`, so a broken photograph on slide N must not
+  // suppress a perfectly valid photograph on slide N+1. `onError` can only be
+  // fired by the <img> that is currently mounted, so resetting the flag when
+  // the URL changes can never resurrect the failed source itself.
+  useEffect(() => {
+    setDayImgFailed(false);
+  }, [imageDayUrl]);
+  useEffect(() => {
+    setLitImgFailed(false);
+  }, [imageLitUrl]);
 
   const validDayUrl =
     !dayImgFailed && imageDayUrl.trim() !== "" ? imageDayUrl.trim() : "";
@@ -172,7 +183,15 @@ export default function LampStage({
   // `fit="contain"` keeps the full sculptural silhouette (shade top through
   // base) inside the stage on short 16:9 laptop folds; the padding gives the
   // lamp breathing room instead of letting it touch the stage frame.
-  const fitClass = fit === "contain" ? "object-contain p-3 sm:p-4" : "object-cover";
+  //
+  // G-06: single-photo SKUs ship as a studio cut-out on a dark sweep, so the
+  // contained photo's own backdrop is visible inside a light stage. A wider
+  // matte (p-4 / sm:p-6) keeps that backdrop reading as a framed archival
+  // print with the plinth line visible around it, instead of a dark rectangle
+  // butted against the card border — no colour tinting is applied, so MEDIA-01's
+  // plain-photo path stays untouched.
+  const fitClass =
+    fit === "contain" ? "object-contain p-4 sm:p-6" : "object-cover";
   const loadingAttr = priority ? "eager" : "lazy";
   const fetchPriorityAttr = priority ? "high" : "auto";
 
@@ -246,13 +265,6 @@ export default function LampStage({
           dimensionsText={dimensionsText}
         />
       ) : null}
-
-      {/* Top-left numbered edition badge */}
-      {badgeText && (
-        <div className="pointer-events-none absolute left-3.5 top-3.5 z-10 border border-[var(--border-hairline)] bg-[var(--surface-glass)] px-2.5 py-1 text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)] backdrop-blur-md">
-          {badgeText}
-        </div>
-      )}
 
       {/* Top-right live Kelvin state indicator */}
       {!compact && (!showPhotos || hasLitEffect) && variant !== "none" && (

@@ -37,6 +37,10 @@ pub const PUBLIC_SETTING_KEYS: &[&str] = &[
     "brand.logo_url",
     "site.url",
     "contact.whatsapp",
+    "contact.email",
+    "contact.facebook",
+    "contact.instagram",
+    "contact.carousell",
     "analytics.ga_measurement_id",
     "analytics.gsc_verification",
     "currency",
@@ -152,6 +156,10 @@ mod tests {
                 "brand.logo_url",
                 "site.url",
                 "contact.whatsapp",
+                "contact.email",
+                "contact.facebook",
+                "contact.instagram",
+                "contact.carousell",
                 "analytics.ga_measurement_id",
                 "analytics.gsc_verification",
                 "currency",
@@ -167,7 +175,7 @@ mod tests {
     #[test]
     fn filter_passes_whitelisted_keys() {
         let filtered = filter_public_settings([
-            row("brand.name", "ATELIER"),
+            row("brand.name", "KRONOS"),
             row("site.url", "https://shop.example.com"),
             row("currency", "HKD"),
             row("payment.fps_id", "10849201"),
@@ -180,7 +188,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["brand.name", "currency", "payment.fps_id", "site.url"]
         );
-        assert_eq!(filtered.visible["brand.name"], "ATELIER");
+        assert_eq!(filtered.visible["brand.name"], "KRONOS");
         assert_eq!(filtered.visible["payment.fps_id"], "10849201");
         assert!(filtered.skipped.is_empty());
     }
@@ -210,7 +218,7 @@ mod tests {
     #[test]
     fn settings_response_is_flat_key_value() {
         let filtered =
-            filter_public_settings([row("brand.name", "ATELIER"), row("currency", "HKD")]);
+            filter_public_settings([row("brand.name", "KRONOS"), row("currency", "HKD")]);
         let value = serde_json::to_value(SettingsResponse(filtered.visible)).unwrap();
         assert_eq!(
             value
@@ -221,7 +229,7 @@ mod tests {
                 .collect::<BTreeSet<_>>(),
             ["brand.name", "currency"].into_iter().collect()
         );
-        assert_eq!(value["brand.name"], "ATELIER");
+        assert_eq!(value["brand.name"], "KRONOS");
         assert_eq!(value["currency"], "HKD");
     }
 

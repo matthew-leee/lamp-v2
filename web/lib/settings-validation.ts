@@ -8,6 +8,8 @@
  * reach the live storefront configuration.
  */
 
+import { isCleanSocialHandle } from "./format.ts";
+
 export interface SettingValueRule {
   hint: string;
   /** Format check for ONE non-empty, trimmed value. */
@@ -63,6 +65,78 @@ function isValidBrandLogoUrl(value: string): boolean {
   return isValidSiteUrl(value);
 }
 
+/**
+ * Email format check shared by the settings form and both checkout forms.
+ *
+ * Deliberately stricter than the HTML `type="email"` algorithm, which accepts a
+ * dotless domain (`a@com`) and would happily let a typo through to the receipt
+ * address. The rules are:
+ *  - one `@`, a non-empty local part that neither starts nor ends with `.` and
+ *    contains no `..`;
+ *  - a dotted domain with no empty label and no label starting/ending with `-`;
+ *  - a final TLD of at least two ASCII letters.
+ */
+export function isValidEmailAddress(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed === "" || /\s/.test(trimmed)) return false;
+
+  const at = trimmed.indexOf("@");
+  if (at <= 0 || at !== trimmed.lastIndexOf("@")) return false;
+
+  const local = trimmed.slice(0, at);
+  const domain = trimmed.slice(at + 1);
+  if (local.startsWith(".") || local.endsWith(".") || local.includes("..")) {
+    return false;
+  }
+
+  if (domain.includes("..")) return false;
+  const labels = domain.split(".");
+  if (labels.length < 2) return false;
+  for (const label of labels) {
+    if (label === "") return false;
+    if (label.startsWith("-") || label.endsWith("-")) return false;
+    if (!/^[A-Za-z0-9-]+$/.test(label)) return false;
+  }
+
+  const tld = labels[labels.length - 1] ?? "";
+  return /^[A-Za-z]{2,}$/.test(tld);
+}
+
+/**
+ * Hong Kong mobile/landline format check shared by the settings form and both
+ * checkout forms.
+ *
+ * Human formatting (spaces, dashes, parentheses) is free-form; the NUMBERS are
+ * not. After stripping that formatting and an optional `+852` / `852` country
+ * prefix, exactly 8 digits remain and the first one is 2–9 (Hong Kong numbers
+ * never start with 0 or 1). `a`, `12345`, `12345678` and `01234567` all fail.
+ */
+export function isValidHkPhoneNumber(value: string): boolean {
+  const compact = value.trim().replace(/[\s\-()]/g, "");
+  if (compact === "") return false;
+
+  let local = compact;
+  if (local.startsWith("+852")) {
+    local = local.slice(4);
+  } else if (/^852\d{8}$/.test(local)) {
+    // Only strip a bare `852` when doing so leaves exactly eight digits, so a
+    // genuine `8523 4567` landline keeps its leading 8.
+    local = local.slice(3);
+  }
+
+  return /^[2-9]\d{7}$/.test(local);
+}
+
+/**
+ * Social channels accept EITHER a full http(s) profile URL or a clean handle —
+ * the contact page turns a handle into the canonical profile link. The handle
+ * rule itself lives in `format.ts` so the save-time check and the rendered link
+ * can never drift apart.
+ */
+function isValidSocialChannelValue(value: string): boolean {
+  return isValidSiteUrl(value) || isCleanSocialHandle(value);
+}
+
 export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
   "brand.logo_url": {
     hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
@@ -75,6 +149,22 @@ export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
   "contact.whatsapp": {
     hint: "must contain 7–15 digits (spaces and dashes allowed), optionally starting with +",
     isValid: isValidWhatsAppNumber,
+  },
+  "contact.email": {
+    hint: "must be an email address like hello@example.com",
+    isValid: isValidEmailAddress,
+  },
+  "contact.facebook": {
+    hint: "must be a facebook.com profile URL or a clean handle",
+    isValid: isValidSocialChannelValue,
+  },
+  "contact.instagram": {
+    hint: "must be an instagram.com profile URL or a clean handle",
+    isValid: isValidSocialChannelValue,
+  },
+  "contact.carousell": {
+    hint: "must be a carousell.com profile URL or a clean handle",
+    isValid: isValidSocialChannelValue,
   },
   "site.url": {
     hint: "must be an absolute http(s) URL like https://shop.example.com",

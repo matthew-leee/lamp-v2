@@ -29,8 +29,31 @@ export function t(map: BilingualText, locale: Locale): string {
 
 export const ui = {
   navCollection: { en: "Collection", "zh-HK": "典藏系列" },
-  navProvenance: { en: "Provenance", "zh-HK": "平行進口來源" },
   navOrderLookup: { en: "Order Lookup", "zh-HK": "訂單查詢" },
+  // Founder decision (Agentation round): the header carries a real Contact
+  // page in place of the old Provenance anchor.
+  navContact: { en: "Contact", "zh-HK": "聯絡我們" },
+  contactEyebrow: { en: "Concierge & Enquiries", "zh-HK": "專人聯絡與查詢" },
+  contactIntro: {
+    en: "Reach our Hong Kong concierge on any of these channels.",
+    "zh-HK": "歡迎透過以下任何渠道聯絡香港專員。",
+  },
+  contactFacebook: { en: "Facebook", "zh-HK": "Facebook" },
+  contactInstagram: { en: "Instagram", "zh-HK": "Instagram" },
+  contactCarousell: { en: "Carousell", "zh-HK": "Carousell" },
+  contactWhatsapp: { en: "WhatsApp", "zh-HK": "WhatsApp" },
+  contactEmail: { en: "Email", "zh-HK": "電郵" },
+  contactUnset: {
+    en: "Not published yet — please reach us on any other channel.",
+    "zh-HK": "暫未提供，歡迎透過其他渠道與我們聯絡。",
+  },
+  contactOpenProfile: { en: "Open Profile", "zh-HK": "開啟專頁" },
+  contactOpenWhatsapp: { en: "WhatsApp Us", "zh-HK": "WhatsApp 查詢" },
+  contactComposeEmail: { en: "Send Email", "zh-HK": "發送電郵" },
+  contactWhatsappMessage: {
+    en: "Hello, I would like to enquire about a piece in the collection.",
+    "zh-HK": "你好，我想查詢典藏系列中的一件燈飾作品。",
+  },
   navBag: { en: "Shopping Cart", "zh-HK": "購物車" },
   atmosphereDay: { en: "Daylight 5500K", "zh-HK": "日光 5500K" },
   atmosphereNight: { en: "Nocturne 2700K", "zh-HK": "夜覽 2700K" },
@@ -40,7 +63,6 @@ export const ui = {
   viewCanvas: { en: "Exhibition Grid", "zh-HK": "展廳陳列" },
   viewIndex: { en: "Archival Index", "zh-HK": "典藏目錄" },
   filterAll: { en: "All Pieces", "zh-HK": "全部作品" },
-  openEdition: { en: "Open Edition", "zh-HK": "常設單品" },
   stockAvailable: (n: number) => ({
     en: `${n} available in HK vault`,
     "zh-HK": `香港存倉尚餘 ${n} 件`,
@@ -60,18 +82,12 @@ export const ui = {
     en: "Other Models in This Series",
     "zh-HK": "同系列其他燈飾型號",
   },
-  heroCarouselPrev: { en: "Previous Piece", "zh-HK": "上一件作品" },
-  heroCarouselNext: { en: "Next Piece", "zh-HK": "下一件作品" },
-  heroCarouselPause: { en: "Pause rotation", "zh-HK": "暫停輪播" },
-  heroCarouselPlay: { en: "Resume rotation", "zh-HK": "繼續輪播" },
-  housePriceLabel: { en: "House Direct Price", "zh-HK": "本店直購價" },
   specDesigner: { en: "Designer", "zh-HK": "設計師" },
   specYear: { en: "Year", "zh-HK": "設計年份" },
   specDimensions: { en: "Dimensions", "zh-HK": "尺寸規格" },
   specLightSource: { en: "Light Source", "zh-HK": "光源規格" },
   specElectrical: { en: "HK Electrical & Plug", "zh-HK": "香港電壓與插頭規格" },
   specWarranty: { en: "House Warranty", "zh-HK": "自家售後保養" },
-  specDisclosure: { en: "Parallel-Import Provenance", "zh-HK": "平行進口來源聲明" },
   specHeritage: { en: "Architectural Heritage", "zh-HK": "建築與光學傳承" },
   conciergeCta: { en: "WhatsApp Private Concierge", "zh-HK": "WhatsApp 私人專員查詢" },
   deliveryNote: {

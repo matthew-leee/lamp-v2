@@ -56,6 +56,30 @@ const SETTING_DEFS: readonly SettingDef[] = [
     envVar: "NEXT_PUBLIC_WHATSAPP_NUMBER",
   },
   {
+    key: "contact.email",
+    label: "Contact Email Address",
+    hint: "Public enquiry address rendered on the Contact page (e.g. hello@example.com). Toggle OFF to hide it.",
+    envVar: "NEXT_PUBLIC_CONTACT_EMAIL",
+  },
+  {
+    key: "contact.facebook",
+    label: "Facebook Profile",
+    hint: "Facebook profile URL or a clean handle (e.g. yourpage). Toggle OFF to hide this channel.",
+    envVar: "NEXT_PUBLIC_FACEBOOK_URL",
+  },
+  {
+    key: "contact.instagram",
+    label: "Instagram Profile",
+    hint: "Instagram profile URL or a clean handle (e.g. your.studio). Toggle OFF to hide this channel.",
+    envVar: "NEXT_PUBLIC_INSTAGRAM_URL",
+  },
+  {
+    key: "contact.carousell",
+    label: "Carousell Profile",
+    hint: "Carousell profile URL or a clean handle (e.g. yourshop). Toggle OFF to hide this channel.",
+    envVar: "NEXT_PUBLIC_CAROUSELL_URL",
+  },
+  {
     key: "payment.fps_id",
     label: "Hong Kong FPS Merchant ID / Proxy",
     hint: "FPS Identifier, mobile number, or email displayed on HK FPS checkout instructions. Toggle OFF to clear.",

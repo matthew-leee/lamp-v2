@@ -36,3 +36,24 @@
         reverse_proxy web:3002
     }
 }
+
+# Persistent dev preview (OPS-01): the host-run Next dev server (:3003) and the
+# host-run release Rust API (:18080) are reached through the Docker bridge
+# gateway, so the dev stack shares this Caddy instance and its certificates
+# without joining the compose project. `DEV_SITE_DOMAIN` defaults to the VPS
+# sslip.io hostname and can be overridden per environment;
+# `DEV_UPSTREAM_HOST` defaults to the `storefront-v2_backend` bridge gateway
+# (`172.18.0.1`, the host side of the Docker bridge) and can be pointed at
+# another host/network when the bridge subnet differs.
+{$DEV_SITE_DOMAIN:dev.89-167-15-159.sslip.io} {
+    encode zstd gzip
+
+    # API health probes go straight to the Rust API.
+    handle /health {
+        reverse_proxy {$DEV_UPSTREAM_HOST:172.18.0.1}:18080
+    }
+
+    handle {
+        reverse_proxy {$DEV_UPSTREAM_HOST:172.18.0.1}:3003
+    }
+}

@@ -102,7 +102,17 @@ withAskPass((childEnv) => {
       30000,
     );
   } else if (subcmd === "reset-db") {
+    // The copy-cleanup migration ships with the repo, not with the database
+    // image, so it is read here and piped into the same psql session as the
+    // reset (below) — a reset therefore always leaves the storefront copy in
+    // its founder-approved, parallel-import-free state. The file is idempotent
+    // (verbatim-phrase `replace()` guarded by `LIKE`), so re-running is a no-op.
+    const copyCleanupMigration = fs.readFileSync(
+      path.join(repoRoot, "api/migrations/0009_clean_parallel_import_copy.sql"),
+      "utf8",
+    );
     const sql = [
+      copyCleanupMigration,
       "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
       "DELETE FROM products WHERE id > 8;",
       "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-beige';",
@@ -143,6 +153,14 @@ withAskPass((childEnv) => {
       //    the new schema BEFORE any code that requires it starts.
       "echo '[vps-hook] Applying idempotent migration 0008 (payment / email / session hardening)...'",
       "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0008_payment_email_session_hardening.sql",
+      // 2b. Storefront copy cleanup (TRUST-01/03, 0009): the seeded zh-HK
+      //     electrical spec and the drop-framing / independence disclosure
+      //     still carried "parallel import" and a showroom price comparison.
+      //     0009 rewrites only the verbatim seeded phrases (guarded by LIKE,
+      //     idempotent, row counts untouched), so an operator's edited copy is
+      //     never clobbered. Applied on EVERY deploy, exactly like 0008.
+      "echo '[vps-hook] Applying idempotent migration 0009 (storefront copy cleanup)...'",
+      "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0009_clean_parallel_import_copy.sql",
       // 3. Preserve operator photo uploads (G18): pull whatever the existing
       //    web container has at /app/public/uploads (container filesystem on a
       //    pre-volume deployment, the volume itself otherwise) into a staging

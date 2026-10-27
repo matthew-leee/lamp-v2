@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { loadStorefrontData, readSiteCopy } from "@/lib/api";
+import { sanitizeFramingCopy } from "@/lib/format";
 import { isLocale, t, ui, type Locale } from "@/lib/i18n";
 import ExhibitionHomeClient from "@/components/exhibition-home-client";
 
@@ -30,33 +31,23 @@ export default async function ExhibitionHomePage({
     settings["brand.logo_url"]?.trim() ||
     null;
 
-  const dropSubject = readSiteCopy(
-    siteContent,
-    "enquiry.dropSubject",
-    locale,
-    vars,
-    "Edition 01",
-  );
-
+  // Founder-approved homepage copy surface: the hero slogan and one line of
+  // framing. The telemetry bar, the eyebrow badge, the atmosphere caption and
+  // the provenance/concierge panel were removed, so their CMS keys are no
+  // longer resolved (and can never leak a "parallel import" or piece-count
+  // line onto the page through a stale default).
+  // …and the two rows that survive are sanitized HERE, on the server, so the
+  // raw operator text is never serialized into the client component's props:
+  // a legacy "16 numbered pieces" or "15% under showroom retail" line cannot
+  // be read out of the page source either, not just off the rendered page.
   const copy = {
-    heroEyebrow: readSiteCopy(siteContent, "hero.eyebrow", locale, vars),
-    heroLead: readSiteCopy(siteContent, "hero.lead", locale, vars),
-    dropFraming: readSiteCopy(siteContent, "drop.framing", locale, vars),
-    piecesHeading: readSiteCopy(siteContent, "drop.piecesHeading", locale, vars),
-    atmosphereCaption: readSiteCopy(
-      siteContent,
-      "atmosphere.caption",
+    heroLead: sanitizeFramingCopy(
+      readSiteCopy(siteContent, "hero.lead", locale, vars),
       locale,
-      vars,
     ),
-    disclosure: readSiteCopy(siteContent, "trust.disclosure", locale, vars),
-    warrantyPending: readSiteCopy(siteContent, "warranty.pending", locale, vars),
-    enquiryIntro: readSiteCopy(siteContent, "enquiry.intro", locale, vars),
-    enquiryMessage: readSiteCopy(
-      siteContent,
-      "enquiry.messageTemplate",
+    dropFraming: sanitizeFramingCopy(
+      readSiteCopy(siteContent, "drop.framing", locale, vars),
       locale,
-      { ...vars, subject: dropSubject },
     ),
   };
 
@@ -64,12 +55,10 @@ export default async function ExhibitionHomePage({
     <ExhibitionHomeClient
       lang={locale}
       products={catalogue.products}
-      totalPieces={totalPieces}
       currency={config.currency}
       brandName={config.brandName}
       brandNameNative={config.brandNameNative}
       brandLogoUrl={brandLogoUrl}
-      whatsappNumber={config.whatsappNumber}
       copy={copy}
     />
   );

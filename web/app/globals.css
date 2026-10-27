@@ -30,7 +30,13 @@
   --surface-card: #fbf9f5;
   --surface-elevated: #f1eae0;
   --surface-stage: #eae1d3;
-  --surface-glass: rgba(246, 241, 235, 0.86);
+  /*
+    Sticky-header glass (G-04): 0.96 alpha + a 20px backdrop blur. At the old
+    0.86 alpha the scrolled lineup card borders, stock badges and prices were
+    still legible THROUGH the header, which read as a rendering bug. The blur
+    keeps the frosted exhibition feel; the higher alpha stops the bleed.
+  */
+  --surface-glass: rgba(246, 241, 235, 0.96);
   --text-primary: #1e1b18;
   --text-secondary: #5a534a;
   --text-on-glow: #11100e;
@@ -62,7 +68,7 @@ html[data-atmosphere="night"] {
   --surface-card: #171512;
   --surface-elevated: #1e1b17;
   --surface-stage: #151310;
-  --surface-glass: rgba(17, 16, 14, 0.86);
+  --surface-glass: rgba(17, 16, 14, 0.96);
   --text-primary: #f4efe6;
   --text-secondary: #a89f91;
   --text-on-glow: #11100e;
@@ -142,18 +148,6 @@ body {
   user-select: none;
 }
 
-@media (max-width: 639px) {
-  .sm-only-inline-grid {
-    display: none !important;
-  }
-}
-
-@media (min-width: 640px) {
-  .sm-only-inline-grid {
-    display: inline-grid !important;
-  }
-}
-
 /*
   Defensive scroll container hygiene: stable scrollbar gutter and contained
   overscroll so drawers/modals/tables never chain scroll to the page body.
@@ -187,11 +181,18 @@ body {
   flex: none;
 }
 
+/*
+  G-04 sticky header glass. The frosted blur is applied by the Tailwind
+  `backdrop-blur-[20px]` utility on the <header> element itself, NOT here: this
+  stylesheet is minified by Lightning CSS (Tailwind v4), which rewrites a literal
+  `backdrop-filter: blur(20px)` pair down to the vendor-only
+  `-webkit-backdrop-filter` — and current Chrome dropped that alias, so the blur
+  silently became `none`. The utility's `var(--tw-backdrop-blur, …)` chain is
+  opaque to that rewrite and emits BOTH longhands, so the header really blurs.
+*/
 .glass-header {
   min-block-size: var(--header-height);
   background-color: var(--surface-glass);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--border-hairline);
   transition:
     background-color 650ms cubic-bezier(0.22, 1, 0.36, 1),

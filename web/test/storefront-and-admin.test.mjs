@@ -5,14 +5,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  buildSocialProfileUrl,
   buildWhatsAppUrl,
   computeSavingsPercent,
   formatCentsToDollarsInput,
-  formatEditionBadge,
   formatMoney,
   formatProductTitle,
   interpolateCopy,
+  hasPieceCounterMentions,
   parseDollarsToCents,
+  sanitizeFramingCopy,
+  sanitizeMetadataCopy,
+  socialProfileHandle,
+  stripParallelImportMentions,
+  stripPieceCounterMentions,
 } from "../lib/format.ts";
 import {
   CSV_STOCK_CONFLICT_MODES,
@@ -42,6 +48,8 @@ import {
 } from "../lib/upload-validation.ts";
 import {
   SETTING_VALUE_RULES,
+  isValidEmailAddress,
+  isValidHkPhoneNumber,
   validateSettingValue,
 } from "../lib/settings-validation.ts";
 import {
@@ -128,13 +136,14 @@ test("CART-01 terminology: UI uses Shopping Cart / Cart (購物車) and never Ba
   assert.doesNotMatch(i18nSource, /Add to Bag|Collector's Bag|購物袋/);
 });
 
-test("W1-B foundation: exhibition, carousel and atmosphere labels exist in both locales", () => {
+test("W1-B foundation: exhibition, navigation and atmosphere labels exist in both locales", () => {
   const keys = [
     "defaultExhibitionTitle",
     "atmosphereDayShort",
     "atmosphereNightShort",
-    "heroCarouselPause",
-    "heroCarouselPlay",
+    "navCollection",
+    "navOrderLookup",
+    "navContact",
   ];
   for (const key of keys) {
     const map = ui[key];
@@ -149,8 +158,9 @@ test("W1-B foundation: exhibition, carousel and atmosphere labels exist in both 
   assert.equal(ui.defaultExhibitionTitle["zh-HK"], "建築燈飾典藏展");
   assert.equal(ui.atmosphereDayShort.en, "5500K");
   assert.equal(ui.atmosphereNightShort.en, "2700K");
-  assert.equal(ui.heroCarouselPause["zh-HK"], "暫停輪播");
-  assert.equal(ui.heroCarouselPlay["zh-HK"], "繼續輪播");
+  // LANG-01: the language switcher and the Contact nav render exactly these.
+  assert.equal(ui.navContact.en, "Contact");
+  assert.equal(ui.navContact["zh-HK"], "聯絡我們");
 });
 
 test("W1-B foundation: fluid Utopia tokens, touch hygiene and reel-x rail live in globals.css", () => {
@@ -203,12 +213,89 @@ test("resolveSiteConfig: presence-wins settings overrides including FPS-01 keys"
   assert.equal(config.fpsQrUrl, "/uploads/fps-qr.png");
 });
 
-test("formatEditionBadge: crash-proof when a newly created product has 0 pieces", () => {
-  assert.equal(formatEditionBadge([], 16, "en"), "Open Edition");
-  assert.equal(formatEditionBadge([], 16, "zh-HK"), "常設單品");
-  assert.equal(formatEditionBadge([1, 2], 16, "en"), "Pieces 01–02 of 16");
-  assert.equal(formatEditionBadge([15], 16, "en"), "Piece 15 of 16");
-  assert.equal(formatEditionBadge([15], 16, "zh-HK"), "編號 15 / 共 16 件");
+test("TRUST-03: no piece-count or edition counter survives in the storefront UI", () => {
+  // The founder approved a numbering-free storefront: "Piece 12 of 16",
+  // "Pieces 01–04 of 16", "編號 03 / 共 16 件" and the Open Edition fallback must
+  // never be rendered again — not on a card, a PDP, the cart, the checkout or
+  // the hero carousel.
+  assert.equal(typeof ui.openEdition, "undefined");
+  assert.equal(typeof ui.housePriceLabel, "undefined");
+
+  const surfaces = [
+    "components/exhibition-home-client.tsx",
+    "components/product-story-client.tsx",
+    "components/bag-drawer.tsx",
+    "components/checkout-settlement-client.tsx",
+    "components/lamp-stage.tsx",
+    "app/[lang]/products/[slug]/page.tsx",
+  ];
+  for (const file of surfaces) {
+    const code = stripComments(readSource(file));
+    assert.doesNotMatch(
+      code,
+      /of \$\{total|共 \$\{|Piece \$\{|Pieces \$\{|Open Edition|常設單品/,
+      `${file} must not render a piece-count badge`,
+    );
+    assert.doesNotMatch(
+      code,
+      /formatEditionBadge/,
+      `${file} must not import the removed edition-badge formatter`,
+    );
+  }
+
+  // The stage overlay that used to carry the badge is gone for good.
+  const stage = stripComments(readSource("components/lamp-stage.tsx"));
+  assert.doesNotMatch(stage, /badgeText/);
+});
+
+test("TRUST-03: parallel-import phrasing is stripped from any operator copy", () => {
+  assert.equal(
+    stripParallelImportMentions(
+      "Parallel-import stock, tested with Type G plug for Hong Kong use.",
+    ),
+    "stock, tested with Type G plug for Hong Kong use.",
+  );
+  assert.equal(
+    stripParallelImportMentions("香港平行進口貨品，已配備英規三腳插頭。"),
+    "香港，已配備英規三腳插頭。",
+  );
+  // Clean copy is returned untouched.
+  assert.equal(
+    stripParallelImportMentions("Original Danish fixture with Type G plug."),
+    "Original Danish fixture with Type G plug.",
+  );
+  // A string that was ONLY the disclaimer collapses to empty, so the PDP
+  // renders no empty block.
+  assert.equal(stripParallelImportMentions("Parallel Import"), "");
+  assert.equal(stripParallelImportMentions("平行進口"), "");
+});
+
+test("CON-01: social handles resolve to canonical profile links, URLs pass through", () => {
+  assert.equal(
+    buildSocialProfileUrl("instagram", "@lamp.studio"),
+    "https://www.instagram.com/lamp.studio",
+  );
+  assert.equal(
+    buildSocialProfileUrl("facebook", "light.hk"),
+    "https://www.facebook.com/light.hk",
+  );
+  assert.equal(
+    buildSocialProfileUrl("carousell", "lightshop"),
+    "https://www.carousell.com.hk/u/lightshop",
+  );
+  assert.equal(
+    buildSocialProfileUrl("instagram", "https://www.instagram.com/light.hk/"),
+    "https://www.instagram.com/light.hk/",
+  );
+  // Unconfigured / unusable values never produce a link.
+  assert.equal(buildSocialProfileUrl("instagram", null), null);
+  assert.equal(buildSocialProfileUrl("instagram", "   "), null);
+  assert.equal(buildSocialProfileUrl("instagram", "javascript:alert(1)"), null);
+
+  // Display handle: last path segment for a URL, bare handle otherwise.
+  assert.equal(socialProfileHandle("https://www.instagram.com/light.hk/"), "light.hk");
+  assert.equal(socialProfileHandle("@light.hk"), "light.hk");
+  assert.equal(socialProfileHandle(""), "");
 });
 
 test("formatMoney and human dollar <-> integer cents conversions", () => {
@@ -243,6 +330,46 @@ test("resolveSiteConfig: presence-wins settings overrides and white-label swap",
   assert.equal(config.currency, "EUR");
   assert.equal(config.whatsappNumber, null);
   assert.equal(config.fpsId, null);
+});
+
+test("CON-01: resolveSiteConfig exposes the four contact channels with env layering", () => {
+  const config = resolveSiteConfig({
+    "contact.email": "hello@lampstudio.example",
+    "contact.facebook": "lampstudio",
+    "contact.instagram": "",
+    "contact.carousell": "https://www.carousell.com.hk/u/lampstudio/",
+  });
+  assert.equal(config.contactEmail, "hello@lampstudio.example");
+  assert.equal(config.facebookUrl, "lampstudio");
+  // An EMPTY override means "hidden": the env default must not leak back in.
+  assert.equal(config.instagramUrl, null);
+  assert.equal(
+    config.carousellUrl,
+    "https://www.carousell.com.hk/u/lampstudio/",
+  );
+
+  withEnv("NEXT_PUBLIC_CONTACT_EMAIL", "env@lampstudio.example", () => {
+    assert.equal(resolveSiteConfig({}).contactEmail, "env@lampstudio.example");
+    assert.equal(
+      resolveSiteConfig({ "contact.email": "admin@lampstudio.example" })
+        .contactEmail,
+      "admin@lampstudio.example",
+    );
+    assert.equal(resolveSiteConfig({ "contact.email": "" }).contactEmail, null);
+  });
+  withEnv("NEXT_PUBLIC_FACEBOOK_URL", "https://facebook.com/envpage", () => {
+    assert.equal(resolveSiteConfig({}).facebookUrl, "https://facebook.com/envpage");
+  });
+  withEnv("NEXT_PUBLIC_INSTAGRAM_URL", "@envpage", () => {
+    assert.equal(resolveSiteConfig({}).instagramUrl, "@envpage");
+  });
+  withEnv("NEXT_PUBLIC_CAROUSELL_URL", "envshop", () => {
+    assert.equal(resolveSiteConfig({}).carousellUrl, "envshop");
+  });
+  // Nothing configured anywhere -> null, never an inline literal.
+  withEnv("NEXT_PUBLIC_CONTACT_EMAIL", undefined, () => {
+    assert.equal(resolveSiteConfig({}).contactEmail, null);
+  });
 });
 
 test("formatProductTitle & interpolateCopy & buildWhatsAppUrl", () => {
@@ -992,6 +1119,334 @@ test("admin settings page exposes the brand.logo_url field with its own env fall
   assert.match(settings, /envVar: "NEXT_PUBLIC_BRAND_LOGO_URL"/);
 });
 
+// ---------------------------------------------------------------------------
+// VAL-01 / CON-01 — checkout field validation and the five contact channels
+// ---------------------------------------------------------------------------
+
+test("VAL-01: email validation requires a real local@domain.tld address", () => {
+  for (const good of [
+    "a@b.co",
+    "hello@lamp-studio.example",
+    "collector.name+orders@mail.example.com",
+    "  hello@lamp.hk  ",
+  ]) {
+    assert.equal(isValidEmailAddress(good), true, `${good} must be accepted`);
+  }
+  for (const bad of [
+    "",
+    "   ",
+    "a@com",
+    "hello@lamp",
+    "hello@",
+    "@lamp.hk",
+    ".hello@lamp.hk",
+    "hello.@lamp.hk",
+    "hel..lo@lamp.hk",
+    "hello@@lamp.hk",
+    "hello lamp@lamp.hk",
+    "hello@lamp..hk",
+    "hello@.lamp.hk",
+    "hello@lamp.hk.",
+    "hello@-lamp.hk",
+    "hello@lamp-.hk",
+    "hello@lamp.h",
+    "hello@lamp.h2",
+  ]) {
+    assert.equal(isValidEmailAddress(bad), false, `${bad} must be rejected`);
+  }
+});
+
+test("VAL-01: HK phone validation needs 8 digits starting 2-9, +852 optional", () => {
+  for (const good of [
+    "91234567",
+    "9123 4567",
+    "+852 6123-4567",
+    "2123 4567",
+    "85291234567",
+    "(852) 9123 4567",
+    "  9123-4567  ",
+  ]) {
+    assert.equal(isValidHkPhoneNumber(good), true, `${good} must be accepted`);
+  }
+  for (const bad of [
+    "",
+    "a",
+    "12345",
+    "12345678",
+    "01234567",
+    "9123456",
+    "912345678",
+    "+852 1234 5678",
+    "+1 (555) 000-1234",
+    "9123 4567 ext 2",
+  ]) {
+    assert.equal(isValidHkPhoneNumber(bad), false, `${bad} must be rejected`);
+  }
+  // A genuine 8-digit landline starting with 852 keeps its leading 8.
+  assert.equal(isValidHkPhoneNumber("8523 4567"), true);
+});
+
+test("CON-01: contact setting rules accept emails, profile URLs and clean handles (G23)", () => {
+  assert.ok(SETTING_VALUE_RULES["contact.email"]);
+  assert.equal(validateSettingValue("contact.email", "hello@lamp.hk").ok, true);
+  assert.equal(validateSettingValue("contact.email", "  hello@lamp.hk  ").ok, true);
+  assert.equal(validateSettingValue("contact.email", "a@com").ok, false);
+  assert.equal(validateSettingValue("contact.email", "not-an-email").ok, false);
+  // Empty = "clear the override", always allowed.
+  assert.equal(validateSettingValue("contact.email", "").ok, true);
+
+  for (const key of [
+    "contact.facebook",
+    "contact.instagram",
+    "contact.carousell",
+  ]) {
+    assert.ok(SETTING_VALUE_RULES[key], `${key} must have a save-time rule`);
+    assert.equal(typeof SETTING_VALUE_RULES[key].hint, "string");
+    // Either a full http(s) URL ...
+    assert.equal(
+      validateSettingValue(key, "https://www.instagram.com/lamp.studio/").ok,
+      true,
+    );
+    assert.equal(validateSettingValue(key, "http://localhost:3002/shop").ok, true);
+    // ... or a clean handle.
+    assert.equal(validateSettingValue(key, "@lamp.studio").ok, true);
+    assert.equal(validateSettingValue(key, "lamp_studio-1").ok, true);
+    assert.equal(validateSettingValue(key, "").ok, true);
+    assert.equal(validateSettingValue(key, "   ").ok, true);
+
+    for (const bad of [
+      "javascript:alert(1)",
+      "data:text/html;base64,AAAA",
+      "https://",
+      "//evil.example/shop",
+      "lamp studio",
+      "lamp/studio",
+      "../shop",
+      "shop?ref=1",
+      "shop#top",
+    ]) {
+      assert.equal(
+        validateSettingValue(key, bad).ok,
+        false,
+        `${key} must reject ${bad}`,
+      );
+    }
+
+    assert.equal(
+      validateSettingValue(key, "not a url").ok,
+      false,
+      `${key} must reject a value with whitespace`,
+    );
+  }
+});
+
+test("CON-01: admin settings page exposes the four contact channel fields", () => {
+  const settings = readSource("app/admin/(authed)/settings/page.tsx");
+  for (const [key, envVar] of [
+    ["contact.email", "NEXT_PUBLIC_CONTACT_EMAIL"],
+    ["contact.facebook", "NEXT_PUBLIC_FACEBOOK_URL"],
+    ["contact.instagram", "NEXT_PUBLIC_INSTAGRAM_URL"],
+    ["contact.carousell", "NEXT_PUBLIC_CAROUSELL_URL"],
+  ]) {
+    assert.match(
+      settings,
+      new RegExp(`key: "${key.replace(/\./g, "\\.")}"`),
+      `${key} must appear in SETTING_DEFS`,
+    );
+    assert.match(
+      settings,
+      new RegExp(`envVar: "${envVar}"`),
+      `${key} must document its ${envVar} fallback`,
+    );
+  }
+});
+
+// ---------------------------------------------------------------------------
+// NAV-01 / HOME-01 — founder-approved navigation, contact page and homepage
+// ---------------------------------------------------------------------------
+
+test("NAV-01: Provenance leaves the header, Contact joins desktop and mobile navigation", () => {
+  const header = stripComments(readSource("components/exhibition-header.tsx"));
+  assert.doesNotMatch(header, /#provenance/, "the Provenance anchor must be gone");
+  assert.doesNotMatch(header, /ui\.navProvenance/);
+
+  // Both the desktop 3-zone nav and the mobile Tier 2 row link to the new page.
+  const contactLinks = header.match(/href=\{`\/\$\{lang\}\/contact`\}/g) ?? [];
+  assert.equal(contactLinks.length, 2, "desktop Zone 2 and mobile Tier 2 must both link to Contact");
+  const orderLinks = header.match(/href=\{`\/\$\{lang\}\/orders`\}/g) ?? [];
+  assert.equal(orderLinks.length, 2, "Order Lookup stays in both navigation tiers");
+
+  // Mobile Tier 2 stays a three-item strip: Collection | Order Lookup | Contact.
+  const tier2 = header.slice(
+    header.indexOf("grid grid-cols-3 items-center divide-x"),
+  );
+  assert.match(tier2, /ui\.navCollection/);
+  assert.match(tier2, /ui\.navOrderLookup/);
+  assert.match(tier2, /ui\.navContact/);
+  assert.equal(
+    (tier2.match(/<Link\b/g) ?? []).length,
+    3,
+    "the mobile tier must hold exactly Collection, Order Lookup and Contact",
+  );
+  // Mobile-first: the primary navigation is never `hidden` without a counterpart.
+  assert.match(header, /md:hidden/, "the mobile Tier 2 row must survive");
+});
+
+test("NAV-01: footer drops the operator link and the parallel-import disclosure", () => {
+  const layout = stripComments(readSource("app/[lang]/layout.tsx"));
+  assert.doesNotMatch(layout, /href="\/admin"/, "the storefront must not advertise the admin studio");
+  assert.doesNotMatch(layout, /Studio Admin|後台管理/);
+  assert.doesNotMatch(layout, /trust\.disclosure/, "no provenance disclaimer in the footer");
+  assert.match(layout, /href=\{`\/\$\{locale\}\/orders`\}/);
+  assert.match(layout, /href=\{`\/\$\{locale\}\/contact`\}/);
+  assert.match(layout, /t\(ui\.navContact, locale\)/);
+});
+
+test("CON-01: /[lang]/contact renders all five channels from live SiteConfig", () => {
+  const page = readSource("app/[lang]/contact/page.tsx");
+
+  // Loaded from the live settings/config channel, not a hardcoded list.
+  assert.match(page, /loadStorefrontData/);
+  for (const label of [
+    "contactFacebook",
+    "contactInstagram",
+    "contactCarousell",
+    "contactWhatsapp",
+    "contactEmail",
+  ]) {
+    assert.match(page, new RegExp(`ui\\.${label}`), `${label} must render`);
+    const map = ui[label];
+    assert.ok(map, `ui.${label} must exist`);
+    for (const locale of locales) {
+      assert.ok(
+        typeof map[locale] === "string" && map[locale].trim() !== "",
+        `ui.${label}.${locale} must be a non-empty string`,
+      );
+    }
+  }
+
+  // Links are built from the shared helpers, never concatenated ad hoc.
+  assert.match(page, /buildSocialProfileUrl/);
+  assert.match(page, /buildWhatsAppUrl/);
+  assert.match(page, /isValidEmailAddress/);
+  assert.match(page, /mailto:/);
+
+  // Unset channels get clean bilingual fallback copy instead of a dead link.
+  assert.match(page, /ui\.contactUnset/);
+  assert.match(page, /channel\.href !== null/);
+
+  // LANG-01 / mobile-first hygiene: one locale per route, no magic widths, no
+  // horizontal-overflow masking.
+  assert.match(page, /isLocale\(lang\)/);
+  assert.match(page, /t\(ui\.navContact, locale\)/);
+  assert.doesNotMatch(page, /w-\[\d/, "no hardcoded inline width");
+  assert.doesNotMatch(page, /overflow-x-hidden/, "never mask horizontal overflow");
+  assert.doesNotMatch(page, /<html|hidden md:flex/);
+});
+
+test("HOME-01: homepage drops the telemetry bar, hero chrome, badges and provenance panel", () => {
+  const source = stripComments(readSource("components/exhibition-home-client.tsx"));
+
+  // Removed content blocks.
+  assert.doesNotMatch(source, /NUMBERED EDITION|AVAILABLE IN HK VAULT/);
+  assert.doesNotMatch(source, /copy\.heroEyebrow|copy\.atmosphereCaption|copy\.piecesHeading/);
+  assert.doesNotMatch(source, /CURATED EXHIBITION CATALOGUE/);
+  assert.doesNotMatch(source, /All 5 portable colourways|橫向並列展示/);
+  assert.doesNotMatch(source, /id="provenance"/);
+  assert.doesNotMatch(source, /ui\.specDisclosure|ui\.conciergeCta/);
+
+  // Removed carousel control strip (prev/next, pause, blueprint toggle, reel).
+  assert.doesNotMatch(source, /heroCarousel/);
+  assert.doesNotMatch(source, /reel-x|reel-\$\{|className="reel-/);
+  assert.doesNotMatch(source, /stageModeScale|stageModeDay/);
+
+  // Removed card furniture: edition badge, dimensions line, price label.
+  assert.doesNotMatch(source, /badgeText|formatEditionBadge/);
+  assert.doesNotMatch(source, /dimensionsText|product\.dimensions/);
+  assert.doesNotMatch(source, /housePriceLabel|House Direct Price/);
+
+  // The hero atmosphere toggle is gone; the only hero CTA left is the anchor.
+  assert.equal(
+    (source.match(/toggleLit/g) ?? []).length,
+    0,
+    "the duplicate Daylight/Nocturne hero button must be gone",
+  );
+  assert.match(source, /href="#collection"/);
+
+  // The rotating stage is itself a link to the active product's PDP.
+  assert.match(
+    source,
+    /<Link\s+href=\{`\/\$\{lang\}\/products\/\$\{activeHeroProduct\.slug\}`\}/,
+  );
+
+  // Subgrid cards keep their span aligned with their direct children count.
+  assert.match(source, /row-span-5 grid grid-rows-subgrid/);
+  assert.match(source, /row-span-4 grid grid-rows-subgrid/);
+
+  // The laptop-only first-fold contract survives: the stage still absorbs the
+  // height difference between 16:9 (1440x740) and 16:10 (1440x900).
+  assert.match(
+    source,
+    /lg:min-h-\[calc\(100dvh-var\(--header-height\)\)\]/,
+  );
+  assert.match(
+    source,
+    /lg:max-h-\[calc\(100dvh-var\(--header-height\)\)\]/,
+  );
+  assert.match(source, /lg:flex-1 lg:min-h-0/);
+});
+
+test("TRUST-03 / VAL-01: PDP and cart drop the provenance block and validate checkout fields", () => {
+  for (const file of [
+    "components/product-story-client.tsx",
+    "components/bag-drawer.tsx",
+  ]) {
+    const source = stripComments(readSource(file));
+
+    // Email + phone are format-checked before any order is created.
+    assert.match(source, /isValidEmailAddress\(customerEmail\)/, `${file} must validate email`);
+    assert.match(source, /isValidHkPhoneNumber\(customerPhone\)/, `${file} must validate phone`);
+    const emailCheck = source.indexOf("isValidEmailAddress(customerEmail)");
+    const phoneCheck = source.indexOf("isValidHkPhoneNumber(customerPhone)");
+    const reserve = source.indexOf('fetch("/api/orders/reserve"');
+    assert.ok(
+      emailCheck !== -1 && phoneCheck !== -1 && reserve !== -1 &&
+        emailCheck < reserve && phoneCheck < reserve,
+      `${file} must reject invalid details before reserving stock`,
+    );
+
+    // Bilingual, non-destructive error copy (fields are controlled state and
+    // are never reset on a validation failure).
+    assert.match(source, /電郵地址格式不正確/);
+    assert.match(source, /email address looks incomplete/);
+    assert.match(source, /電話號碼格式不正確/);
+    assert.match(source, /phone number looks incomplete/);
+    assert.doesNotMatch(source, /setCustomerEmail\(""\)|setCustomerPhone\(""\)/);
+
+    // Delivery address is optional and labelled as such.
+    const addrId = file.includes("bag-drawer") ? 'id="bag-cust-addr"' : 'id="pdp-cust-addr"';
+    const at = source.indexOf(addrId);
+    assert.notEqual(at, -1, `${file} must render the delivery address field`);
+    const label = source.slice(source.lastIndexOf("<label", at), at);
+    assert.match(label, /\(Optional\)|（選填）/, `${file} address label must say optional`);
+    const field = source.slice(at, source.indexOf("/>" , at));
+    assert.doesNotMatch(field, /\brequired\b/, `${file} address field must not be required`);
+  }
+
+  // The PDP no longer carries the disclosure block, the price label or the
+  // electrical copy's parallel-import sentence.
+  const pdp = stripComments(readSource("components/product-story-client.tsx"));
+  assert.doesNotMatch(pdp, /copy\.disclosure|ui\.specDisclosure|Parallel-Import/);
+  assert.doesNotMatch(pdp, /housePriceLabel|House Direct Price/);
+  assert.match(pdp, /stripParallelImportMentions\(localeCopy\.electrical/);
+
+  // The cart line items and the settlement page no longer show a badge.
+  const drawer = stripComments(readSource("components/bag-drawer.tsx"));
+  assert.doesNotMatch(drawer, /formatEditionBadge|it\.badge/);
+  const settlement = stripComments(readSource("components/checkout-settlement-client.tsx"));
+  assert.doesNotMatch(settlement, /formatEditionBadge|it\.badge/);
+});
+
 test("coerceArtVariant: only real silhouettes render, anything else falls back (MEDIA-01)", () => {
   for (const variant of ["dome", "shades", "shades-tall", "piano", "none"]) {
     assert.equal(coerceArtVariant(variant), variant);
@@ -1339,4 +1794,217 @@ test("admin pages mount the CSV sync client for both products and site copy (DAT
     readSource("app/admin/(authed)/site-content/page.tsx"),
     /<AdminCsvSyncClient mode="site-content" \/>/,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Stage-2 red-team polish (2026-10-27): the eight hardening items that had to
+// land before real-browser execution. Each test pins the DEFECT, not the
+// implementation: the failure mode it prevents is named in the assertion.
+// ---------------------------------------------------------------------------
+
+test("Stage-2 #1: a failed photo URL never suppresses the next slide's valid photo (MEDIA-01)", () => {
+  const stage = stripComments(readSource("components/lamp-stage.tsx"));
+  // `onError` state is per-URL, so it must be cleared when the URL changes —
+  // otherwise the Hero carousel's slide 2 inherits slide 1's broken image and
+  // renders empty.
+  assert.match(stage, /import \{ useEffect, useState, type CSSProperties \} from "react"/);
+  assert.match(
+    stage,
+    /useEffect\(\(\) => \{\s*setDayImgFailed\(false\);\s*\}, \[imageDayUrl\]\)/,
+    "day photo failure must reset when imageDayUrl changes",
+  );
+  assert.match(
+    stage,
+    /useEffect\(\(\) => \{\s*setLitImgFailed\(false\);\s*\}, \[imageLitUrl\]\)/,
+    "lit photo failure must reset when imageLitUrl changes",
+  );
+});
+
+test("Stage-2 #2: legacy meta.home copy can never leak piece counters or provenance (TRUST-03/DROP-01)", () => {
+  // The gate itself.
+  const fallback = "Clean exhibition copy.";
+  const en = sanitizeMetadataCopy(
+    "KRONOS curated designer homeware. The opening drop of designer lighting: 16 numbered pieces, the whole drop physically in Hong Kong.",
+    fallback,
+  );
+  assert.doesNotMatch(en, /numbered|16/, "the piece counter must be stripped");
+  assert.ok(en.length > fallback.length, "readable copy survives the strip");
+  const zh = sanitizeMetadataCopy(
+    "KRONOS 精選設計家居。設計燈飾首發登場，16 件編號作品，整批俱在香港。",
+    fallback,
+  );
+  assert.doesNotMatch(zh, /16|件編號/, "the 件編號 counter must be stripped");
+  assert.match(zh, /整批俱在香港/);
+  // A provenance line is stripped, and copy that was ONLY a counter (or a
+  // mangled fragment) falls back wholesale instead of being half-rendered.
+  assert.equal(
+    sanitizeMetadataCopy(
+      "An independent parallel-import design house in Hong Kong. 16 numbered pieces.",
+      fallback,
+    ),
+    "An independent design house in Hong Kong.",
+  );
+  for (const dirty of [
+    "Parallel Import",
+    "16 numbered pieces",
+    "編號 01 至 16 · 共 16 件 · 平行進口貨品",
+    "Edition of 16, pieces 01-04 available.",
+    "",
+  ]) {
+    assert.equal(
+      sanitizeMetadataCopy(dirty, fallback),
+      fallback,
+      `${JSON.stringify(dirty)} must fall back to clean copy`,
+    );
+  }
+  // A counter in the MIDDLE of a template is never surgically rewired into a
+  // mangled fragment ("… (Chrome). of the …"): the clean fallback wins.
+  assert.equal(
+    sanitizeMetadataCopy(
+      "PH 2/1 Table (Chrome). A numbered piece of the KRONOS opening drop of designer lighting. KRONOS is an independent seller.",
+      "PH 2/1 Table (Chrome) · KRONOS",
+    ),
+    "PH 2/1 Table (Chrome) · KRONOS",
+  );
+  // An adjective between the count and the participle is still a counter.
+  assert.equal(
+    stripPieceCounterMentions("An opening release of 16 individually numbered pieces."),
+    "An opening release of.",
+  );
+  assert.equal(hasPieceCounterMentions("An opening release of 16 individually numbered pieces."), true);
+  assert.equal(hasPieceCounterMentions("12 hand-numbered lamps, held in Hong Kong."), true);
+  assert.equal(hasPieceCounterMentions("Two units in stock today."), false);
+
+  // Clean copy is never rewritten, including a sentence that starts with "A".
+  for (const clean of [
+    "A curated designer homeware store in Hong Kong.",
+    "The opening drop of designer lighting, held in Hong Kong.",
+  ]) {
+    assert.equal(sanitizeMetadataCopy(clean, fallback), clean);
+  }
+
+  // Wired into BOTH metadata surfaces, not just the home route.
+  for (const file of ["app/[lang]/layout.tsx", "app/[lang]/products/[slug]/page.tsx"]) {
+    const source = stripComments(readSource(file));
+    assert.match(
+      source,
+      /sanitizeMetadataCopy\(/,
+      `${file} must pass CMS metadata copy through the sanitizer`,
+    );
+  }
+  const layout = stripComments(readSource("app/[lang]/layout.tsx"));
+  assert.match(layout, /"meta\.home\.title"/);
+  assert.match(layout, /"meta\.home\.description"/);
+
+  // The hero/drop copy is sanitized on the SERVER before it is serialized into
+  // the client component's props, so even the page source is counter-free.
+  const homePage = stripComments(readSource("app/[lang]/page.tsx"));
+  assert.match(homePage, /heroLead: sanitizeFramingCopy\(/);
+  assert.match(homePage, /dropFraming: sanitizeFramingCopy\(/);
+
+  // Framing sanitizer behaviour is shared, not duplicated in the component.
+  const home = readSource("components/exhibition-home-client.tsx");
+  assert.doesNotMatch(home, /function sanitizeFramingCopy/, "single-sourced in lib/format.ts");
+  assert.match(home, /sanitizeFramingCopy/);
+  assert.equal(
+    sanitizeFramingCopy("16 numbered pieces of Danish architectural lighting.", "en"),
+    "Sculptural Danish lighting, held in Hong Kong stock with Type G power compliance and direct local delivery.",
+  );
+  assert.equal(
+    sanitizeFramingCopy("Sculptural light, held in Hong Kong.", "en"),
+    "Sculptural light, held in Hong Kong.",
+  );
+  assert.equal(
+    sanitizeFramingCopy("Parallel import, inspected in Hong Kong.", "en"),
+    "Inspected in Hong Kong.",
+  );
+});
+
+test("Stage-2 #3: the sitemap lists the contact page (and order lookup) per locale", () => {
+  const sitemap = stripComments(readSource("app/sitemap.ts"));
+  assert.match(sitemap, /const STATIC_PATHS = \["", "\/orders", "\/contact"\] as const/);
+  // Every entry is still locale-prefixed and product URLs keep their shape.
+  assert.match(sitemap, /`\$\{config\.siteUrl\}\/\$\{locale\}\$\{staticPath\}`/);
+  assert.match(sitemap, /`\$\{config\.siteUrl\}\/\$\{locale\}\/products\/\$\{product\.slug\}`/);
+  // Private settlement passes and the operator studio stay out of the sitemap.
+  assert.doesNotMatch(sitemap, /checkout/);
+  assert.doesNotMatch(sitemap, /admin/);
+});
+
+test("Stage-2 #4: the site-copy studio only offers live keys and no provenance labels (ADMIN-01)", () => {
+  const page = stripComments(readSource("app/admin/(authed)/site-content/page.tsx"));
+  // Retired rows are never given a form (no dead-end control).
+  for (const retired of [
+    "hero.eyebrow",
+    "atmosphere.caption",
+    "drop.piecesHeading",
+    "trust.disclosure",
+    "reference.pending",
+  ]) {
+    assert.doesNotMatch(
+      page,
+      new RegExp(`"${retired.replace(/\./g, "\\.")}"\\s*:`),
+      `${retired} must not be an editable studio key`,
+    );
+  }
+  // …but they are still disclosed as archived, read-only rows.
+  assert.match(page, /Archived Keys/);
+  assert.match(page, /const keys = allKeys\.filter\(\(key\) => LIVE_KEYS\.has\(key\)\)/);
+  assert.match(page, /const archivedKeys = allKeys\.filter\(\(key\) => !LIVE_KEYS\.has\(key\)\)/);
+  // Every live key the storefront actually reads stays editable.
+  for (const live of [
+    "hero.lead",
+    "drop.framing",
+    "warranty.pending",
+    "footer.location",
+    "meta.home.title",
+    "meta.home.description",
+    "meta.product.descriptionTemplate",
+  ]) {
+    assert.match(page, new RegExp(`"${live.replace(/\./g, "\\.")}"\\s*:`), `${live} must stay editable`);
+  }
+  // The old "Parallel-Import …" label wording is gone from the operator UI.
+  assert.doesNotMatch(page, /Parallel-Import/);
+  assert.doesNotMatch(readSource("app/admin/(authed)/page.tsx"), /Provenance disclosure/);
+});
+
+test("Stage-2 #5: checkout receipt modal is localized and an empty address is explained, not blank", () => {
+  const client = stripComments(readSource("components/checkout-settlement-client.tsx"));
+  // LANG-01: the dialog name speaks the route's language.
+  assert.match(
+    client,
+    /aria-label=\{\s*lang === "zh-HK" \? "電郵收據預覽" : "Email Receipt Preview",?\s*\}/,
+  );
+  assert.doesNotMatch(client, /aria-label="Sent Email Notification Preview"/);
+  // VAL-02: optional delivery address + a localized concierge fallback.
+  assert.match(client, /delivery_address\?: string \| null/);
+  assert.match(client, /const deliveryAddress = \(order\.delivery_address \?\? ""\)\.trim\(\)/);
+  assert.match(client, /"專人將透過 WhatsApp \/ 電話與你確認送遞地址"/);
+  assert.match(
+    client,
+    /"Our concierge will confirm your delivery address via WhatsApp \/ phone"/,
+  );
+  // The route normalizes the field for both payload shapes.
+  const page = stripComments(readSource("app/[lang]/checkout/[code]/page.tsx"));
+  assert.match(page, /delivery_address: \(order\.delivery_address \?\? ""\)\.trim\(\)/);
+  assert.match(page, /initialOrder=\{initialOrder\}/);
+});
+
+test("Stage-2 #6: vps.mjs applies migration 0009 on deploy AND on a database reset (OPS-01)", () => {
+  const vps = fs.readFileSync(path.join(webRoot, "..", "scripts/vps.mjs"), "utf8");
+  const migration = "api/migrations/0009_clean_parallel_import_copy.sql";
+  assert.ok(vps.includes(migration), "the migration file must be referenced");
+  // Deploy hook: piped into psql exactly like 0008, before the rebuild.
+  const deployAt = vps.indexOf("migration 0009");
+  assert.ok(deployAt > 0, "deploy must announce 0009");
+  assert.ok(
+    vps.indexOf(migration, deployAt) > deployAt,
+    "0009 must be applied by the post-receive deploy hook",
+  );
+  // Reset: the same idempotent file is part of the reset session's SQL.
+  assert.match(
+    vps,
+    /const copyCleanupMigration = fs\.readFileSync\(\s*path\.join\(repoRoot, "api\/migrations\/0009_clean_parallel_import_copy\.sql"\),\s*"utf8",?\s*\)/,
+  );
+  assert.match(vps, /const sql = \[\s*copyCleanupMigration,/);
 });

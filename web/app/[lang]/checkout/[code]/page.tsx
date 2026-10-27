@@ -113,10 +113,21 @@ export default async function CheckoutSettlementPage({
     process.env.STRIPE_SECRET_KEY?.trim(),
   );
 
+  // VAL-02 / LANG-01: `delivery_address` is optional end to end. Normalizing it
+  // to a trimmed string here keeps the settlement client's rendering honest —
+  // an order placed without an address (or a public payload that omits the
+  // field) renders the localized "concierge will confirm" note instead of an
+  // empty line, in the customer's own language.
+  const initialOrder: PublicOrderData = {
+    ...order,
+    delivery_address: (order.delivery_address ?? "").trim(),
+    email_receipt: emailReceipt,
+  };
+
   return (
     <CheckoutSettlementClient
       lang={locale}
-      initialOrder={{ ...order, email_receipt: emailReceipt }}
+      initialOrder={initialOrder}
       product={product}
       allProducts={catalogue.products}
       totalPieces={catalogue.total_pieces}

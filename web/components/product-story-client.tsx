@@ -8,10 +8,16 @@ import LampStage from "./lamp-stage";
 import type { CatalogueProduct } from "@/lib/api";
 import {
   buildWhatsAppUrl,
-  formatEditionBadge,
+  formatDesignYear,
+  formatLightSource,
   formatMoney,
   formatProductTitle,
+  stripParallelImportMentions,
 } from "@/lib/format";
+import {
+  isValidEmailAddress,
+  isValidHkPhoneNumber,
+} from "@/lib/settings-validation";
 import {
   clearPendingAttemptKey,
   getOrCreatePendingAttemptKey,
@@ -43,11 +49,9 @@ interface ProductStoryClientProps {
   lang: Locale;
   product: CatalogueProduct;
   siblings: CatalogueProduct[];
-  totalPieces: number;
   currency: string;
   whatsappNumber: string | null;
   copy: {
-    disclosure: string;
     warrantyPending: string;
     enquiryMessage: string;
   };
@@ -57,7 +61,6 @@ export default function ProductStoryClient({
   lang,
   product,
   siblings,
-  totalPieces,
   currency,
   whatsappNumber,
   copy,
@@ -86,7 +89,9 @@ export default function ProductStoryClient({
     localeCopy.colourway,
     lang,
   );
-  const badge = formatEditionBadge(product.pieces, totalPieces, lang);
+  // TRUST-03: legacy operator copy may still describe the goods as a parallel
+  // import; that sentence is stripped before it can reach the page.
+  const electricalCopy = stripParallelImportMentions(localeCopy.electrical ?? "");
 
   const stockInfo = stockMap?.[product.slug];
   const avail = stockInfo ? stockInfo.available : null;
@@ -113,16 +118,46 @@ export default function ProductStoryClient({
 
   const whatsappHref = buildWhatsAppUrl(whatsappNumber, copy.enquiryMessage);
 
+  // LANG-01: the operator types `design_year` / `light_source` in English; a
+  // zh-HK visitor reads them translated (the stored value is untouched).
   const specRows = [
     { label: t(ui.specDesigner, lang), value: product.designer },
-    { label: t(ui.specYear, lang), value: product.design_year },
+    {
+      label: t(ui.specYear, lang),
+      value: formatDesignYear(product.design_year, lang),
+    },
     { label: t(ui.specDimensions, lang), value: product.dimensions },
-    { label: t(ui.specLightSource, lang), value: product.light_source },
+    {
+      label: t(ui.specLightSource, lang),
+      value: formatLightSource(product.light_source, lang),
+    },
   ].filter((r) => r.value && r.value.trim() !== "");
 
   async function handleExpressCheckout(e: FormEvent) {
     e.preventDefault();
     if (submitting || !canOpenCheckout) return;
+
+    // VALID-01: the browser's `type="email"` accepts `a@com` and any string for
+    // `type="tel"`, so both formats are checked here. The message is bilingual
+    // and NOTHING is cleared: the collector keeps every field they typed and
+    // only fixes the one value that failed.
+    if (!isValidEmailAddress(customerEmail)) {
+      setErrorMsg(
+        lang === "zh-HK"
+          ? "電郵地址格式不正確，請輸入完整的電郵地址（例如 collector@example.com）。已填寫的資料不會被清除。"
+          : "That email address looks incomplete. Please enter a full address such as collector@example.com — your details have been kept.",
+      );
+      return;
+    }
+    if (!isValidHkPhoneNumber(customerPhone)) {
+      setErrorMsg(
+        lang === "zh-HK"
+          ? "電話號碼格式不正確，請輸入 8 位香港電話號碼（可加 +852，例如 9123 4567）。已填寫的資料不會被清除。"
+          : "That phone number looks incomplete. Please enter an 8-digit Hong Kong number (an optional +852 prefix is fine), e.g. 9123 4567 — your details have been kept.",
+      );
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg(null);
 
@@ -198,7 +233,6 @@ export default function ProductStoryClient({
         >
           ← {t(ui.backToCollection, lang)}
         </Link>
-        <span className="tabular-nums">{badge}</span>
       </div>
 
       {/* Main Two-Column Architecture */}
@@ -212,7 +246,6 @@ export default function ProductStoryClient({
               lit={lit}
               imageDayUrl={product.image_day_url}
               imageLitUrl={product.image_lit_url}
-              badgeText={badge}
               dimensionsText={product.dimensions}
               mode={stageMode}
               aspectClass="aspect-square"
@@ -293,7 +326,11 @@ export default function ProductStoryClient({
         {/* Right Column: Collector Decision, Sibling Models / Swatches & Specs */}
         <div className="lg:col-span-5">
           <p className="text-xs tracking-[0.2em] uppercase text-[var(--text-secondary)]">
-            {[product.brand, product.designer, product.design_year]
+            {[
+              product.brand,
+              product.designer,
+              formatDesignYear(product.design_year, lang),
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>
@@ -308,10 +345,7 @@ export default function ProductStoryClient({
           {/* Price & Live Stock Header */}
           <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4 border-y border-[var(--border-hairline)] py-5">
             <div>
-              <p className="text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-                {t(ui.housePriceLabel, lang)}
-              </p>
-              <p className="tabular-nums mt-1 font-sans text-4xl font-semibold tracking-tight text-[var(--text-primary)]">
+              <p className="tabular-nums font-sans text-4xl font-semibold tracking-tight text-[var(--text-primary)]">
                 {formatMoney(product.price_cents, currency)}
               </p>
             </div>
@@ -545,12 +579,13 @@ export default function ProductStoryClient({
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-addr" className="text-xs text-[var(--text-secondary)]">
-                    {lang === "zh-HK" ? "香港送遞地址 *" : "HK Delivery Address *"}
+                    {lang === "zh-HK"
+                      ? "香港送遞地址（選填）"
+                      : "HK Delivery Address (Optional)"}
                   </label>
                   <input
                     id="pdp-cust-addr"
                     type="text"
-                    required
                     value={deliveryAddress}
                     onChange={(e) => setDeliveryAddress(e.target.value)}
                     className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-2 text-base sm:text-sm"
@@ -597,9 +632,9 @@ export default function ProductStoryClient({
             </dl>
           )}
 
-          {/* Electrical, Warranty & Provenance Accordions/Blocks */}
+          {/* Electrical & Warranty blocks */}
           <dl className="mt-8 space-y-6 border-t border-[var(--border-hairline)] pt-6 text-sm">
-            {localeCopy.electrical && (
+            {electricalCopy !== "" && (
               <div>
                 <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                   {t(ui.specElectrical, lang)}
@@ -608,7 +643,7 @@ export default function ProductStoryClient({
                   lang={htmlLang[lang]}
                   className="mt-1.5 leading-relaxed text-[var(--text-primary)]"
                 >
-                  {localeCopy.electrical}
+                  {electricalCopy}
                 </dd>
               </div>
             )}
@@ -622,18 +657,6 @@ export default function ProductStoryClient({
                 className="mt-1.5 leading-relaxed text-[var(--text-primary)]"
               >
                 {copy.warrantyPending}
-              </dd>
-            </div>
-
-            <div>
-              <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                {t(ui.specDisclosure, lang)}
-              </dt>
-              <dd
-                lang={htmlLang[lang]}
-                className="mt-1.5 leading-relaxed text-[var(--text-primary)]"
-              >
-                {copy.disclosure}
               </dd>
             </div>
           </dl>

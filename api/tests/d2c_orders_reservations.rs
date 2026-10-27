@@ -88,6 +88,9 @@ const INVALID_SIGNATURE_401: &str = r#"{"error":"invalid stripe signature"}"#;
 const FPS_REFERENCE_REQUIRED_400: &str = r#"{"error":"fps_reference is required"}"#;
 const NOT_RESERVED_409: &str = r#"{"error":"order is not reserved"}"#;
 const NOT_SOLD_409: &str = r#"{"error":"order is not paid or fulfilled"}"#;
+const EMAIL_SHAPE_400: &str = r#"{"error":"customer_email must be a valid email address"}"#;
+const PHONE_SHAPE_400: &str =
+    r#"{"error":"customer_phone must be a valid Hong Kong phone number"}"#;
 
 // ---------------------------------------------------------------------------
 // Probes (seeded SKUs from 0003: slug -> (units, price_cents)).
@@ -187,7 +190,7 @@ fn reserve_body(slug: &str, quantity: i32, payment_method: &str) -> String {
         "payment_method": payment_method,
         "customer_name": CUSTOMER_NAME,
         "customer_email": CUSTOMER_EMAIL,
-        "customer_phone": "+852 0000 0000",
+        "customer_phone": "+852 9123 4567",
         "delivery_address": "1 Test Road",
     })
     .to_string()
@@ -575,6 +578,49 @@ fn reservation_reserves_stock_atomically_and_refuses_oversell() {
         Some(order_id),
         "every reservation is its own order"
     );
+}
+
+/// The founder-reported typing slips must be REFUSED at the API boundary,
+/// before any stock is held: `a@com` (no TLD dot) and `a` (not a phone) are
+/// the exact strings that used to sail through. The delivery address is
+/// OPTIONAL, so omitting it is a valid reservation.
+#[test]
+fn reservation_rejects_bad_email_and_phone_shapes_without_holding_stock() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_validation");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    assert_eq!(stock(&db, RESERVE_SLUG), (2, 0, 0));
+
+    // (1) `a@com` — the domain has no dot, so there is no TLD.
+    let mut body: Value = serde_json::from_str(&reserve_body(RESERVE_SLUG, 1, "card")).unwrap();
+    body["customer_email"] = json!("a@com");
+    let (status, resp) = reserve_raw(&db, &router, &body.to_string(), None);
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{resp}");
+    assert_eq!(resp, EMAIL_SHAPE_400);
+
+    // (2) `a` is not a Hong Kong phone number.
+    let mut body: Value = serde_json::from_str(&reserve_body(RESERVE_SLUG, 1, "card")).unwrap();
+    body["customer_phone"] = json!("a");
+    let (status, resp) = reserve_raw(&db, &router, &body.to_string(), None);
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{resp}");
+    assert_eq!(resp, PHONE_SHAPE_400);
+
+    assert_eq!(
+        stock(&db, RESERVE_SLUG),
+        (2, 0, 0),
+        "a refused reservation must hold no stock"
+    );
+
+    // (3) The delivery address is optional: the same order without one lands.
+    let mut body: Value = serde_json::from_str(&reserve_body(RESERVE_SLUG, 1, "card")).unwrap();
+    body.as_object_mut().unwrap().remove("delivery_address");
+    let (status, resp) = reserve_raw(&db, &router, &body.to_string(), None);
+    assert_eq!(status, StatusCode::OK, "{resp}");
+    assert_eq!(stock(&db, RESERVE_SLUG), (2, 1, 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -1076,7 +1122,7 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
         "payment_method": "card",
         "customer_name": CUSTOMER_NAME,
         "customer_email": CUSTOMER_EMAIL,
-        "customer_phone": "+852 9000 0000",
+        "customer_phone": "+852 9012 3456",
         "delivery_address": "10 Queen's Road Central",
     })
     .to_string();
@@ -1124,6 +1170,7 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
         "payment_method": "fps",
         "customer_name": CUSTOMER_NAME,
         "customer_email": CUSTOMER_EMAIL,
+        "customer_phone": "+852 9123 4567",
     })
     .to_string();
     let (status, resp2) = call(

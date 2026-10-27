@@ -2543,7 +2543,7 @@ mod tests {
 
     #[test]
     fn validate_setting_keeps_required_fields_non_empty() {
-        assert_eq!(validate_setting("brand.name", "ATELIER"), Ok(()));
+        assert_eq!(validate_setting("brand.name", "KRONOS"), Ok(()));
         assert_eq!(
             validate_setting("brand.name", ""),
             Err("brand.name cannot be empty")
@@ -2580,7 +2580,15 @@ mod tests {
         // CONFIG-01 presence-wins: an empty override is the OFF state.
         for key in [
             "brand.name_native",
+            "brand.logo_url",
             "contact.whatsapp",
+            // The four contact channels are admin-editable settings whose
+            // empty value is the explicit OFF state (the storefront simply
+            // renders no channel instead of a dead link).
+            "contact.email",
+            "contact.facebook",
+            "contact.instagram",
+            "contact.carousell",
             "analytics.ga_measurement_id",
             "analytics.gsc_verification",
         ] {
