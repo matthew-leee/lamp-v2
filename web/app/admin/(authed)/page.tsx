@@ -141,9 +141,9 @@ export default async function AdminDashboardPage() {
           </p>
           <h2 className="mt-2 font-serif text-xl">Bilingual Site Copy</h2>
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
-            Edit the Hero slogan, Drop framing, Warranty statement and SEO
-            metadata side-by-side in English and 繁體中文 — every key listed
-            there is rendered on the live storefront.
+            Edit the Hero slogan, Drop framing, Gallery headings, Checkout
+            labels and SEO metadata — every key listed there is rendered on the
+            live storefront.
           </p>
         </Link>
 

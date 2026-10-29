@@ -45,6 +45,25 @@ export async function POST(request: Request): Promise<Response> {
             },
           });
         }
+      } else {
+        // Clearing a box means "fall back to the shipped default", so the
+        // override row is deleted rather than stored as an empty string. A
+        // 404 is success here: the row was already absent, which is exactly
+        // the requested end state.
+        const { ok, status, data } = await adminFetch(
+          `/api/admin/site-content/${encodeURIComponent(key)}/${encodeURIComponent(locale)}`,
+          { method: "DELETE" },
+        );
+        if (!ok && status !== 404) {
+          const err =
+            (data as { error?: string } | null)?.error ?? "Delete failed";
+          return new Response(null, {
+            status: 303,
+            headers: {
+              Location: `/admin/site-content?error=${encodeURIComponent(err)}`,
+            },
+          });
+        }
       }
     }
     revalidatePath("/", "layout");

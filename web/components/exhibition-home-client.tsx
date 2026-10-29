@@ -12,7 +12,15 @@ import {
   sanitizeFramingCopy,
 } from "@/lib/format";
 import { orderHeroSlides } from "@/lib/hero-order";
-import { htmlLang, t, ui, type BilingualText, type Locale } from "@/lib/i18n";
+import {
+  htmlLang,
+  resolveBilingualSiteCopy,
+  resolveLocaleSiteCopy,
+  t,
+  ui,
+  type BilingualText,
+  type Locale,
+} from "@/lib/i18n";
 
 interface ExhibitionHomeClientProps {
   lang: Locale;
@@ -30,11 +38,6 @@ interface ExhibitionHomeClientProps {
 const HERO_SLOGAN_FALLBACK: BilingualText = {
   en: "Sculptural Danish light, in Hong Kong.",
   "zh-HK": "丹麥建築光影 · 香港現貨典藏",
-};
-
-const EXPLORE_COLLECTION_CTA: BilingualText = {
-  en: "Explore Collection ↓",
-  "zh-HK": "瀏覽典藏系列 ↓",
 };
 
 /**
@@ -125,7 +128,7 @@ export default function ExhibitionHomeClient({
   brandLogoUrl,
   copy,
 }: ExhibitionHomeClientProps) {
-  const { lit, stockMap, addToBag } = useStorefront();
+  const { lit, stockMap, addToBag, siteContent } = useStorefront();
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [heroVisible, setHeroVisible] = useState(true);
@@ -505,7 +508,10 @@ export default function ExhibitionHomeClient({
                 href="#collection"
                 className="inline-flex min-h-11 items-center justify-center bg-[var(--text-primary)] px-6 py-3 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
               >
-                <IntrinsicBilingualSpan text={EXPLORE_COLLECTION_CTA} lang={lang} />
+                <IntrinsicBilingualSpan
+                  text={resolveBilingualSiteCopy(siteContent, "hero.cta", ui.heroCta)}
+                  lang={lang}
+                />
               </a>
             </div>
           </div>
@@ -561,9 +567,12 @@ export default function ExhibitionHomeClient({
         {phProducts.length > 0 && (
           <div>
             <p className="mb-3 text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
-              {lang === "zh-HK"
-                ? "第一展區 · Poul Henningsen 經典檯燈系列"
-                : "GALLERY I · POUL HENNINGSEN FLAGSHIP TABLE SERIES"}
+              {resolveLocaleSiteCopy(
+                siteContent,
+                "gallery.ph.heading",
+                ui.galleryPhHeading,
+                lang,
+              )}
             </p>
             <div className="grid gap-x-6 gap-y-2.5 lg:grid-cols-3">
               {phProducts.map(renderPlinthCard)}
@@ -576,9 +585,12 @@ export default function ExhibitionHomeClient({
           <div>
             <div className="border-b border-[var(--border-hairline)] pb-4">
               <p className="text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
-                {lang === "zh-HK"
-                  ? "第二展區 · Verner Panton Panthella 160 V3 便攜檯燈全色系長廊"
-                  : "GALLERY II · VERNER PANTON PANTHELLA 160 V3 PORTABLE SERIES"}
+                {resolveLocaleSiteCopy(
+                  siteContent,
+                  "gallery.panthella.heading",
+                  ui.galleryPanthellaHeading,
+                  lang,
+                )}
               </p>
             </div>
             <div className="mt-5 grid grid-cols-1 gap-x-4 gap-y-2 min-[420px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">

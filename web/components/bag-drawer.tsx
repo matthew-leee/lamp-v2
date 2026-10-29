@@ -16,7 +16,7 @@ import {
   pendingAttemptFingerprint,
   saveRecentOrder,
 } from "@/lib/recent-order";
-import { t, ui, type Locale } from "@/lib/i18n";
+import { resolveLocaleSiteCopy, t, ui, type Locale } from "@/lib/i18n";
 
 export default function BagDrawer({ lang }: { lang: Locale }) {
   const {
@@ -32,6 +32,7 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
     stockMap,
     refreshStock,
     currency,
+    siteContent,
   } = useStorefront();
 
   const router = useRouter();
@@ -393,9 +394,12 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                     onChange={() => setPaymentMethod("card")}
                   />
                   <span>
-                    {lang === "zh-HK"
-                      ? "信用卡即時付款（Stripe · 30 分鐘留貨保障）"
-                      : "Credit Card via Stripe (Instant Settlement · 30m Hold)"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.method.card",
+                      ui.checkoutMethodCard,
+                      lang,
+                    )}
                   </span>
                 </label>
                 <label className="mt-1 flex cursor-pointer items-center gap-3 text-xs">
@@ -406,16 +410,24 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                     onChange={() => setPaymentMethod("fps")}
                   />
                   <span>
-                    {lang === "zh-HK"
-                      ? "香港轉數快 FPS（24 小時留貨 · 免手續費）"
-                      : "Hong Kong FPS Faster Payment (24h Hold · Zero Fee)"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.method.fps",
+                      ui.checkoutMethodFps,
+                      lang,
+                    )}
                   </span>
                 </label>
               </fieldset>
 
               <div className="flex flex-col gap-1">
                 <label htmlFor="bag-cust-name" className="text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK" ? "藏家姓名 *" : "Collector Full Name *"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.field.name",
+                    ui.checkoutFieldName,
+                    lang,
+                  )}
                 </label>
                 <input
                   id="bag-cust-name"
@@ -430,7 +442,12 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
 
               <div className="flex flex-col gap-1">
                 <label htmlFor="bag-cust-email" className="text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK" ? "電郵地址（接收訂單確認書及收據）*" : "Email Address (for Order Pass & Receipt) *"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.field.email",
+                    ui.checkoutFieldEmail,
+                    lang,
+                  )}
                 </label>
                 <input
                   id="bag-cust-email"
@@ -445,7 +462,12 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
 
               <div className="flex flex-col gap-1">
                 <label htmlFor="bag-cust-phone" className="text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK" ? "WhatsApp / 聯絡電話 *" : "WhatsApp / Mobile Number *"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.field.phone",
+                    ui.checkoutFieldPhone,
+                    lang,
+                  )}
                 </label>
                 <input
                   id="bag-cust-phone"
@@ -460,9 +482,12 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
 
               <div className="flex flex-col gap-1">
                 <label htmlFor="bag-cust-addr" className="text-xs text-[var(--text-secondary)]">
-                  {lang === "zh-HK"
-                    ? "香港送遞地址（選填）"
-                    : "Hong Kong Delivery Address (Optional)"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.field.address",
+                    ui.checkoutFieldAddress,
+                    lang,
+                  )}
                 </label>
                 <textarea
                   id="bag-cust-addr"
@@ -493,7 +518,7 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
               </span>
             </div>
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
-              {t(ui.deliveryNote, lang)}
+              {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
             </p>
 
             {!checkoutStep ? (

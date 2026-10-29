@@ -25,7 +25,14 @@ import {
   pendingAttemptFingerprint,
   saveRecentOrder,
 } from "@/lib/recent-order";
-import { htmlLang, t, ui, type BilingualText, type Locale } from "@/lib/i18n";
+import {
+  htmlLang,
+  resolveLocaleSiteCopy,
+  t,
+  ui,
+  type BilingualText,
+  type Locale,
+} from "@/lib/i18n";
 
 function IntrinsicBilingualSpan({
   text,
@@ -52,7 +59,6 @@ interface ProductStoryClientProps {
   currency: string;
   whatsappNumber: string | null;
   copy: {
-    warrantyPending: string;
     enquiryMessage: string;
   };
 }
@@ -65,7 +71,8 @@ export default function ProductStoryClient({
   whatsappNumber,
   copy,
 }: ProductStoryClientProps) {
-  const { lit, setLit, stockMap, addToBag, refreshStock } = useStorefront();
+  const { lit, setLit, stockMap, addToBag, refreshStock, siteContent } =
+    useStorefront();
   const router = useRouter();
 
   const [stageMode, setStageMode] = useState<"photo" | "scale">("photo");
@@ -231,7 +238,7 @@ export default function ProductStoryClient({
           href={`/${lang}#collection`}
           className="transition-colors hover:text-[var(--text-primary)]"
         >
-          ← {t(ui.backToCollection, lang)}
+          ← {resolveLocaleSiteCopy(siteContent, "nav.backToCollection", ui.backToCollection, lang)}
         </Link>
       </div>
 
@@ -276,7 +283,7 @@ export default function ProductStoryClient({
                       setLit(false);
                     }}
                     aria-pressed={stageMode === "photo" && (!lit || !hasLitPhoto)}
-                    className={`min-h-10 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
+                    className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
                       stageMode === "photo" && (!lit || !hasLitPhoto)
                         ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
                         : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -293,7 +300,7 @@ export default function ProductStoryClient({
                         setLit(true);
                       }}
                       aria-pressed={stageMode === "photo" && lit}
-                      className={`min-h-10 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
+                      className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
                         stageMode === "photo" && lit
                           ? "border-[var(--color-glow)] bg-[var(--color-glow)] font-semibold text-[var(--text-on-glow)]"
                           : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -308,7 +315,7 @@ export default function ProductStoryClient({
                       type="button"
                       onClick={() => setStageMode("scale")}
                       aria-pressed={stageMode === "scale"}
-                      className={`min-h-10 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
+                      className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
                         stageMode === "scale"
                           ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
                           : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -375,8 +382,18 @@ export default function ProductStoryClient({
             <div className="mt-6">
               <p className="text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
                 {allSameModel
-                  ? t(ui.colourwaysHeading, lang)
-                  : t(ui.seriesModelsHeading, lang)}{" "}
+                  ? resolveLocaleSiteCopy(
+                      siteContent,
+                      "product.colourwaysHeading",
+                      ui.colourwaysHeading,
+                      lang,
+                    )
+                  : resolveLocaleSiteCopy(
+                      siteContent,
+                      "product.seriesModelsHeading",
+                      ui.seriesModelsHeading,
+                      lang,
+                    )}{" "}
                 ({siblings.length})
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
@@ -396,7 +413,7 @@ export default function ProductStoryClient({
                       key={sib.slug}
                       href={`/${lang}/products/${sib.slug}`}
                       aria-current={isCurrent ? "page" : undefined}
-                      className={`flex min-h-10 items-center gap-2 border px-3 py-2 text-xs transition-all ${
+                      className={`flex min-h-11 items-center gap-2 border px-3 py-2 text-xs transition-all ${
                         isCurrent
                           ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)] font-medium"
                           : "border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--color-glow)]"
@@ -477,7 +494,7 @@ export default function ProductStoryClient({
             </button>
 
             <p className="text-[11px] text-[var(--text-secondary)]">
-              {t(ui.deliveryNote, lang)}
+              {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
             </p>
           </div>
 
@@ -537,7 +554,12 @@ export default function ProductStoryClient({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-name" className="text-xs text-[var(--text-secondary)]">
-                    {lang === "zh-HK" ? "姓名 *" : "Full Name *"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.field.name",
+                      ui.checkoutFieldName,
+                      lang,
+                    )}
                   </label>
                   <input
                     id="pdp-cust-name"
@@ -550,7 +572,12 @@ export default function ProductStoryClient({
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-email" className="text-xs text-[var(--text-secondary)]">
-                    {lang === "zh-HK" ? "電郵地址 *" : "Email Address *"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.field.email",
+                      ui.checkoutFieldEmail,
+                      lang,
+                    )}
                   </label>
                   <input
                     id="pdp-cust-email"
@@ -566,7 +593,12 @@ export default function ProductStoryClient({
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-phone" className="text-xs text-[var(--text-secondary)]">
-                    {lang === "zh-HK" ? "聯絡電話 / WhatsApp *" : "Phone / WhatsApp *"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.field.phone",
+                      ui.checkoutFieldPhone,
+                      lang,
+                    )}
                   </label>
                   <input
                     id="pdp-cust-phone"
@@ -579,9 +611,12 @@ export default function ProductStoryClient({
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-addr" className="text-xs text-[var(--text-secondary)]">
-                    {lang === "zh-HK"
-                      ? "香港送遞地址（選填）"
-                      : "HK Delivery Address (Optional)"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.field.address",
+                      ui.checkoutFieldAddress,
+                      lang,
+                    )}
                   </label>
                   <input
                     id="pdp-cust-addr"
@@ -632,9 +667,11 @@ export default function ProductStoryClient({
             </dl>
           )}
 
-          {/* Electrical & Warranty blocks */}
-          <dl className="mt-8 space-y-6 border-t border-[var(--border-hairline)] pt-6 text-sm">
-            {electricalCopy !== "" && (
+          {/* Electrical specification block. The house-warranty section was
+              removed site-wide (Agentation annotation 1793197570677), so the
+              `<dl>` only exists when there is electrical copy to show. */}
+          {electricalCopy !== "" && (
+            <dl className="mt-8 space-y-6 border-t border-[var(--border-hairline)] pt-6 text-sm">
               <div>
                 <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                   {t(ui.specElectrical, lang)}
@@ -646,20 +683,8 @@ export default function ProductStoryClient({
                   {electricalCopy}
                 </dd>
               </div>
-            )}
-
-            <div>
-              <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                {t(ui.specWarranty, lang)}
-              </dt>
-              <dd
-                lang={htmlLang[lang]}
-                className="mt-1.5 leading-relaxed text-[var(--text-primary)]"
-              >
-                {copy.warrantyPending}
-              </dd>
-            </div>
-          </dl>
+            </dl>
+          )}
 
           {whatsappHref && (
             <div className="mt-8 border-t border-[var(--border-hairline)] pt-6">
@@ -667,7 +692,7 @@ export default function ProductStoryClient({
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center border border-[var(--border-hairline)] bg-[var(--surface-card)] px-5 py-3 text-xs tracking-[0.16em] uppercase text-[var(--text-primary)] hover:border-[var(--color-glow)]"
+                className="inline-flex min-h-11 items-center border border-[var(--border-hairline)] bg-[var(--surface-card)] px-5 py-3 text-xs tracking-[0.16em] uppercase text-[var(--text-primary)] hover:border-[var(--color-glow)]"
               >
                 {t(ui.conciergeCta, lang)} ↗
               </a>
@@ -680,7 +705,12 @@ export default function ProductStoryClient({
       {localeCopy.heritage && (
         <section className="mt-24 border-t border-[var(--border-hairline)] pt-14">
           <p className="text-xs tracking-[0.22em] uppercase text-[var(--color-glow)]">
-            {t(ui.specHeritage, lang)}
+            {resolveLocaleSiteCopy(
+              siteContent,
+              "product.heritageHeading",
+              ui.specHeritage,
+              lang,
+            )}
           </p>
           <p
             lang={htmlLang[lang]}

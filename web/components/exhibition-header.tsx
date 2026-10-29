@@ -9,6 +9,7 @@ import {
   isLocale,
   languageEndonyms,
   locales,
+  resolveBilingualSiteCopy,
   t,
   ui,
   type BilingualText,
@@ -98,7 +99,7 @@ export default function ExhibitionHeader({
   brandNameNative,
   brandLogoUrl,
 }: ExhibitionHeaderProps) {
-  const { lit, toggleLit, bag, setBagOpen } = useStorefront();
+  const { lit, toggleLit, bag, setBagOpen, siteContent } = useStorefront();
   const pathname = usePathname() ?? `/${lang}`;
 
   const headerRef = useRef<HTMLElement | null>(null);
@@ -118,9 +119,22 @@ export default function ExhibitionHeader({
   const logoUrl = typeof brandLogoUrl === "string" ? brandLogoUrl.trim() : "";
 
   const totalBagUnits = bag.reduce((sum, item) => sum + item.quantity, 0);
+  // Operator-editable atmosphere labels: per-locale DB override or the shipped
+  // `ui.*` default. Both temperatures are resolved together so the toggle and
+  // a locale swap still reserve the exact same intrinsic width.
+  const atmosphereDayCopy = resolveBilingualSiteCopy(
+    siteContent,
+    "header.atmosphere.day",
+    ui.atmosphereDay,
+  );
+  const atmosphereNightCopy = resolveBilingualSiteCopy(
+    siteContent,
+    "header.atmosphere.night",
+    ui.atmosphereNight,
+  );
   const activeAtmosphereLabel = lit
-    ? t(ui.atmosphereNight, lang)
-    : t(ui.atmosphereDay, lang);
+    ? t(atmosphereNightCopy, lang)
+    : t(atmosphereDayCopy, lang);
   const compactAtmosphereLabel = lit
     ? t(ui.atmosphereNightShort, lang)
     : t(ui.atmosphereDayShort, lang);
@@ -130,10 +144,10 @@ export default function ExhibitionHeader({
   // repeated ghost would both waste a cell and collide with its React key.
   const allAtmosphereLabels = Array.from(
     new Set([
-      ui.atmosphereDay.en,
-      ui.atmosphereDay["zh-HK"],
-      ui.atmosphereNight.en,
-      ui.atmosphereNight["zh-HK"],
+      atmosphereDayCopy.en,
+      atmosphereDayCopy["zh-HK"],
+      atmosphereNightCopy.en,
+      atmosphereNightCopy["zh-HK"],
     ]),
   );
   const allAtmosphereShortLabels = Array.from(

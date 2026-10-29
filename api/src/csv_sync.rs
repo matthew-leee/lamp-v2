@@ -2868,6 +2868,7 @@ mod tests {
         "0007_multi_sku_fps_media.sql",
         "0008_payment_email_session_hardening.sql",
         "0009_clean_parallel_import_copy.sql",
+        "0010_seed_configurable_ui_copy.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;

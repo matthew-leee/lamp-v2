@@ -61,7 +61,12 @@ import {
   newIdempotencyKey,
   pendingAttemptFingerprint,
 } from "../lib/recent-order.ts";
-import { locales, ui } from "../lib/i18n.ts";
+import {
+  locales,
+  resolveBilingualSiteCopy,
+  resolveLocaleSiteCopy,
+  ui,
+} from "../lib/i18n.ts";
 
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -1423,15 +1428,24 @@ test("TRUST-03 / VAL-01: PDP and cart drop the provenance block and validate che
     assert.match(source, /phone number looks incomplete/);
     assert.doesNotMatch(source, /setCustomerEmail\(""\)|setCustomerPhone\(""\)/);
 
-    // Delivery address is optional and labelled as such.
+    // Delivery address is optional and labelled from the single shared copy
+    // default, so the studio, the resolver and the JSX can never disagree.
     const addrId = file.includes("bag-drawer") ? 'id="bag-cust-addr"' : 'id="pdp-cust-addr"';
     const at = source.indexOf(addrId);
     assert.notEqual(at, -1, `${file} must render the delivery address field`);
     const label = source.slice(source.lastIndexOf("<label", at), at);
-    assert.match(label, /\(Optional\)|（選填）/, `${file} address label must say optional`);
+    assert.match(
+      label,
+      /ui\.checkoutFieldAddress/,
+      `${file} address label must resolve ui.checkoutFieldAddress`,
+    );
     const field = source.slice(at, source.indexOf("/>" , at));
     assert.doesNotMatch(field, /\brequired\b/, `${file} address field must not be required`);
   }
+
+  // The "optional" contract lives in one place: the shared bilingual default.
+  assert.match(ui.checkoutFieldAddress.en, /\(Optional\)/);
+  assert.match(ui.checkoutFieldAddress["zh-HK"], /（選填）/);
 
   // The PDP no longer carries the disclosure block, the price label or the
   // electrical copy's parallel-import sentence.
@@ -1940,6 +1954,8 @@ test("Stage-2 #4: the site-copy studio only offers live keys and no provenance l
     "drop.piecesHeading",
     "trust.disclosure",
     "reference.pending",
+    // Warranty sections were removed site-wide (Agentation 1793197570677).
+    "warranty.pending",
   ]) {
     assert.doesNotMatch(
       page,
@@ -1949,23 +1965,199 @@ test("Stage-2 #4: the site-copy studio only offers live keys and no provenance l
   }
   // …but they are still disclosed as archived, read-only rows.
   assert.match(page, /Archived Keys/);
-  assert.match(page, /const keys = allKeys\.filter\(\(key\) => LIVE_KEYS\.has\(key\)\)/);
-  assert.match(page, /const archivedKeys = allKeys\.filter\(\(key\) => !LIVE_KEYS\.has\(key\)\)/);
-  // Every live key the storefront actually reads stays editable.
-  for (const live of [
+  // Every live key the storefront actually reads stays editable: 6 pre-existing
+  // + 18 configurable copy keys + enquiry.messageTemplate = 25
+  // (enquiry.messageTemplate is the PDP's live WhatsApp concierge template, so
+  // it belongs here, not under archived rows).
+  const liveKeys = [
     "hero.lead",
     "drop.framing",
-    "warranty.pending",
     "footer.location",
     "meta.home.title",
     "meta.home.description",
     "meta.product.descriptionTemplate",
-  ]) {
+    "header.atmosphere.day",
+    "header.atmosphere.night",
+    "nav.backToCollection",
+    "hero.cta",
+    "gallery.ph.heading",
+    "gallery.panthella.heading",
+    "product.seriesModelsHeading",
+    "product.colourwaysHeading",
+    "product.heritageHeading",
+    "delivery.note",
+    "checkout.method.card",
+    "checkout.method.fps",
+    "checkout.field.name",
+    "checkout.field.email",
+    "checkout.field.phone",
+    "checkout.field.address",
+    "checkout.hold.title",
+    "checkout.hold.subtitle",
+    "enquiry.messageTemplate",
+  ];
+  for (const live of liveKeys) {
     assert.match(page, new RegExp(`"${live.replace(/\./g, "\\.")}"\\s*:`), `${live} must stay editable`);
   }
+  assert.equal(liveKeys.length, 25, "6 existing + 18 configurable + enquiry = 25 live keys");
+
+  // Clearing a field must fall back to the shipped default: the admin form
+  // endpoint deletes the override row instead of storing an empty string, and
+  // a 404 (row already absent) is success, not an error.
+  const saveRoute = stripComments(readSource("app/admin/api/site-content/route.ts"));
+  assert.match(saveRoute, /method: "DELETE"/);
+  assert.match(
+    saveRoute,
+    /\/api\/admin\/site-content\/\$\{encodeURIComponent\(key\)\}\/\$\{encodeURIComponent\(locale\)\}/,
+  );
+  assert.match(saveRoute, /status !== 404/);
+
+  // Whole-site warranty removal: no section, label or copy map survives.
+  for (const file of [
+    "lib/i18n.ts",
+    "components/product-story-client.tsx",
+    "app/[lang]/products/[slug]/page.tsx",
+    "app/admin/(authed)/page.tsx",
+  ]) {
+    const source = stripComments(readSource(file));
+    assert.doesNotMatch(source, /warranty/i, `${file} must not mention warranty`);
+    assert.doesNotMatch(source, /specWarranty/, `${file} must not reference specWarranty`);
+    assert.doesNotMatch(source, /Warranty statement/, `${file} must not label a warranty statement`);
+  }
+
   // The old "Parallel-Import …" label wording is gone from the operator UI.
   assert.doesNotMatch(page, /Parallel-Import/);
   assert.doesNotMatch(readSource("app/admin/(authed)/page.tsx"), /Provenance disclosure/);
+});
+
+test("Round-2 Agentation: warranty sections removed and all 18 configurable copy keys are wired", () => {
+  // -----------------------------------------------------------------------
+  // 1. Warranty sections are gone site-wide (annotation 1793197570677).
+  // -----------------------------------------------------------------------
+  const pdpPage = stripComments(readSource("app/[lang]/products/[slug]/page.tsx"));
+  assert.doesNotMatch(pdpPage, /warranty\.pending|warrantyPending/);
+  const pdpClient = stripComments(readSource("components/product-story-client.tsx"));
+  assert.doesNotMatch(pdpClient, /warrantyPending|specWarranty/);
+  // The electrical <dl> is conditional on real electrical copy.
+  assert.match(pdpClient, /\{electricalCopy !== "" && \(\s*<dl/);
+
+  // -----------------------------------------------------------------------
+  // 2. The resolver helpers: DB value per locale, ui.* default when unset.
+  // -----------------------------------------------------------------------
+  const fallback = { en: "Default EN", "zh-HK": "預設中文" };
+  assert.deepEqual(resolveBilingualSiteCopy(undefined, "hero.cta", fallback), fallback);
+  assert.deepEqual(resolveBilingualSiteCopy(null, "hero.cta", fallback), fallback);
+  assert.deepEqual(resolveBilingualSiteCopy({}, "hero.cta", fallback), fallback);
+  assert.deepEqual(
+    resolveBilingualSiteCopy(
+      { "hero.cta": { en: "  DB EN  ", "zh-HK": " 資料庫中文 " } },
+      "hero.cta",
+      fallback,
+    ),
+    { en: "DB EN", "zh-HK": "資料庫中文" },
+  );
+  // A blank locale falls back independently, never to the other locale.
+  assert.deepEqual(
+    resolveBilingualSiteCopy(
+      { "hero.cta": { en: "DB EN", "zh-HK": "   " } },
+      "hero.cta",
+      fallback,
+    ),
+    { en: "DB EN", "zh-HK": fallback["zh-HK"] },
+  );
+  assert.equal(
+    resolveLocaleSiteCopy(
+      { "hero.cta": { en: "DB EN", "zh-HK": "資料庫中文" } },
+      "hero.cta",
+      fallback,
+      "zh-HK",
+    ),
+    "資料庫中文",
+  );
+  assert.equal(
+    resolveLocaleSiteCopy({}, "hero.cta", fallback, "en"),
+    fallback.en,
+  );
+
+  // -----------------------------------------------------------------------
+  // 3. Every configurable key is consumed by its storefront surface.
+  // -----------------------------------------------------------------------
+  const expectations = {
+    "components/exhibition-header.tsx": [
+      "header.atmosphere.day",
+      "header.atmosphere.night",
+    ],
+    "components/exhibition-home-client.tsx": [
+      "hero.cta",
+      "gallery.ph.heading",
+      "gallery.panthella.heading",
+    ],
+    "components/product-story-client.tsx": [
+      "nav.backToCollection",
+      "product.colourwaysHeading",
+      "product.seriesModelsHeading",
+      "product.heritageHeading",
+      "delivery.note",
+      "checkout.field.name",
+      "checkout.field.email",
+      "checkout.field.phone",
+      "checkout.field.address",
+    ],
+    "components/bag-drawer.tsx": [
+      "checkout.method.card",
+      "checkout.method.fps",
+      "checkout.field.name",
+      "checkout.field.email",
+      "checkout.field.phone",
+      "checkout.field.address",
+      "delivery.note",
+    ],
+    "components/checkout-settlement-client.tsx": [
+      "nav.backToCollection",
+      "checkout.hold.title",
+      "checkout.hold.subtitle",
+      "delivery.note",
+    ],
+    "app/[lang]/orders/page.tsx": ["nav.backToCollection"],
+  };
+  const consumed = new Set();
+  for (const [file, keys] of Object.entries(expectations)) {
+    const source = stripComments(readSource(file));
+    for (const key of keys) {
+      consumed.add(key);
+      assert.ok(
+        source.includes(`"${key}"`),
+        `${file} must read configurable site copy key ${key}`,
+      );
+    }
+    assert.match(
+      source,
+      /useStorefront\(\)/,
+      `${file} must read siteContent from the storefront context`,
+    );
+  }
+  assert.equal(consumed.size, 18, "all 18 configurable copy keys must be wired");
+
+  // The 18 keys also live in `ui` as the single source of fallback defaults.
+  for (const key of [
+    "heroCta",
+    "galleryPhHeading",
+    "galleryPanthellaHeading",
+    "checkoutMethodCard",
+    "checkoutMethodFps",
+    "checkoutFieldName",
+    "checkoutFieldEmail",
+    "checkoutFieldPhone",
+    "checkoutFieldAddress",
+    "checkoutHoldTitle",
+    "checkoutHoldSubtitle",
+  ]) {
+    const map = ui[key];
+    assert.ok(map, `ui.${key} must exist`);
+    for (const locale of locales) {
+      assert.ok(map[locale].trim().length > 0, `ui.${key}.${locale} must not be empty`);
+    }
+  }
 });
 
 test("Stage-2 #5: checkout receipt modal is localized and an empty address is explained, not blank", () => {

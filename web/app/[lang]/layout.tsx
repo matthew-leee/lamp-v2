@@ -149,6 +149,7 @@ export default async function LocaleLayout({
           catalogueProducts={catalogue.products}
           currency={config.currency}
           brandName={config.brandName}
+          siteContent={siteContent}
         >
           <ExhibitionHeader
             lang={locale}

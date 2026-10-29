@@ -18,6 +18,10 @@ docs/designs/
 # Placeholders to be replaced by our own photography before launch.
 web/public/demo-assets/
 
+# Local/dev operator uploads are untracked; production serves them from the
+# Docker volume `uploads_data` (never from the repo working tree).
+web/public/uploads/
+
 # UI/UX verification screenshot archives (session-traceable local artifacts).
 artifacts/
 

@@ -55,6 +55,15 @@ export const ui = {
     "zh-HK": "你好，我想查詢典藏系列中的一件燈飾作品。",
   },
   navBag: { en: "Shopping Cart", "zh-HK": "購物車" },
+  heroCta: { en: "Explore Collection ↓", "zh-HK": "瀏覽典藏系列 ↓" },
+  galleryPhHeading: {
+    en: "GALLERY I · POUL HENNINGSEN FLAGSHIP TABLE SERIES",
+    "zh-HK": "第一展區 · Poul Henningsen 經典檯燈系列",
+  },
+  galleryPanthellaHeading: {
+    en: "GALLERY II · VERNER PANTON PANTHELLA 160 V3 PORTABLE SERIES",
+    "zh-HK": "第二展區 · Verner Panton Panthella 160 V3 便攜檯燈全色系長廊",
+  },
   atmosphereDay: { en: "Daylight 5500K", "zh-HK": "日光 5500K" },
   atmosphereNight: { en: "Nocturne 2700K", "zh-HK": "夜覽 2700K" },
   atmosphereDayShort: { en: "5500K", "zh-HK": "5500K" },
@@ -87,7 +96,6 @@ export const ui = {
   specDimensions: { en: "Dimensions", "zh-HK": "尺寸規格" },
   specLightSource: { en: "Light Source", "zh-HK": "光源規格" },
   specElectrical: { en: "HK Electrical & Plug", "zh-HK": "香港電壓與插頭規格" },
-  specWarranty: { en: "House Warranty", "zh-HK": "自家售後保養" },
   specHeritage: { en: "Architectural Heritage", "zh-HK": "建築與光學傳承" },
   conciergeCta: { en: "WhatsApp Private Concierge", "zh-HK": "WhatsApp 私人專員查詢" },
   deliveryNote: {
@@ -104,6 +112,35 @@ export const ui = {
   bagProceedCheckout: { en: "Proceed to Checkout & Settlement", "zh-HK": "前往結帳及付款" },
   bagClear: { en: "Clear Cart", "zh-HK": "清空購物車" },
   checkoutTitle: { en: "Checkout & Payment Settlement", "zh-HK": "結帳及付款交收" },
+  checkoutMethodCard: {
+    en: "Credit Card via Stripe (Instant Settlement · 30m Hold)",
+    "zh-HK": "信用卡即時付款（Stripe · 30 分鐘留貨保障）",
+  },
+  checkoutMethodFps: {
+    en: "Hong Kong FPS Faster Payment (24h Hold · Zero Fee)",
+    "zh-HK": "香港轉數快 FPS（24 小時留貨 · 免手續費）",
+  },
+  checkoutFieldName: { en: "Collector Full Name *", "zh-HK": "藏家姓名 *" },
+  checkoutFieldEmail: {
+    en: "Email Address (for Order Pass & Receipt) *",
+    "zh-HK": "電郵地址（接收訂單確認書及收據）*",
+  },
+  checkoutFieldPhone: {
+    en: "WhatsApp / Mobile Number *",
+    "zh-HK": "WhatsApp / 聯絡電話 *",
+  },
+  checkoutFieldAddress: {
+    en: "Hong Kong Delivery Address (Optional)",
+    "zh-HK": "香港送遞地址（選填）",
+  },
+  checkoutHoldTitle: {
+    en: "Vault Stock Atomically Locked for Your Order",
+    "zh-HK": "存倉已為閣下原子鎖定（防止超賣）",
+  },
+  checkoutHoldSubtitle: {
+    en: "Complete settlement before the hold timer expires to secure your pieces.",
+    "zh-HK": "請於倒數結束前完成付款，逾時配額將自動釋放予其他藏家。",
+  },
   orderStatusMap: {
     reserved: { en: "Reserved · Awaiting Payment", "zh-HK": "已留貨 · 待完成付款" },
     paid: { en: "Paid · Confirmed", "zh-HK": "已付款 · 訂單已確認" },
@@ -113,4 +150,64 @@ export const ui = {
     late_payment_review: { en: "Payment Under Concierge Review", "zh-HK": "款項正由專員核實中" },
     returned_quarantined: { en: "Returned · In Inspection", "zh-HK": "已退回 · 檢驗中" },
   } as Record<string, BilingualText>,
+
+  // Single source of truth for the Site Copy Studio defaults. The studio's
+  // `defaultValue` is what `/admin/site-content` shows when a `site_content`
+  // row is absent (or was cleared to fall back), and it matches the shipped
+  // storefront fallback, so a studio preview can never drift from the live
+  // page. Keep these literals here rather than duplicating them in the page.
+  heroLeadFallback: {
+    en: "Sculptural Danish light, in Hong Kong.",
+    "zh-HK": "丹麥建築光影 · 香港現貨典藏",
+  },
+  dropFramingFallback: {
+    en: "Sculptural Danish lighting, held in Hong Kong stock with Type G power compliance and direct local delivery.",
+    "zh-HK": "丹麥建築燈飾，香港現貨供應，配置合規英規三腳插頭，專人預約直送府上。",
+  },
+  enquiryMessageTemplateFallback: {
+    en: "Hello {brand}, I would like to enquire about {subject}.",
+    "zh-HK": "你好 {brand}，我想查詢關於 {subject} 的詳情。",
+  },
+  footerLocationFallback: { en: "Hong Kong", "zh-HK": "香港" },
+  metaHomeTitleFallback: {
+    en: "{brand} | Curated Architectural Lighting",
+    "zh-HK": "{brand} | 典藏建築燈飾展",
+  },
+  metaHomeDescriptionFallback: {
+    en: "{brand} curated design exhibition, Hong Kong.",
+    "zh-HK": "{brand} 香港限量典藏設計展。",
+  },
+  metaProductDescriptionTemplateFallback: {
+    en: "{subject} · {brand}",
+    "zh-HK": "{subject} · {brand}",
+  },
 };
+
+/**
+ * Resolves one operator-editable site-copy row as a bilingual pair.
+ *
+ * The DB value wins per locale, independently: an operator can translate only
+ * one language and the other keeps the shipped `ui.*` default. A blank (or
+ * whitespace-only) row is treated as unset, so clearing a field in the Site
+ * Copy Studio can never blank a control on the storefront.
+ */
+export function resolveBilingualSiteCopy(
+  siteContent: Record<string, Record<string, string>> | null | undefined,
+  key: string,
+  fallback: BilingualText,
+): BilingualText {
+  return {
+    en: (siteContent?.[key]?.en ?? "").trim() || fallback.en,
+    "zh-HK": (siteContent?.[key]?.["zh-HK"] ?? "").trim() || fallback["zh-HK"],
+  };
+}
+
+/** Locale convenience wrapper around {@link resolveBilingualSiteCopy}. */
+export function resolveLocaleSiteCopy(
+  siteContent: Record<string, Record<string, string>> | null | undefined,
+  key: string,
+  fallback: BilingualText,
+  locale: Locale,
+): string {
+  return resolveBilingualSiteCopy(siteContent, key, fallback)[locale];
+}

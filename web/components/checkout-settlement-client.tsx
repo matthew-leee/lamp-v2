@@ -10,7 +10,7 @@ import {
   type PublicOrderItem,
 } from "@/lib/api";
 import { formatMoney, formatProductTitle } from "@/lib/format";
-import { htmlLang, t, ui, type Locale } from "@/lib/i18n";
+import { htmlLang, resolveLocaleSiteCopy, t, ui, type Locale } from "@/lib/i18n";
 
 /**
  * `GET /api/orders/{order_code}` line item. Carries the enriched metadata
@@ -98,7 +98,7 @@ export default function CheckoutSettlementClient({
   stripeRedirectConfigured = false,
   returnSessionId = null,
 }: CheckoutSettlementClientProps) {
-  const { lit, refreshStock } = useStorefront();
+  const { lit, refreshStock, siteContent } = useStorefront();
   const [order, setOrder] = useState<PublicOrderData>(initialOrder);
   // G-02: `formatRemainingTime` reads `Date.now()`, so calling it while the
   // server renders (or during hydration) produces a different `mm:ss` string
@@ -427,7 +427,7 @@ export default function CheckoutSettlementClient({
           href={`/${lang}`}
           className="text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
-          ← {t(ui.backToCollection, lang)}
+          ← {resolveLocaleSiteCopy(siteContent, "nav.backToCollection", ui.backToCollection, lang)}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
           {order.email_receipt && (
@@ -510,14 +510,20 @@ export default function CheckoutSettlementClient({
               <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border border-[var(--color-glow)]/50 bg-[var(--surface-elevated)] p-4">
                 <div>
                   <p className="text-xs font-medium text-[var(--text-primary)]">
-                    {lang === "zh-HK"
-                      ? "存倉已為閣下原子鎖定（防止超賣）"
-                      : "Vault Stock Atomically Locked for Your Order"}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.hold.title",
+                      ui.checkoutHoldTitle,
+                      lang,
+                    )}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                    {lang === "zh-HK"
-                      ? "請於倒數結束前完成付款，逾時配額將自動釋放予其他藏家。"
-                      : "Complete settlement before the hold timer expires to secure your pieces."}
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.hold.subtitle",
+                      ui.checkoutHoldSubtitle,
+                      lang,
+                    )}
                   </p>
                 </div>
                 <div className="tabular-nums border border-[var(--border-hairline)] bg-[var(--surface-card)] px-4 py-2 font-mono text-lg font-semibold text-[var(--color-glow)]">
@@ -584,7 +590,7 @@ export default function CheckoutSettlementClient({
                 </div>
 
                 <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                  {t(ui.deliveryNote, lang)}
+                  {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
                 </p>
               </div>
             )}

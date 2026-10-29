@@ -3,7 +3,14 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { isLocale, t, ui, type Locale } from "@/lib/i18n";
+import { useStorefront } from "@/components/storefront-context";
+import {
+  isLocale,
+  resolveLocaleSiteCopy,
+  t,
+  ui,
+  type Locale,
+} from "@/lib/i18n";
 import { loadRecentOrder, type RecentOrder } from "@/lib/recent-order";
 
 export default function OrderLookupPage() {
@@ -11,6 +18,7 @@ export default function OrderLookupPage() {
   const lang: Locale =
     typeof params?.lang === "string" && isLocale(params.lang) ? params.lang : "en";
   const router = useRouter();
+  const { siteContent } = useStorefront();
 
   const [orderCode, setOrderCode] = useState("");
   const [checking, setChecking] = useState(false);
@@ -60,7 +68,7 @@ export default function OrderLookupPage() {
         href={`/${lang}`}
         className="text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
       >
-        ← {t(ui.backToCollection, lang)}
+        ← {resolveLocaleSiteCopy(siteContent, "nav.backToCollection", ui.backToCollection, lang)}
       </Link>
 
       <div className="card-exhibition mt-8 p-5 sm:p-10">

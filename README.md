@@ -28,6 +28,7 @@ Production-ready bilingual (`en` / `zh-HK`) ecommerce flagship and operator stud
    - **Unified Single-Save Product Studio (`/admin/products/[id]`)** with real-time as-you-type stage preview, **direct photo file upload** (stored on the `uploads_data` volume and served read-only via `/api/uploads/{filename}`), **1-click Duplicate/Clone SKU**, human **Dollar** price inputs, `art_variant` (`dome | shades | shades-tall | piano | none`), side-by-side `EN | 繁體中文` copy editors, and **Quarantine Inspection** (*Pass Inspection -> Restock* or *Write Off Damaged*).
    - **Multi-SKU Orders & Quarantine Console (`/admin/orders`)** and **Live Company, Contact-Channel & FPS Settings (`/admin/settings`)** — brand, logo, WhatsApp, email, Facebook, Instagram, Carousell, FPS details and analytics, all save-time validated and live in 0 seconds.
    - **1-Click Excel/CSV Bulk Sync (`DATA-01`, `ADMIN-01`)**: Export products / site copy as an Excel-safe CSV, edit it offline, review a dry-run diff, then commit atomically — see the dedicated section below.
+   - **Site Copy Studio with 25 live bilingual keys (`ADMIN-01`, 2026-10-29)**: `/admin/site-content` edits every customer-facing chrome string the storefront actually reads — 6 pre-existing keys (`hero.lead`, `drop.framing`, `footer.location`, `meta.home.title`, `meta.home.description`, `meta.product.descriptionTemplate`), the PDP WhatsApp concierge template (`enquiry.messageTemplate`), and the 18 seeded by migration `0010_seed_configurable_ui_copy.sql` (header atmosphere labels, Hero CTA, gallery headings, `nav.backToCollection`, PDP section headings, `delivery.note`, cart/checkout payment-method and field labels, checkout hold title/subtitle). Values resolve per locale through `resolveBilingualSiteCopy` / `resolveLocaleSiteCopy` (`web/lib/i18n.ts`) with the shipped `ui.*` text as fallback, so a blank row never blanks a control, and a save propagates in 0 seconds. Clearing a field deletes that `site_content` override row (a missing row is success too), so the studio and the storefront both fall back to the same `.trim() || default` value. Retired keys (`hero.eyebrow`, `atmosphere.caption`, `drop.piecesHeading`, `trust.disclosure`, `warranty.pending`, `reference.pending`) render read-only under **Archived Keys** — house-warranty sections were removed site-wide by the founder decision of 2026-10-29, and the unused `ui.specWarranty` copy map is gone.
    - **Concurrency, stale-tab & snapshot guards (`ADMIN-01`)**: Saves send `expected_version_hash` (a stale tab gets `409` instead of overwriting a newer save), the URL slug is locked behind `⛓ Unlock URL Slug` (renaming cascades onto historical order lines only as a deliberate act), `sessionStorage` drafts remember the version they were based on, and checkout/order pages render deactivated SKUs from the order's stored line-item snapshot (`model`, brand, photos, dimensions) instead of failing on a row that left the public catalogue.
 
 ## Mobile-First & Intrinsic Responsive Architecture (`320px → 1440px+`, 2026-10-24)
@@ -74,8 +75,8 @@ The storefront carries a dedicated **`/[lang]/contact`** route (English and 繁�
 
 ### Verification evidence (2026-10-27)
 
-- `87/87` web Node tests (`npm test`), `npm run lint` and `npm run typecheck` clean, `npm run build` succeeds (all 20+ routes) after the Stage-2 polish.
-- `292/292` Rust tests with the D2c scratch Postgres armed (`STOREFRONT_TEST_DATABASE_URL` on `55433`), including the migration-harness suite that applies `0009_clean_parallel_import_copy.sql`.
+- `113/113` web Node tests (`npm test`), `npm run lint` and `npm run typecheck` clean, `npm run build` succeeds (all 20+ routes) after the Round-2 warranty/copy-configuration polish.
+- `292/292` Rust tests with the D2c scratch Postgres armed (`STOREFRONT_TEST_DATABASE_URL` on `55433`), including the migration-harness suite that applies `0009_clean_parallel_import_copy.sql` and `0010_seed_configurable_ui_copy.sql` (schema baseline `0001..0010`).
 - Live dev-preview HTML checks (`next dev` against the dev API): `sitemap.xml` lists `/{en,zh-HK}/contact` and `/{en,zh-HK}/orders`; the `en` and `zh-HK` home pages and a PDP contain **no** `16 numbered pieces` / `16 件編號作品` / `parallel import` / `平行進口` / `showroom` string anywhere in the served HTML — hero slogan/framing copy and all `<title>`/`<meta name="description">` values are sanitized **on the server** before they are serialized into the client payload; the `zh-HK` and `en` Collector's Pass render the localized `送遞地址` / `Delivery Address` row with the concierge note.
 
 ## 1-Click Excel/CSV Bulk Sync (`DATA-01`, `ADMIN-01`)
@@ -102,7 +103,8 @@ The full Docker Compose stack (`db`, `api`, `web`, `caddy`, `cloudflared`) runs 
 # Push current Git HEAD to /opt/storefront-v2.git on VPS & auto-rebuild via post-receive hook
 # (hook order: start db -> wait for pg_isready -> apply
 #  api/migrations/0008_payment_email_session_hardening.sql idempotently -> apply
-#  api/migrations/0009_clean_parallel_import_copy.sql idempotently -> migrate any
+#  api/migrations/0009_clean_parallel_import_copy.sql idempotently -> apply
+#  api/migrations/0010_seed_configurable_ui_copy.sql idempotently -> migrate any
 #  existing container /app/public/uploads into the uploads_data volume (copy failure FAILS
 #  the deploy; files re-owned 1000:1000) -> docker compose up -d --build -> restart caddy
 #  so the bind-mounted ops/Caddyfile reloads)
@@ -115,8 +117,10 @@ node scripts/vps.mjs status
 node scripts/vps.mjs logs web
 
 # Reset VPS database to the pristine 8 SKUs / 16 units / 0 orders baseline
-# (re-applies api/migrations/0009_clean_parallel_import_copy.sql first, so the
-#  reset storefront copy is always the founder-approved, provenance-free one)
+# (re-applies api/migrations/0009_clean_parallel_import_copy.sql and
+#  api/migrations/0010_seed_configurable_ui_copy.sql first, so the reset storefront
+#  copy is always the founder-approved, provenance-free baseline with every
+#  missing site-copy key seeded, without overwriting operator-edited rows)
 node scripts/vps.mjs reset-db
 
 # Execute a one-line shell command on the VPS
@@ -134,12 +138,12 @@ cd api && cargo fmt --check && cargo clippy --all-targets -- -D warnings
 cd api && STOREFRONT_TEST_DATABASE_URL="postgres://ci_user:scratch-only@localhost:55433/storefront_scratch" cargo test  # 292 passed
 # Next.js Web (port 3002) — storefront/admin contracts, mobile ergonomics, hydration stability,
 # dev-preview allowedDevOrigins contracts
-cd web && npm run lint && npm run typecheck && npm run build && npm test  # 87 passed
+cd web && npm run lint && npm run typecheck && npm run build && npm test  # 113 passed
 ```
 
 **Rust formatting & lint gate (`api/`)**: the `rust` job in `.github/workflows/ci.yml` runs `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` (the same two commands shown above) before the test suite, so a formatting or lint regression fails CI ahead of the tests. Both are green over the 1-click CSV bulk-sync module (`api/src/csv_sync.rs`), the Admin CRUD module (`api/src/admin_crud.rs`), the `/api/admin/csv/*` route registration in `api/src/main.rs` and the order line-item loader in `api/src/orders.rs`. Formatting uses rustfmt's default `newline_style = Auto`, so the LF checkout CI uses stays LF while a CRLF working copy is formatted in place without churn.
 
-The web suite is `web/test/storefront-and-admin.test.mjs`, `web/test/mobile-ergonomics.test.mjs`, `web/test/hydration-stability.test.mjs` and `web/test/dev-origins.test.mjs` (`87/87` green: 5 OPS-01 dev-preview origin tests plus 6 Stage-2 red-team polish tests covering slide-scoped photo failures, metadata counter/provenance sanitization, the contact sitemap entry, the live-only Site Copy Studio, the localized receipt modal + delivery-address fallback and migration `0009` in both `vps.mjs` paths). Real-browser evidence (Stage 3 + Stage 5 `.jpg` archives and `INDEX.md` ledgers) lives under `artifacts/ui-audit/<YYYYMMDD>__session-<PI_SESSION_ID>/`.
+The web suite is `web/test/storefront-and-admin.test.mjs`, `web/test/mobile-ergonomics.test.mjs`, `web/test/hydration-stability.test.mjs` and `web/test/dev-origins.test.mjs` (`113/113` green: 5 OPS-01 dev-preview origin tests, 6 Stage-2 red-team polish tests covering slide-scoped photo failures, metadata counter/provenance sanitization, the contact sitemap entry, the live-only Site Copy Studio, the localized receipt modal + delivery-address fallback and migration `0009` in both `vps.mjs` paths, plus the 2026-10-29 Round-2 suite that pins warranty removal, the `resolveBilingualSiteCopy` / `resolveLocaleSiteCopy` per-locale fallbacks, the 18 configurable copy keys wired into their surfaces, all 25 live studio keys, delete-on-empty fallback saves, and whole-site warranty removal). Real-browser evidence (Stage 3 + Stage 5 `.jpg` archives and `INDEX.md` ledgers) lives under `artifacts/ui-audit/<YYYYMMDD>__session-<PI_SESSION_ID>/`.
 
 ### Persistent Live Dev Preview & Agentation (`https://dev.89-167-15-159.sslip.io`)
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { adminFetch, requireAdmin } from "@/lib/admin-auth";
 import AdminCsvSyncClient from "@/components/admin-csv-sync-client";
+import { ui, type BilingualText } from "@/lib/i18n";
 
 export const metadata: Metadata = { title: "Site Copy Studio" };
 export const dynamic = "force-dynamic";
@@ -17,34 +18,145 @@ export const dynamic = "force-dynamic";
  * listed as archived keys instead (the rows stay in the DB for the CSV export
  * and audit history).
  */
-const LIVE_KEY_LABELS: Record<string, { section: string; title: string }> = {
+const LIVE_KEY_LABELS: Record<
+  string,
+  { section: string; title: string; defaultValue: BilingualText }
+> = {
+  // Header & Navigation
+  "header.atmosphere.day": {
+    section: "Header & Navigation",
+    title: "Atmosphere Toggle · Daylight Label",
+    defaultValue: ui.atmosphereDay,
+  },
+  "header.atmosphere.night": {
+    section: "Header & Navigation",
+    title: "Atmosphere Toggle · Nocturne Label",
+    defaultValue: ui.atmosphereNight,
+  },
+  "nav.backToCollection": {
+    section: "Header & Navigation",
+    title: "Back to Collection Link",
+    defaultValue: ui.backToCollection,
+  },
+
+  // Hero Stage
   "hero.lead": {
     section: "Hero Stage",
     title: "Hero Slogan (five to six words; longer copy falls back)",
+    defaultValue: ui.heroLeadFallback,
   },
+  "hero.cta": {
+    section: "Hero Stage",
+    title: "Hero Call-to-Action Button",
+    defaultValue: ui.heroCta,
+  },
+
+  // Collection Framing
   "drop.framing": {
     section: "Collection Framing",
     title: "Drop Introduction Paragraph",
+    defaultValue: ui.dropFramingFallback,
   },
-  "warranty.pending": {
+  "gallery.ph.heading": {
+    section: "Collection Framing",
+    title: "Gallery I · PH Series Heading",
+    defaultValue: ui.galleryPhHeading,
+  },
+  "gallery.panthella.heading": {
+    section: "Collection Framing",
+    title: "Gallery II · Panthella Series Heading",
+    defaultValue: ui.galleryPanthellaHeading,
+  },
+
+  // Product Page
+  "product.seriesModelsHeading": {
     section: "Product Page",
-    title: "House Warranty Statement ({brand} supported)",
+    title: "Sibling Switcher · Other Models Heading",
+    defaultValue: ui.seriesModelsHeading,
   },
+  "product.colourwaysHeading": {
+    section: "Product Page",
+    title: "Sibling Switcher · Colourway Heading",
+    defaultValue: ui.colourwaysHeading,
+  },
+  "product.heritageHeading": {
+    section: "Product Page",
+    title: "Below-the-Fold Heritage Heading",
+    defaultValue: ui.specHeritage,
+  },
+  "enquiry.messageTemplate": {
+    section: "Product Page",
+    title: "WhatsApp Concierge Enquiry Template ({brand}, {subject})",
+    defaultValue: ui.enquiryMessageTemplateFallback,
+  },
+
+  // Cart & Checkout
+  "delivery.note": {
+    section: "Cart & Checkout",
+    title: "Delivery Note (cart, PDP and certificate)",
+    defaultValue: ui.deliveryNote,
+  },
+  "checkout.method.card": {
+    section: "Cart & Checkout",
+    title: "Payment Method · Credit Card Label",
+    defaultValue: ui.checkoutMethodCard,
+  },
+  "checkout.method.fps": {
+    section: "Cart & Checkout",
+    title: "Payment Method · FPS Label",
+    defaultValue: ui.checkoutMethodFps,
+  },
+  "checkout.field.name": {
+    section: "Cart & Checkout",
+    title: "Checkout Field · Full Name",
+    defaultValue: ui.checkoutFieldName,
+  },
+  "checkout.field.email": {
+    section: "Cart & Checkout",
+    title: "Checkout Field · Email Address",
+    defaultValue: ui.checkoutFieldEmail,
+  },
+  "checkout.field.phone": {
+    section: "Cart & Checkout",
+    title: "Checkout Field · WhatsApp / Mobile",
+    defaultValue: ui.checkoutFieldPhone,
+  },
+  "checkout.field.address": {
+    section: "Cart & Checkout",
+    title: "Checkout Field · Optional Delivery Address",
+    defaultValue: ui.checkoutFieldAddress,
+  },
+  "checkout.hold.title": {
+    section: "Cart & Checkout",
+    title: "Hold Countdown Banner · Title",
+    defaultValue: ui.checkoutHoldTitle,
+  },
+  "checkout.hold.subtitle": {
+    section: "Cart & Checkout",
+    title: "Hold Countdown Banner · Subtitle",
+    defaultValue: ui.checkoutHoldSubtitle,
+  },
+
+  // Footer & SEO
   "footer.location": {
     section: "Footer & SEO",
     title: "Footer City / Location Label",
+    defaultValue: ui.footerLocationFallback,
   },
   "meta.home.title": {
     section: "Footer & SEO",
     title: "Homepage Browser Title ({brand} supported)",
+    defaultValue: ui.metaHomeTitleFallback,
   },
   "meta.home.description": {
     section: "Footer & SEO",
     title: "Homepage Meta Description ({brand} supported; counters stripped)",
+    defaultValue: ui.metaHomeDescriptionFallback,
   },
   "meta.product.descriptionTemplate": {
     section: "Footer & SEO",
     title: "Product Page Meta Description ({brand}, {subject})",
+    defaultValue: ui.metaProductDescriptionTemplateFallback,
   },
 };
 
@@ -64,8 +176,10 @@ export default async function AdminSiteContentPage({
       ?.content ?? {};
   const allKeys = Object.keys(content);
   // Only storefront-consumed keys get an editor: a retired row must never look
-  // like a working control.
-  const keys = allKeys.filter((key) => LIVE_KEYS.has(key));
+  // like a working control. Iterate the live catalog (not the DB rows) so a
+  // freshly migrated database that has not yet run the 0010 seed still shows
+  // every editor, pre-populated from its shipped default.
+  const keys = Object.keys(LIVE_KEY_LABELS);
   const archivedKeys = allKeys.filter((key) => !LIVE_KEYS.has(key));
 
   return (
@@ -110,8 +224,13 @@ export default async function AdminSiteContentPage({
       <div className="space-y-5">
         {keys.map((key) => {
           const meta = LIVE_KEY_LABELS[key];
-          const enVal = content[key]?.en ?? "";
-          const zhVal = content[key]?.["zh-HK"] ?? "";
+          // Mirrors `resolveBilingualSiteCopy` exactly: a blank or
+          // whitespace-only override is treated as unset, so clearing a box
+          // shows (and saves) the shipped default instead of an empty control.
+          const enVal = (content[key]?.en ?? "").trim() || meta.defaultValue.en;
+          const zhVal =
+            (content[key]?.["zh-HK"] ?? "").trim() ||
+            meta.defaultValue["zh-HK"];
           return (
             <form
               key={key}

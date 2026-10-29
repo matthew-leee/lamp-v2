@@ -14,6 +14,9 @@ interface AuditRow {
   created_at: string;
 }
 
+const COLUMNS =
+  "grid grid-cols-[auto_auto_auto_auto_minmax(0,1fr)] items-start gap-x-4";
+
 export default async function AdminAuditPage() {
   await requireAdmin();
   const { data } = await adminFetch("/api/admin/audit-log");
@@ -30,41 +33,62 @@ export default async function AdminAuditPage() {
         </h1>
       </div>
 
+      {/*
+        Rendered as an ARIA grid instead of a native <table>. The audit list is
+        long and streamed by Next's dev server; React 19 replays the streamed
+        segment during hydration, and the HTML parser's implicit <tbody>
+        adoption for native tables made that replay intermittently compare a
+        <tbody> against a <tr> (finding W2-B-02: 1/8 loads). A grid of role
+        table/row/cell nodes has the same accessible semantics without any
+        parser-adopted wrappers, so the replayed tree always matches the DOM.
+      */}
       <div className="scroll-contain overflow-x-auto border border-[var(--border-hairline)] bg-[var(--surface-card)]">
-        <table className="w-full border-collapse text-left text-xs">
-          <thead>
-            <tr className="border-b border-[var(--border-hairline)] uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              <th className="px-4 py-3">Timestamp (UTC)</th>
-              <th className="px-4 py-3">Actor</th>
-              <th className="px-4 py-3">Action</th>
-              <th className="px-4 py-3">Entity</th>
-              <th className="px-4 py-3">Detail Payload</th>
-            </tr>
-          </thead>
-          <tbody>
+        <div role="table" aria-label="Audit trail" className="min-w-max text-xs">
+          <div role="rowgroup">
+            <div
+              role="row"
+              className={`${COLUMNS} border-b border-[var(--border-hairline)] px-4 py-3 uppercase tracking-[0.14em] text-[var(--text-secondary)]`}
+            >
+              <div role="columnheader">Timestamp (UTC)</div>
+              <div role="columnheader">Actor</div>
+              <div role="columnheader">Action</div>
+              <div role="columnheader">Entity</div>
+              <div role="columnheader">Detail Payload</div>
+            </div>
+          </div>
+          <div role="rowgroup">
             {rows.map((row) => (
-              <tr
+              <div
                 key={row.id}
-                className="border-b border-[var(--border-hairline)] align-top"
+                role="row"
+                className={`${COLUMNS} border-b border-[var(--border-hairline)] px-4 py-2.5`}
               >
-                <td className="px-4 py-2.5 font-mono whitespace-nowrap">
+                <div role="cell" className="font-mono whitespace-nowrap">
                   {row.created_at}
-                </td>
-                <td className="px-4 py-2.5 font-medium">{row.actor}</td>
-                <td className="px-4 py-2.5 font-mono text-[var(--color-glow)]">
+                </div>
+                <div role="cell" className="font-medium whitespace-nowrap">
+                  {row.actor}
+                </div>
+                <div
+                  role="cell"
+                  className="font-mono whitespace-nowrap text-[var(--color-glow)]"
+                >
                   {row.action}
-                </td>
-                <td className="px-4 py-2.5 font-mono">
+                </div>
+                <div role="cell" className="font-mono whitespace-nowrap">
                   {row.entity}
                   {row.entity_id ? ` #${row.entity_id}` : ""}
-                </td>
-                <td className="px-4 py-2.5 font-mono text-[11px] text-[var(--text-secondary)] break-all">
+                </div>
+                <div
+                  role="cell"
+                  className="max-w-md font-mono text-[11px] text-[var(--text-secondary)] break-all"
+                >
                   {row.detail ? JSON.stringify(row.detail) : "—"}
-                </td>
-              </tr>
+                </div>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </div>
+        </div>
       </div>
     </div>
   );

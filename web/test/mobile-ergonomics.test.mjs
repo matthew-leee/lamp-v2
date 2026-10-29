@@ -376,7 +376,7 @@ test("PDP: the purchase panel measures itself and its controls are 44px targets 
   assertBlockFloor(file, buyNow, 44, "Buy Now");
 });
 
-test("PDP: the light-studio switcher stacks on tiny phones and keeps 40px rows (W1-D)", () => {
+test("PDP: the light-studio switcher stacks on tiny phones and keeps 44px rows (W1-D/W2-B-01)", () => {
   const file = "components/product-story-client.tsx";
   const source = readSource(file);
   const switcher = source.slice(
@@ -401,7 +401,26 @@ test("PDP: the light-studio switcher stacks on tiny phones and keeps 40px rows (
     b.body.includes("IntrinsicBilingualSpan"),
   );
   assert.equal(modes.length, 3, "all three stage-mode buttons must exist in source");
-  for (const mode of modes) assertBlockFloor(file, mode, 40, "light-studio mode button");
+  for (const mode of modes) assertBlockFloor(file, mode, 44, "light-studio mode button");
+
+  // W2-B-01: the sibling colourway/model switcher chips and the WhatsApp
+  // concierge CTA are primary PDP targets too — a coarse pointer must always
+  // get >= 44px, not the 40–42px they rendered before the Stage 5 fix.
+  const siblingChips = elementTags(source).filter(
+    ({ tag }) => tag.startsWith("<Link") && tag.includes("sib.slug"),
+  );
+  assert.equal(
+    siblingChips.length,
+    1,
+    "the sibling model/colourway chip must be one shared Link template",
+  );
+  assertBlockFloor(file, siblingChips[0], 44, "sibling model/colourway chip");
+
+  const concierge = elementTags(source).filter(
+    ({ tag }) => tag.startsWith("<a") && tag.includes("whatsappHref"),
+  );
+  assert.equal(concierge.length, 1, "the WhatsApp concierge CTA must be one anchor");
+  assertBlockFloor(file, concierge[0], 44, "WhatsApp concierge CTA");
 });
 
 test("bag drawer: Escape closes the slide-over and hook order survives the early return (W1-D)", () => {

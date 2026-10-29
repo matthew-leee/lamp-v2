@@ -111,8 +111,18 @@ withAskPass((childEnv) => {
       path.join(repoRoot, "api/migrations/0009_clean_parallel_import_copy.sql"),
       "utf8",
     );
+    // The configurable UI copy seed (0010) also ships with the repo and is
+    // applied in the SAME session, restoring any missing Site Copy Studio keys.
+    // It is a plain INSERT ... ON CONFLICT (key, locale) DO NOTHING, so rows
+    // the operator has already edited are never overwritten and re-running is
+    // a no-op once every seeded key exists.
+    const uiCopySeedMigration = fs.readFileSync(
+      path.join(repoRoot, "api/migrations/0010_seed_configurable_ui_copy.sql"),
+      "utf8",
+    );
     const sql = [
       copyCleanupMigration,
+      uiCopySeedMigration,
       "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
       "DELETE FROM products WHERE id > 8;",
       "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-beige';",
@@ -161,6 +171,13 @@ withAskPass((childEnv) => {
       //     never clobbered. Applied on EVERY deploy, exactly like 0008.
       "echo '[vps-hook] Applying idempotent migration 0009 (storefront copy cleanup)...'",
       "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0009_clean_parallel_import_copy.sql",
+      // 2c. Configurable storefront/checkout UI copy (0010): 18 keys x 2
+      //     locales seeded as plain INSERT ... ON CONFLICT (key, locale) DO
+      //     NOTHING. Applied on EVERY deploy, exactly like 0008/0009: a
+      //     converged database gains zero rows and an operator-edited value
+      //     wins over the seed.
+      "echo '[vps-hook] Applying idempotent migration 0010 (configurable UI copy seed)...'",
+      "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0010_seed_configurable_ui_copy.sql",
       // 3. Preserve operator photo uploads (G18): pull whatever the existing
       //    web container has at /app/public/uploads (container filesystem on a
       //    pre-volume deployment, the volume itself otherwise) into a staging

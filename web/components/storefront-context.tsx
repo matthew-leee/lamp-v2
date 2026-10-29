@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import type { CatalogueProduct } from "@/lib/api";
+import type { CatalogueProduct, SiteContentMap } from "@/lib/api";
 
 export interface StockInfo {
   available: number;
@@ -40,6 +40,7 @@ interface StorefrontContextValue {
   catalogueProducts: CatalogueProduct[];
   currency: string;
   brandName: string;
+  siteContent: SiteContentMap;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
@@ -52,11 +53,13 @@ export function StorefrontProvider({
   catalogueProducts,
   currency,
   brandName,
+  siteContent = {},
 }: {
   children: ReactNode;
   catalogueProducts: CatalogueProduct[];
   currency: string;
   brandName: string;
+  siteContent?: SiteContentMap;
 }) {
   const [lit, setLitState] = useState<boolean>(true);
   const [stockMap, setStockMap] = useState<Record<string, StockInfo> | null>(null);
@@ -247,6 +250,7 @@ export function StorefrontProvider({
         catalogueProducts,
         currency,
         brandName,
+        siteContent,
       }}
     >
       {children}

@@ -10,13 +10,15 @@
 //!   socket-path URL (incl. a socket override riding a sanctioned host:port)
 //!   and an unparseable string. The ambient policy tests pin
 //!   `assert_ambient_pg_env_clean` the same ungated way (mock env).
-//! * `migrations_apply_in_order_on_fresh_db`: migrations 0001..0009 applied in
+//! * `migrations_apply_in_order_on_fresh_db`: migrations 0001..0010 applied in
 //!   order produce the exact verified opening-drop state (12 tables, seeded
 //!   counts, the TRUST-02 missing reference price, single-language 404 titles
-//!   per LANG-01, and copy that never mentions parallel import nor quotes a
-//!   showroom comparison price — 0009's cleanup).
-//! * `seed_replay_twice_is_idempotent`: re-running 0003 (the seed) is a no-op
-//!   on an already seeded database — the ON CONFLICT ... DO NOTHING contract.
+//!   per LANG-01, copy that never mentions parallel import nor quotes a
+//!   showroom comparison price — 0009's cleanup, and the 18 configurable UI
+//!   copy keys in both locales — 0010's seed).
+//! * `seed_replay_twice_is_idempotent`: re-running 0003 (the seed) and 0010
+//!   (the configurable UI copy seed) is a no-op on an already seeded database
+//!   — the ON CONFLICT ... DO NOTHING contract.
 //! * `seed_never_overwrites_admin_edits`: the same DO NOTHING contract means an
 //!   existing row is never overwritten, so admin edits always win over the
 //!   seed.
@@ -35,7 +37,7 @@ mod common;
 
 use common::{assert_ambient_pg_env_clean, validate_scratch_target, ScratchDb};
 
-/// The verified public schema after 0001..0009 (sorted, `information_schema`
+/// The verified public schema after 0001..0010 (sorted, `information_schema`
 /// order). A new table is a deliberate migration-contract change: update this
 /// list consciously, never by making the test fuzzy.
 const EXPECTED_TABLES: &[&str] = &[
@@ -73,8 +75,10 @@ const EDIT_MARKER: &str = "ADMIN-EDIT-MARKER-9c2f";
 /// by real reservations and verified gateway events), and
 /// `revoked_admin_sessions` is written only by admin logout (0008).
 /// `site_content` is 36 rows after 0003 plus the 6 atmosphere rows
-/// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42. 0009
-/// only REWRITES existing values (copy cleanup), so it never moves a count.
+/// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42, plus
+/// the 18 configurable storefront/checkout UI copy keys x 2 locales that 0010
+/// adds = 78. 0009 only REWRITES existing values (copy cleanup), so it never
+/// moved a count.
 struct SeedCounts {
     products: i64,
     pieces: i64,
@@ -116,7 +120,7 @@ impl SeedCounts {
         assert_eq!(self.pieces, 16, "pieces after {phase}");
         assert_eq!(self.product_content, 56, "product_content after {phase}");
         assert_eq!(self.reference_prices, 7, "reference_prices after {phase}");
-        assert_eq!(self.site_content, 42, "site_content after {phase}");
+        assert_eq!(self.site_content, 78, "site_content after {phase}");
         assert_eq!(
             self.settings, 0,
             "settings must stay empty after {phase} (CONFIG-01: overrides \
@@ -250,6 +254,54 @@ fn cleaned_copy_snapshot(db: &ScratchDb) -> Vec<Option<String>> {
     ]
 }
 
+/// A representative slice of the 0010 configurable UI copy, in a fixed order:
+/// `(key, locale, seeded value)`. Used to pin the fresh-apply copy and to
+/// prove a replay neither changes nor clobbers it.
+const UI_COPY_SAMPLES: &[(&str, &str, &str)] = &[
+    ("header.atmosphere.day", "en", "Daylight 5500K"),
+    ("header.atmosphere.day", "zh-HK", "日光 5500K"),
+    ("hero.cta", "en", "Explore Collection ↓"),
+    ("hero.cta", "zh-HK", "瀏覽典藏系列 ↓"),
+    (
+        "gallery.ph.heading",
+        "en",
+        "GALLERY I · POUL HENNINGSEN FLAGSHIP TABLE SERIES",
+    ),
+    (
+        "gallery.ph.heading",
+        "zh-HK",
+        "第一展區 · Poul Henningsen 經典檯燈系列",
+    ),
+    (
+        "delivery.note",
+        "en",
+        "Complimentary Hong Kong courier or personal hand-delivery arranged upon settlement.",
+    ),
+    (
+        "delivery.note",
+        "zh-HK",
+        "完成付款後，由專人安排香港免費速遞或親自送遞交收。",
+    ),
+    (
+        "checkout.hold.title",
+        "en",
+        "Vault Stock Atomically Locked for Your Order",
+    ),
+    (
+        "checkout.hold.title",
+        "zh-HK",
+        "存倉已為閣下原子鎖定（防止超賣）",
+    ),
+];
+
+/// The current values of [`UI_COPY_SAMPLES`], in the same order.
+fn ui_copy_snapshot(db: &ScratchDb) -> Vec<Option<String>> {
+    UI_COPY_SAMPLES
+        .iter()
+        .map(|(key, locale, _)| site_content_value(db, key, locale))
+        .collect()
+}
+
 /// NETWORK-FREE endpoint-allowlist test: `validate_scratch_target` is pure
 /// (it parses and inspects the URL, never connects), so this runs on every
 /// `cargo test` with no env gate and pins both the accepted spellings and the
@@ -345,13 +397,14 @@ fn migrations_apply_in_order_on_fresh_db() {
 
     let tables = public_tables(&db);
     let expected: Vec<String> = EXPECTED_TABLES.iter().map(|t| t.to_string()).collect();
-    assert_eq!(tables, expected, "public base tables after 0001..0009");
+    assert_eq!(tables, expected, "public base tables after 0001..0010");
 
     // SeedCounts::assert_opening_drop covers ALL 12 tables: the seeded five at
     // their verified counts plus settings/audit_log/admin_users/orders/
     // payment_events/revoked_admin_sessions at 0. 0009 only REWRITES values,
-    // so the counts must be identical to the 0001..0008 contract.
-    SeedCounts::read(&db).assert_opening_drop("0001..0009");
+    // so it left the 0001..0008 counts untouched; 0010 adds 36 site_content
+    // rows (18 keys x 2 locales), moving that count from 42 to 78.
+    SeedCounts::read(&db).assert_opening_drop("0001..0010");
 
     // DROP-01 numbering: pieces 1-16, spread over exactly the 8 seeded SKUs.
     let (min_piece, max_piece, distinct_products) = db.block_on(async {
@@ -363,8 +416,8 @@ fn migrations_apply_in_order_on_fresh_db() {
         .await
         .expect("pieces numbering query failed")
     });
-    assert_eq!(min_piece, 1, "lowest piece number after 0001..0009");
-    assert_eq!(max_piece, 16, "highest piece number after 0001..0009");
+    assert_eq!(min_piece, 1, "lowest piece number after 0001..0010");
+    assert_eq!(max_piece, 16, "highest piece number after 0001..0010");
     assert_eq!(
         distinct_products, 8,
         "piece numbers must cover all 8 seeded products"
@@ -386,7 +439,7 @@ fn migrations_apply_in_order_on_fresh_db() {
         .unwrap_or_else(|| {
             panic!(
                 "seeded product {NO_REFERENCE_PRICE_SLUG} must exist after \
-                 0001..0009 (TRUST-02)"
+                 0001..0010 (TRUST-02)"
             )
         });
     let unpriced_references: i64 = db.block_on(async {
@@ -422,7 +475,7 @@ fn migrations_apply_in_order_on_fresh_db() {
         assert_eq!(
             site_content_value(&db, key, locale).as_deref(),
             Some(want),
-            "site_content ({key}, {locale}) after 0001..0009"
+            "site_content ({key}, {locale}) after 0001..0010"
         );
     }
 
@@ -431,14 +484,14 @@ fn migrations_apply_in_order_on_fresh_db() {
     assert_eq!(
         parallel_import_mentions(&db),
         Vec::new(),
-        "no seeded copy may mention parallel import after 0001..0009"
+        "no seeded copy may mention parallel import after 0001..0010"
     );
 
     // 0009 (product copy): the PH electrical spec describes authentic goods,
     // never the sourcing channel.
     let electrical = product_content_value(&db, "ph-2-1-table-chrome", "zh-HK", "electrical")
         .unwrap_or_else(|| {
-            panic!("ph-2-1-table-chrome (zh-HK) electrical copy must exist after 0001..0009")
+            panic!("ph-2-1-table-chrome (zh-HK) electrical copy must exist after 0001..0010")
         });
     assert!(
         electrical.contains("原裝歐洲規格正貨並於香港開箱驗收"),
@@ -449,7 +502,7 @@ fn migrations_apply_in_order_on_fresh_db() {
     // keeps its {pieces} placeholder (the seed-count contract).
     for locale in ["en", "zh-HK"] {
         let framing = site_content_value(&db, "drop.framing", locale)
-            .unwrap_or_else(|| panic!("drop.framing ({locale}) must exist after 0001..0009"));
+            .unwrap_or_else(|| panic!("drop.framing ({locale}) must exist after 0001..0010"));
         for token in ["15%", "showroom", "Showroom", "陳列室", "under retail"] {
             assert!(
                 !framing.contains(token),
@@ -469,7 +522,7 @@ fn migrations_apply_in_order_on_fresh_db() {
         ("zh-HK", "並非 Louis Poulsen 授權經銷商"),
     ] {
         let disclosure = site_content_value(&db, "trust.disclosure", locale)
-            .unwrap_or_else(|| panic!("trust.disclosure ({locale}) must exist after 0001..0009"));
+            .unwrap_or_else(|| panic!("trust.disclosure ({locale}) must exist after 0001..0010"));
         assert!(
             disclosure.contains("{brand}"),
             "trust.disclosure ({locale}) must keep its {{brand}} placeholder: {disclosure}"
@@ -477,6 +530,17 @@ fn migrations_apply_in_order_on_fresh_db() {
         assert!(
             disclosure.contains(independent_seller),
             "trust.disclosure ({locale}) must keep the independent-seller fact: {disclosure}"
+        );
+    }
+
+    // 0010 (configurable UI copy): the Site Copy Studio keys land in BOTH
+    // locales with their founder-approved opening copy, so the operator has
+    // something real to edit from the first boot.
+    for (key, locale, want) in UI_COPY_SAMPLES {
+        assert_eq!(
+            site_content_value(&db, key, locale).as_deref(),
+            Some(*want),
+            "site_content ({key}, {locale}) after 0001..0010"
         );
     }
 }
@@ -532,7 +596,7 @@ fn seed_replay_twice_is_idempotent() {
     };
     let db = ScratchDb::new(&url, "seed_replay");
     db.apply_migrations();
-    SeedCounts::read(&db).assert_opening_drop("0001..0009");
+    SeedCounts::read(&db).assert_opening_drop("0001..0010");
 
     // Replay 0003 twice more: each replay must apply without error (the whole
     // file runs through sqlx; a conflict would surface as a panic) and leave
@@ -540,6 +604,49 @@ fn seed_replay_twice_is_idempotent() {
     for replay in 1..=2 {
         db.apply_migration_file("0003_seed_opening_drop.sql");
         SeedCounts::read(&db).assert_opening_drop(&format!("seed replay #{replay}"));
+    }
+
+    // 0010 is an `INSERT ... ON CONFLICT (key, locale) DO NOTHING`: replaying
+    // it twice adds zero rows AND leaves an operator-edited value untouched.
+    const UI_COPY_EDIT: &str = "ADMIN-EDITED-HOLD-TITLE-4b8e";
+    let before = ui_copy_snapshot(&db);
+    let edited_index = UI_COPY_SAMPLES
+        .iter()
+        .position(|(key, locale, _)| *key == "checkout.hold.title" && *locale == "en")
+        .expect("checkout.hold.title (en) must be one of the UI copy samples");
+    db.block_on(async {
+        let edited = sqlx::query(
+            "UPDATE site_content SET value = $1 \
+             WHERE key = 'checkout.hold.title' AND locale = 'en'",
+        )
+        .bind(UI_COPY_EDIT)
+        .execute(db.pool())
+        .await
+        .expect("configurable UI copy edit failed");
+        assert_eq!(
+            edited.rows_affected(),
+            1,
+            "UI copy edit must touch exactly one site_content row"
+        );
+    });
+    for replay in 1..=2 {
+        db.apply_migration_file("0010_seed_configurable_ui_copy.sql");
+        SeedCounts::read(&db).assert_opening_drop(&format!("0010 replay #{replay}"));
+    }
+    assert_eq!(
+        site_content_value(&db, "checkout.hold.title", "en").as_deref(),
+        Some(UI_COPY_EDIT),
+        "0010 replay must never overwrite an operator-edited UI copy value"
+    );
+    let after = ui_copy_snapshot(&db);
+    for (i, (before_value, after_value)) in before.iter().zip(after.iter()).enumerate() {
+        if i == edited_index {
+            continue;
+        }
+        assert_eq!(
+            after_value, before_value,
+            "0010 replay must not change seeded UI copy sample #{i}"
+        );
     }
 }
 

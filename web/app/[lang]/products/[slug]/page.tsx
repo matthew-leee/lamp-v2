@@ -131,7 +131,6 @@ export default async function ProductStoryPage({
   // TRUST-03 founder decision: the PDP no longer renders a "parallel-import"
   // provenance block at all, so that CMS key is not resolved here.
   const copy = {
-    warrantyPending: readSiteCopy(siteContent, "warranty.pending", locale, vars),
     enquiryMessage: readSiteCopy(
       siteContent,
       "enquiry.messageTemplate",
