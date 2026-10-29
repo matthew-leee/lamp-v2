@@ -5,7 +5,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
 import LampStage from "./lamp-stage";
-import { formatMoney, formatProductTitle } from "@/lib/format";
+import {
+  computeStripeFeeCents,
+  formatMoney,
+  formatProductTitle,
+} from "@/lib/format";
 import {
   isValidEmailAddress,
   isValidHkPhoneNumber,
@@ -33,6 +37,8 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
     refreshStock,
     currency,
     siteContent,
+    stripeFeeBps,
+    stripeFeeFixedCents,
   } = useStorefront();
 
   const router = useRouter();
@@ -74,6 +80,24 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
     .filter((x): x is NonNullable<typeof x> => x !== null);
 
   const subtotalCents = populatedItems.reduce((sum, i) => sum + i.lineCents, 0);
+  // PAY-FEE-01: commission pass-through. The buyer sees (and reserves) the
+  // grossed-up payable total; FPS always incurs zero commission.
+  const stripeFeeCents = computeStripeFeeCents(
+    subtotalCents,
+    paymentMethod,
+    stripeFeeBps,
+    stripeFeeFixedCents,
+  );
+  const payableTotalCents = subtotalCents + stripeFeeCents;
+  // PAY-FEE-01: the card commission as configured right now, independent of the
+  // method the shopper has selected. When the operator turns the Stripe fee OFF
+  // in /admin/settings this is 0, so the drawer must not claim a fee is added.
+  const cardFeePreviewCents = computeStripeFeeCents(
+    subtotalCents,
+    "card",
+    stripeFeeBps,
+    stripeFeeFixedCents,
+  );
 
   async function handleCheckoutSubmit(e: FormEvent) {
     e.preventDefault();
@@ -136,9 +160,10 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
           locale: lang,
           idempotency_key: idempotencyKey,
           // CART-01 price-change detection: the total the customer actually
-          // SAW in the cart. If an admin changed a price in the meantime the
-          // API answers 409 instead of charging a different amount.
-          expected_total_cents: subtotalCents,
+          // SAW in the cart INCLUDING the Stripe pass-through fee. If an admin
+          // changed a price or the fee config in the meantime the API answers
+          // 409 instead of charging a different amount.
+          expected_total_cents: payableTotalCents,
         }),
       });
 
@@ -418,6 +443,20 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                     )}
                   </span>
                 </label>
+                {/* PAY-FEE-01: the commission pass-through is disclosed right
+                    next to the method choice, before any payment starts — and
+                    only when the configured card fee is actually non-zero, so
+                    a fee-off studio setting never contradicts the HK$0 row. */}
+                {cardFeePreviewCents > 0 && (
+                  <p className="mt-2 border-t border-[var(--border-hairline)] pt-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.fee.notice",
+                      ui.checkoutFeeNotice,
+                      lang,
+                    )}
+                  </p>
+                )}
               </fieldset>
 
               <div className="flex flex-col gap-1">
@@ -509,14 +548,72 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
         {/* Footer */}
         {populatedItems.length > 0 && (
           <div className="border-t border-[var(--border-hairline)] pt-5">
-            <div className="flex items-baseline justify-between">
-              <span className="text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
-                {t(ui.bagSubtotal, lang)}
-              </span>
-              <span className="tabular-nums font-display text-2xl">
-                {formatMoney(subtotalCents, currency)}
-              </span>
-            </div>
+            {!checkoutStep ? (
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+                  {t(ui.bagSubtotal, lang)}
+                </span>
+                <span className="tabular-nums font-display text-2xl">
+                  {formatMoney(subtotalCents, currency)}
+                </span>
+              </div>
+            ) : (
+              /* PAY-FEE-01: explicit three-row breakdown before payment so the
+                 commission is never a surprise on the gateway page. */
+              <dl className="space-y-2 text-xs">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[var(--text-secondary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.subtotal",
+                      ui.checkoutSummarySubtotal,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums">
+                    {formatMoney(subtotalCents, currency)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[var(--text-secondary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.stripeFee",
+                      ui.checkoutSummaryStripeFee,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums">
+                    {/* FPS is genuinely waived; a card order with the fee
+                        configured to 0 shows an honest HK$0, never the
+                        FPS-specific "Waived" copy. */}
+                    {paymentMethod === "fps"
+                      ? resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.stripeFeeWaived",
+                          ui.checkoutSummaryStripeFeeWaived,
+                          lang,
+                        )
+                      : stripeFeeCents > 0
+                        ? `+${formatMoney(stripeFeeCents, currency)}`
+                        : formatMoney(0, currency)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-hairline)] pt-2">
+                  <dt className="text-xs font-medium tracking-[0.16em] uppercase text-[var(--text-primary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.total",
+                      ui.checkoutSummaryTotal,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums font-display text-2xl">
+                    {formatMoney(payableTotalCents, currency)}
+                  </dd>
+                </div>
+              </dl>
+            )}
             <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
               {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
             </p>

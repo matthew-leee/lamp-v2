@@ -2869,6 +2869,7 @@ mod tests {
         "0008_payment_email_session_hardening.sql",
         "0009_clean_parallel_import_copy.sql",
         "0010_seed_configurable_ui_copy.sql",
+        "0011_stripe_fee_passthrough.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;
@@ -3505,11 +3506,16 @@ mod tests {
         let id = insert_product(&db, "old-slug", 100_000, 1);
         let order_id: i64 = db.block_on(async {
             let order_id: i64 = sqlx::query_scalar(
+                // `subtotal_cents` MUST be written alongside `total_cents`: the
+                // 0011 CHECK constraint pins `total = subtotal + fee`, so a row
+                // that only set the total would be refused by Postgres.
                 "INSERT INTO orders (order_code, product_id, product_slug, quantity, \
-                     unit_price_cents, total_cents, currency, payment_method, status, \
-                     customer_name, customer_email, expires_at) \
-                 VALUES ('CSV-1', $1, 'old-slug', 1, 100_000, 100_000, 'HKD', 'fps', \
-                     'reserved', 'Test', 'test@example.com', now() + interval '1 day') \
+                     unit_price_cents, subtotal_cents, payment_fee_cents, total_cents, \
+                     currency, payment_method, status, customer_name, customer_email, \
+                     expires_at) \
+                 VALUES ('CSV-1', $1, 'old-slug', 1, 100_000, 100_000, 0, 100_000, 'HKD', \
+                     'fps', 'reserved', 'Test', 'test@example.com', \
+                     now() + interval '1 day') \
                  RETURNING id",
             )
             .bind(id)

@@ -799,6 +799,157 @@ fn contact_channel_settings_are_admin_writable_and_publicly_served() {
     );
 }
 
+/// The Stripe commission pass-through keys (`payment.stripe_fee_percent`,
+/// `payment.stripe_fee_fixed`): each one is admin-writable, publicly readable
+/// through `GET /api/settings`, SHAPE-CHECKED when present (a malformed rate
+/// is a 400 with the exact body and writes nothing) and accepts the EMPTY
+/// override as the explicit OFF state (0 fee, so a card order costs the same
+/// as an FPS order). The API surface is what the Site Copy/Studio forms call,
+/// so this pins the contract a typo travels through.
+#[test]
+fn stripe_fee_settings_are_admin_writable_validated_and_publicly_served() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "mut_stripe_fee_settings");
+    db.apply_migrations();
+    let state = boot_mutations(&db);
+    let cookie = minted_session_cookie(&state);
+    let router = admin_router(state);
+
+    // DETERMINISM: capture the pre-write serving state, never an absolute.
+    let before = served_settings(&db, &router, &cookie);
+    let percent_uri = "/api/admin/settings/payment.stripe_fee_percent";
+    let fixed_uri = "/api/admin/settings/payment.stripe_fee_fixed";
+
+    // (1) Valid shapes land in the row and are served publicly: a decimal
+    // percentage and a decimal amount (both with cent precision).
+    for (key, uri, value) in [
+        ("payment.stripe_fee_percent", percent_uri, "3.45"),
+        ("payment.stripe_fee_fixed", fixed_uri, "2.35"),
+    ] {
+        let (status, body) = call(
+            &db,
+            &router,
+            &cookie,
+            Method::PUT,
+            uri,
+            &setting_json(value),
+        );
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "writing {key} = {value} must be accepted: {body}"
+        );
+        assert_eq!(
+            settings_row(&db, key),
+            Some((key.to_string(), value.to_string())),
+            "the settings row must carry exactly the written value for {key}"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!(value)),
+            "GET /api/settings must serve {key}"
+        );
+    }
+
+    // (2) A malformed value is the exact 400 and never touches the row.
+    for (key, uri, bad, expected_error) in [
+        (
+            "payment.stripe_fee_percent",
+            percent_uri,
+            "60",
+            "payment.stripe_fee_percent must be a percentage between 0 and 50 (up to 2 decimal places)",
+        ),
+        (
+            "payment.stripe_fee_fixed",
+            fixed_uri,
+            "-1",
+            "payment.stripe_fee_fixed must be a non-negative amount with up to 2 decimal places",
+        ),
+    ] {
+        let (status, body) = call(&db, &router, &cookie, Method::PUT, uri, &setting_json(bad));
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{key} = {bad}: {body}");
+        assert_eq!(
+            body,
+            json!({ "error": expected_error }).to_string(),
+            "the rejection body for {key} = {bad} must be the exact 400"
+        );
+        assert_ne!(
+            settings_row(&db, key).map(|(_, value)| value),
+            Some(bad.to_string()),
+            "a rejected write must not land in the settings row ({key})"
+        );
+    }
+    // The previously written valid values survived the rejections untouched.
+    assert_eq!(
+        settings_row(&db, "payment.stripe_fee_percent").map(|(_, value)| value),
+        Some("3.45".to_string())
+    );
+    assert_eq!(
+        settings_row(&db, "payment.stripe_fee_fixed").map(|(_, value)| value),
+        Some("2.35".to_string())
+    );
+
+    // (3) The empty override IS the OFF state (presence-wins): present and
+    // empty, so the money path resolves a 0 fee instead of the default.
+    for (key, uri) in [
+        ("payment.stripe_fee_percent", percent_uri),
+        ("payment.stripe_fee_fixed", fixed_uri),
+    ] {
+        let (status, body) = call(&db, &router, &cookie, Method::PUT, uri, &setting_json(""));
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "the empty override of {key} must be accepted: {body}"
+        );
+        assert_eq!(
+            settings_row(&db, key),
+            Some((key.to_string(), String::new())),
+            "the OFF override of {key} must persist EMPTY, not be deleted"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!("")),
+            "the OFF state of {key} must be served as present-and-empty"
+        );
+    }
+
+    // (4) Delete reverts to EXACTLY the pre-write snapshot (env/code default).
+    for (key, uri) in [
+        ("payment.stripe_fee_percent", percent_uri),
+        ("payment.stripe_fee_fixed", fixed_uri),
+    ] {
+        let (status, body) = call(&db, &router, &cookie, Method::DELETE, uri, "");
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "deleting {key} must succeed: {body}"
+        );
+        assert_eq!(body, OK_BODY);
+        assert_eq!(
+            settings_row(&db, key),
+            None,
+            "the {key} override row must be gone after the delete"
+        );
+    }
+    assert_eq!(
+        served_settings(&db, &router, &cookie),
+        before,
+        "after deleting both fee overrides the endpoint must serve the \
+         pre-write state again"
+    );
+
+    // Two valid writes + two OFF writes + two deletes, each audited once;
+    // the rejected writes wrote no audit row at all.
+    assert_eq!(
+        audit_rows(&db).len(),
+        6,
+        "each ACCEPTED fee-settings write must write exactly one audit row \
+         (rejected writes none)"
+    );
+}
+
 /// The second company key with a value SHAPE (`currency`: `^[A-Z]{3}$`, the
 /// only validated value form in `validate_setting`): snapshot -> the valid
 /// form lands and serves -> the invalid form is rejected with the exact body

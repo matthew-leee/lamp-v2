@@ -10,6 +10,10 @@ import {
 } from "react";
 import { usePathname } from "next/navigation";
 import type { CatalogueProduct, SiteContentMap } from "@/lib/api";
+import {
+  DEFAULT_STRIPE_FEE_BPS,
+  DEFAULT_STRIPE_FEE_FIXED_CENTS,
+} from "@/lib/format";
 
 export interface StockInfo {
   available: number;
@@ -41,6 +45,8 @@ interface StorefrontContextValue {
   currency: string;
   brandName: string;
   siteContent: SiteContentMap;
+  stripeFeeBps: number;
+  stripeFeeFixedCents: number;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
@@ -54,12 +60,16 @@ export function StorefrontProvider({
   currency,
   brandName,
   siteContent = {},
+  stripeFeeBps = DEFAULT_STRIPE_FEE_BPS,
+  stripeFeeFixedCents = DEFAULT_STRIPE_FEE_FIXED_CENTS,
 }: {
   children: ReactNode;
   catalogueProducts: CatalogueProduct[];
   currency: string;
   brandName: string;
   siteContent?: SiteContentMap;
+  stripeFeeBps?: number;
+  stripeFeeFixedCents?: number;
 }) {
   const [lit, setLitState] = useState<boolean>(true);
   const [stockMap, setStockMap] = useState<Record<string, StockInfo> | null>(null);
@@ -251,6 +261,8 @@ export function StorefrontProvider({
         currency,
         brandName,
         siteContent,
+        stripeFeeBps,
+        stripeFeeFixedCents,
       }}
     >
       {children}

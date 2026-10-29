@@ -136,6 +136,31 @@ const LIVE_KEY_LABELS: Record<
     title: "Hold Countdown Banner · Subtitle",
     defaultValue: ui.checkoutHoldSubtitle,
   },
+  "checkout.summary.subtotal": {
+    section: "Cart & Checkout",
+    title: "Payment Breakdown · Subtotal (Excl. Stripe Fee)",
+    defaultValue: ui.checkoutSummarySubtotal,
+  },
+  "checkout.summary.stripeFee": {
+    section: "Cart & Checkout",
+    title: "Payment Breakdown · Stripe Card Processing Fee",
+    defaultValue: ui.checkoutSummaryStripeFee,
+  },
+  "checkout.summary.stripeFeeWaived": {
+    section: "Cart & Checkout",
+    title: "Payment Breakdown · Stripe Fee Waived (FPS)",
+    defaultValue: ui.checkoutSummaryStripeFeeWaived,
+  },
+  "checkout.summary.total": {
+    section: "Cart & Checkout",
+    title: "Payment Breakdown · Total Payable",
+    defaultValue: ui.checkoutSummaryTotal,
+  },
+  "checkout.fee.notice": {
+    section: "Cart & Checkout",
+    title: "Payment Method · Commission Pass-Through Notice",
+    defaultValue: ui.checkoutFeeNotice,
+  },
 
   // Footer & SEO
   "footer.location": {
@@ -285,7 +310,9 @@ export default async function AdminSiteContentPage({
                   type="submit"
                   name="action"
                   value="save_pair"
-                  className="bg-[var(--text-primary)] px-5 py-2 text-xs font-medium tracking-[0.16em] uppercase text-[var(--surface-page)]"
+                  /* TAP-44: coarse-pointer primary action keeps the 44px floor
+                     at every viewport (320px phone -> 1440px laptop). */
+                  className="min-h-11 bg-[var(--text-primary)] px-5 py-2 text-xs font-medium tracking-[0.16em] uppercase text-[var(--surface-page)]"
                 >
                   Save EN + 繁體中文
                 </button>

@@ -502,6 +502,13 @@ fn validate_currency(value: &str) -> Result<(), &'static str> {
 /// required fields (empty = 400); `currency` is shape-checked; every other
 /// whitelisted key may be written EMPTY — an empty override present is the
 /// explicit OFF state (CONFIG-01 presence-wins).
+///
+/// The two Stripe commission keys are shape-checked when present and instead
+/// accept the empty override, which is how the operator turns the fee OFF
+/// (`payment.stripe_fee_percent = ""` -> a 0 bps card fee). Their parsers are
+/// the SAME pure functions the money path uses (`config::parse_stripe_fee_bps`
+/// / `config::parse_stripe_fee_fixed_cents`), so a value the studio accepts can
+/// never be a value the order calculation would have to guess at.
 fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
     validate_setting_key(key)?;
     reject_nul(value)?;
@@ -509,6 +516,26 @@ fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
         "brand.name" if value.trim().is_empty() => Err("brand.name cannot be empty"),
         "site.url" if value.trim().is_empty() => Err("site.url cannot be empty"),
         "currency" => validate_currency(value),
+        "payment.stripe_fee_percent" if value.trim().is_empty() => Ok(()),
+        "payment.stripe_fee_percent" => {
+            if config::parse_stripe_fee_bps(value).is_some() {
+                Ok(())
+            } else {
+                Err(
+                    "payment.stripe_fee_percent must be a percentage between 0 and 50 (up to 2 decimal places)",
+                )
+            }
+        }
+        "payment.stripe_fee_fixed" if value.trim().is_empty() => Ok(()),
+        "payment.stripe_fee_fixed" => {
+            if config::parse_stripe_fee_fixed_cents(value).is_some() {
+                Ok(())
+            } else {
+                Err(
+                    "payment.stripe_fee_fixed must be a non-negative amount with up to 2 decimal places",
+                )
+            }
+        }
         _ => Ok(()),
     }
 }
@@ -2572,6 +2599,54 @@ mod tests {
                 Err("currency must be three uppercase letters (ISO 4217)"),
                 "{value}"
             );
+        }
+    }
+
+    #[test]
+    fn validate_setting_checks_the_stripe_fee_shapes() {
+        // The percent is a decimal rate capped at 50%.
+        for value in ["3.4", "3.40", "0", "0.00", "3.45", "50", "50.00"] {
+            assert_eq!(
+                validate_setting("payment.stripe_fee_percent", value),
+                Ok(()),
+                "{value}"
+            );
+        }
+        for value in ["50.01", "-1", "3.456", "3,4", "3.4%", "abc", ".5"] {
+            assert_eq!(
+                validate_setting("payment.stripe_fee_percent", value),
+                Err(
+                    "payment.stripe_fee_percent must be a percentage between 0 and 50 (up to 2 decimal places)"
+                ),
+                "{value}"
+            );
+        }
+        // The fixed component is a non-negative amount with cent precision.
+        for value in ["2.35", "2.3", "0", "10", "10000.00"] {
+            assert_eq!(
+                validate_setting("payment.stripe_fee_fixed", value),
+                Ok(()),
+                "{value}"
+            );
+        }
+        for value in ["10000.01", "-2.35", "2.355", "2,35", "HK$2.35", "abc"] {
+            assert_eq!(
+                validate_setting("payment.stripe_fee_fixed", value),
+                Err(
+                    "payment.stripe_fee_fixed must be a non-negative amount with up to 2 decimal places"
+                ),
+                "{value}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_setting_allows_explicit_off_for_the_stripe_fee_keys() {
+        // CONFIG-01 presence-wins: an empty override IS the OFF state, i.e. a
+        // 0 fee — the card price must then equal the FPS price.
+        for key in ["payment.stripe_fee_percent", "payment.stripe_fee_fixed"] {
+            assert_eq!(validate_setting(key, ""), Ok(()), "{key}");
+            assert_eq!(validate_setting(key, "   "), Ok(()), "{key}");
         }
     }
 

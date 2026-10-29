@@ -32,7 +32,7 @@ export async function GET(
 
     let emailReceipt: { subject: string; html: string } | null = null;
     try {
-      const { catalogue, config } = await loadStorefrontData();
+      const { catalogue, config, siteContent } = await loadStorefrontData();
       const rawItems = Array.isArray(data.items)
         ? (data.items as Array<{
             product_slug: string;
@@ -62,6 +62,11 @@ export async function GET(
       const title = prod
         ? formatProductTitle(prod.model, copy.model_alt, copy.colourway, locale)
         : String(data.product_slug ?? "");
+      const orderTotalCents = Number(data.total_cents ?? 0);
+      const paymentFeeCents = Number(data.payment_fee_cents ?? 0);
+      const subtotalCents = Number(
+        data.subtotal_cents ?? orderTotalCents - paymentFeeCents,
+      );
       emailReceipt = buildOrderEmailHtml({
         orderCode: String(data.order_code ?? code),
         status: String(data.status ?? "reserved"),
@@ -70,8 +75,11 @@ export async function GET(
         productSlug: String(data.product_slug ?? ""),
         quantity: Number(data.quantity ?? 1),
         unitPriceCents: Number(data.unit_price_cents ?? 0),
-        totalCents: Number(data.total_cents ?? 0),
+        subtotalCents,
+        paymentFeeCents,
+        totalCents: orderTotalCents,
         currency: String(data.currency ?? config.currency),
+        siteContent,
         items: itemSummaries,
         fpsReference: String(data.fps_reference ?? ""),
         expiresAt: String(data.expires_at ?? ""),

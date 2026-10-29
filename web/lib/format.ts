@@ -53,6 +53,99 @@ export function formatCentsToDollarsInput(cents: number): string {
 }
 
 /**
+ * Stripe standard HK card processing commission (3.40%) and fixed per-charge
+ * fee (HK$2.35), expressed in basis points and integer cents respectively so
+ * every computation stays in exact integer arithmetic.
+ */
+export const DEFAULT_STRIPE_FEE_BPS = 340;
+export const DEFAULT_STRIPE_FEE_FIXED_CENTS = 235;
+
+/**
+ * Parses an operator-entered Stripe commission percentage (`3.4`, `3.40`,
+ * `0`) into integer basis points without floating-point drift.
+ *
+ * Layering contract (payment.stripe_fee_percent):
+ *  - `null` / `undefined` (key absent) -> the caller's env fallback;
+ *  - `""` (explicitly cleared / OFF) -> `0`;
+ *  - a value outside `0..=5000` bps or a malformed value -> the fallback.
+ */
+export function parseStripeFeeBps(
+  raw: string | null | undefined,
+  fallbackBps = DEFAULT_STRIPE_FEE_BPS,
+): number {
+  if (raw === null || raw === undefined) return fallbackBps;
+  const trimmed = raw.trim();
+  if (trimmed === "") return 0;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return fallbackBps;
+  const [wholePart = "0", fracPart = ""] = trimmed.split(".");
+  const whole = Number.parseInt(wholePart, 10);
+  const frac = Number.parseInt(fracPart.padEnd(2, "0") || "0", 10);
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) {
+    return fallbackBps;
+  }
+  const bps = whole * 100 + frac;
+  return bps >= 0 && bps <= 5000 ? bps : fallbackBps;
+}
+
+/**
+ * Parses an operator-entered fixed Stripe fee in dollars (`2.35`, `0`) into
+ * integer cents. Same layering contract as {@link parseStripeFeeBps}:
+ * `null`/`undefined` -> env fallback, `""` -> `0` (explicitly OFF), and an
+ * out-of-range or malformed value -> the fallback.
+ */
+export function parseStripeFeeFixedCents(
+  raw: string | null | undefined,
+  fallbackCents = DEFAULT_STRIPE_FEE_FIXED_CENTS,
+): number {
+  if (raw === null || raw === undefined) return fallbackCents;
+  const trimmed = raw.trim();
+  if (trimmed === "") return 0;
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) return fallbackCents;
+  const cents = parseDollarsToCents(trimmed);
+  if (cents !== null && cents >= 0 && cents <= 1_000_000) return cents;
+  return fallbackCents;
+}
+
+/**
+ * Commission pass-through fee for a card settlement.
+ *
+ * Matches the Rust payment authority byte-for-byte (Option A True Gross-Up +
+ * Round Up to Nearest Whole Dollar). The buyer is charged `subtotal + fee` so
+ * the merchant nets the exact subtotal after Stripe deducts its commission.
+ * Everything is BigInt integer math: no floating-point rounding drift.
+ *
+ * HK FPS transfers (`paymentMethod !== "card"`) and zero/disabled fee config
+ * always yield `0`, because no card gateway commission is incurred.
+ */
+export function computeStripeFeeCents(
+  subtotalCents: number,
+  paymentMethod: string,
+  feeBps = DEFAULT_STRIPE_FEE_BPS,
+  feeFixedCents = DEFAULT_STRIPE_FEE_FIXED_CENTS,
+): number {
+  const sub = Math.max(0, Math.trunc(subtotalCents));
+  const bps = Math.max(0, Math.trunc(feeBps));
+  const fixed = Math.max(0, Math.trunc(feeFixedCents));
+  if (
+    paymentMethod !== "card" ||
+    sub <= 0 ||
+    (bps <= 0 && fixed <= 0) ||
+    bps >= 10000
+  ) {
+    return 0;
+  }
+  const subBig = BigInt(sub);
+  const fixedBig = BigInt(fixed);
+  const bpsBig = BigInt(bps);
+  const denom = 10000n - bpsBig;
+  const numer = (subBig + fixedBig) * 10000n;
+  const grossCents = (numer + denom - 1n) / denom;
+  const rawFeeCents = grossCents - subBig;
+  const roundedFeeCents = ((rawFeeCents + 99n) / 100n) * 100n;
+  return Number(roundedFeeCents);
+}
+
+/**
  * TRUST-03 (founder decision): the storefront never presents the goods as
  * parallel imports, and legacy CMS/CSV copy still sometimes carries the old
  * phrasing. This strips any `parallel import` / `平行進口…` mention (plus the

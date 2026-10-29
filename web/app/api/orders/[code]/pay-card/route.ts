@@ -11,7 +11,12 @@ import {
   type ReceiptOrderLike,
 } from "@/lib/order-email";
 import { formatProductTitle } from "@/lib/format";
-import { isLocale, type Locale } from "@/lib/i18n";
+import {
+  isLocale,
+  resolveLocaleSiteCopy,
+  ui,
+  type Locale,
+} from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -59,12 +64,13 @@ async function sendPaidConfirmationIfSettled(opts: {
     // delivery ledger (try/catch claim release), or the receipt would stay
     // "in flight" until the claim lease expires instead of being retried.
     try {
-      const { catalogue, config } = storefront;
+      const { catalogue, config, siteContent } = storefront;
       const receipt = buildOrderReceiptEmail(
         order,
         catalogue,
         config,
         opts.locale,
+        { siteContent },
       );
       const result = await dispatchTransactionalEmail({
         to: opts.recipientEmail,
@@ -131,6 +137,8 @@ export async function POST(
     product_slug: string;
     quantity: number;
     unit_price_cents: number;
+    subtotal_cents?: number;
+    payment_fee_cents?: number;
     total_cents: number;
     currency: string;
     status: string;
@@ -141,6 +149,13 @@ export async function POST(
       line_total_cents: number;
     }>;
   };
+
+  // PAY-FEE-01: the DB-authoritative subtotal + Stripe commission. Legacy
+  // orders omit `subtotal_cents`, so it is derived from the total minus fee.
+  const paymentFeeCents = Number(order.payment_fee_cents ?? 0);
+  const subtotalCents = Number(
+    order.subtotal_cents ?? order.total_cents - paymentFeeCents,
+  );
 
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
 
@@ -158,7 +173,7 @@ export async function POST(
     }
 
     try {
-      const { catalogue, config } = await loadStorefrontData();
+      const { catalogue, config, siteContent } = await loadStorefrontData();
       const rawItems =
         order.items && order.items.length > 0
           ? order.items
@@ -167,7 +182,7 @@ export async function POST(
                 product_slug: order.product_slug,
                 quantity: order.quantity,
                 unit_price_cents: order.unit_price_cents,
-                line_total_cents: order.total_cents,
+                line_total_cents: subtotalCents,
               },
             ];
 
@@ -210,6 +225,31 @@ export async function POST(
         form.set(`line_items[${idx}][price_data][product_data][name]`, name);
         form.set(`line_items[${idx}][quantity]`, String(it.quantity));
       });
+
+      // PAY-FEE-01: the commission pass-through is a real, separately named
+      // Stripe line item, so the hosted checkout total matches the DB
+      // `total_cents` (and the localised buyer sees exactly what the fee is).
+      if (paymentFeeCents > 0) {
+        const feeIdx = rawItems.length;
+        form.set(
+          `line_items[${feeIdx}][price_data][currency]`,
+          order.currency.toLowerCase(),
+        );
+        form.set(
+          `line_items[${feeIdx}][price_data][unit_amount]`,
+          String(paymentFeeCents),
+        );
+        form.set(
+          `line_items[${feeIdx}][price_data][product_data][name]`,
+          resolveLocaleSiteCopy(
+            siteContent,
+            "checkout.summary.stripeFee",
+            ui.checkoutSummaryStripeFee,
+            locale,
+          ),
+        );
+        form.set(`line_items[${feeIdx}][quantity]`, "1");
+      }
 
       const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
         method: "POST",

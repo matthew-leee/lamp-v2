@@ -141,6 +141,29 @@ export const ui = {
     en: "Complete settlement before the hold timer expires to secure your pieces.",
     "zh-HK": "請於倒數結束前完成付款，逾時配額將自動釋放予其他藏家。",
   },
+  // PAY-FEE-01: Stripe commission pass-through breakdown. These five keys are
+  // rendered before payment (cart + PDP), while waiting for payment, on the
+  // settled Collector Certificate and in every transactional receipt.
+  checkoutSummarySubtotal: {
+    en: "Subtotal (Excl. Stripe Fee)",
+    "zh-HK": "作品小計（未含手續費）",
+  },
+  checkoutSummaryStripeFee: {
+    en: "Stripe Card Processing Fee",
+    "zh-HK": "Stripe 信用卡手續費",
+  },
+  checkoutSummaryStripeFeeWaived: {
+    en: "Waived (HK$0 via FPS)",
+    "zh-HK": "免手續費（轉數快 HK$0）",
+  },
+  checkoutSummaryTotal: {
+    en: "Total Payable",
+    "zh-HK": "應付總額",
+  },
+  checkoutFeeNotice: {
+    en: "Paying by Stripe Credit Card transfers the gateway commission to the order total (rounded up to the nearest dollar). Choose HK FPS for zero fee.",
+    "zh-HK": "選擇 Stripe 信用卡付款將由買家承擔平台手續費（進位至整數港元）；選擇香港轉數快 (FPS) 則免收手續費。",
+  },
   orderStatusMap: {
     reserved: { en: "Reserved · Awaiting Payment", "zh-HK": "已留貨 · 待完成付款" },
     paid: { en: "Paid · Confirmed", "zh-HK": "已付款 · 訂單已確認" },

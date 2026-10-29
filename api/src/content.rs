@@ -47,6 +47,13 @@ pub const PUBLIC_SETTING_KEYS: &[&str] = &[
     "payment.fps_id",
     "payment.fps_account_name",
     "payment.fps_qr_url",
+    // Stripe commission pass-through (Option A true gross-up): the card fee
+    // the buyer absorbs is operator-configurable (percent as a decimal string
+    // and the fixed per-charge amount in the store currency), never hardcoded
+    // in a component (ENV-01 / CONFIG-01). An EMPTY value is the explicit OFF
+    // state: the fee becomes 0 and the buyer pays exactly the cart subtotal.
+    "payment.stripe_fee_percent",
+    "payment.stripe_fee_fixed",
 ];
 
 /// Result of [`filter_public_settings`].
@@ -166,6 +173,8 @@ mod tests {
                 "payment.fps_id",
                 "payment.fps_account_name",
                 "payment.fps_qr_url",
+                "payment.stripe_fee_percent",
+                "payment.stripe_fee_fixed",
             ]
             .into_iter()
             .collect::<BTreeSet<_>>()

@@ -137,6 +137,36 @@ function isValidSocialChannelValue(value: string): boolean {
   return isValidSiteUrl(value) || isCleanSocialHandle(value);
 }
 
+/**
+ * Stripe commission percentage (PAY-FEE-01): a non-negative decimal with at
+ * most two decimal places, between 0 and 50 inclusive. `3.4`, `3.40` and `0`
+ * pass; `-1`, `3.456`, `abc` and `51` do not.
+ */
+function isValidStripeFeePercent(value: string): boolean {
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return false;
+  const [wholePart = "0", fracPart = ""] = value.split(".");
+  const whole = Number.parseInt(wholePart, 10);
+  const frac = Number.parseInt(fracPart.padEnd(2, "0") || "0", 10);
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return false;
+  const hundredths = whole * 100 + frac;
+  return hundredths >= 0 && hundredths <= 5000;
+}
+
+/**
+ * Stripe fixed per-charge fee expressed in dollars (PAY-FEE-01): a
+ * non-negative decimal with at most two decimal places, between 0 and 10,000
+ * inclusive. `2.35`, `2.3` and `0` pass; `-1`, `2.345` and `10000.01` do not.
+ */
+function isValidStripeFeeFixed(value: string): boolean {
+  if (!/^\d+(\.\d{1,2})?$/.test(value)) return false;
+  const [wholePart = "0", fracPart = ""] = value.split(".");
+  const whole = Number.parseInt(wholePart, 10);
+  const frac = Number.parseInt(fracPart.padEnd(2, "0") || "0", 10);
+  if (!Number.isSafeInteger(whole) || !Number.isSafeInteger(frac)) return false;
+  const cents = whole * 100 + frac;
+  return cents >= 0 && cents <= 1_000_000;
+}
+
 export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
   "brand.logo_url": {
     hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
@@ -169,6 +199,14 @@ export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
   "site.url": {
     hint: "must be an absolute http(s) URL like https://shop.example.com",
     isValid: isValidSiteUrl,
+  },
+  "payment.stripe_fee_percent": {
+    hint: "must be a non-negative percentage between 0 and 50 with at most two decimal places (e.g. 3.4)",
+    isValid: isValidStripeFeePercent,
+  },
+  "payment.stripe_fee_fixed": {
+    hint: "must be a non-negative amount between 0 and 10000 with at most two decimal places (e.g. 2.35)",
+    isValid: isValidStripeFeeFixed,
   },
 };
 

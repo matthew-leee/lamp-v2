@@ -40,7 +40,7 @@ export default async function CheckoutSettlementPage({
   }
 
   const order = (await orderRes.json()) as PublicOrderData;
-  const { catalogue, config } = storefront;
+  const { catalogue, config, siteContent } = storefront;
 
   // DATA-01 / CART-01: an SKU deactivated after the sale is no longer in the
   // public catalogue, so fall back to the enriched snapshot carried by the
@@ -53,6 +53,13 @@ export default async function CheckoutSettlementPage({
     catalogue.products.find((p) => p.slug === order.product_slug) ??
     catalogueProductFromOrderItem(primaryItemSnapshot);
 
+  // PAY-FEE-01: the DB-authoritative subtotal and Stripe commission. Legacy
+  // orders omit `subtotal_cents`, so it is derived from total minus fee.
+  const paymentFeeCents = Number(order.payment_fee_cents ?? 0);
+  const subtotalCents = Number(
+    order.subtotal_cents ?? order.total_cents - paymentFeeCents,
+  );
+
   const rawItems =
     order.items && order.items.length > 0
       ? order.items
@@ -62,7 +69,7 @@ export default async function CheckoutSettlementPage({
             product_slug: order.product_slug,
             quantity: order.quantity,
             unit_price_cents: order.unit_price_cents,
-            line_total_cents: order.total_cents,
+            line_total_cents: subtotalCents,
           },
         ];
 
@@ -96,8 +103,11 @@ export default async function CheckoutSettlementPage({
     productSlug: order.product_slug,
     quantity: order.quantity,
     unitPriceCents: order.unit_price_cents,
+    subtotalCents,
+    paymentFeeCents,
     totalCents: order.total_cents,
     currency: order.currency,
+    siteContent,
     items: itemSummaries,
     fpsReference: order.fps_reference,
     expiresAt: order.expires_at,

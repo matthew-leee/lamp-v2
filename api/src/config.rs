@@ -56,6 +56,7 @@ static CARD_TTL_WARN: Once = Once::new();
 static FPS_TTL_WARN: Once = Once::new();
 static WEBHOOK_SECRET_WARN: Once = Once::new();
 static CURRENCY_WARN: Once = Once::new();
+static STRIPE_FEE_WARN: Once = Once::new();
 
 /// Resolves `CORS_ORIGIN`, the single allowed browser origin for the API.
 /// Invalid values warn and fall back to [`DEFAULT_CORS_ORIGIN`].
@@ -309,6 +310,27 @@ pub const MIN_STRIPE_WEBHOOK_SECRET_BYTES: usize = 16;
 /// names one (HKD: the storefront's founding market).
 pub const DEFAULT_CURRENCY: &str = "HKD";
 
+/// Default Stripe card commission, in basis points (3.40%). The commission is
+/// passed through to the buyer on card orders (Option A true gross-up): the
+/// storefront absorbs 0% of the gateway fee and the order total carries it.
+/// Expressing the rate in basis points keeps the whole computation in integer
+/// cents (0001 rule: money is never a float).
+pub const DEFAULT_STRIPE_FEE_BPS: i64 = 340;
+
+/// Default Stripe per-charge fixed component, in integer cents (HK$2.35): the
+/// gateway charges a fixed amount per authorization on top of the percentage.
+pub const DEFAULT_STRIPE_FEE_FIXED_CENTS: i64 = 235;
+
+/// Upper bound for the admin-set commission rate, in basis points (50.00%). A
+/// fee at or above 100% makes the gross-up unsolvable, and anything past half
+/// the order value is a configuration mistake the operator must not be able to
+/// save (it would price the goods out of the storefront).
+pub const MAX_STRIPE_FEE_BPS: i64 = 5_000;
+
+/// Upper bound for the admin-set per-charge fixed fee, in integer cents
+/// (HK$10,000.00) — same reasoning as [`MAX_STRIPE_FEE_BPS`].
+pub const MAX_STRIPE_FEE_FIXED_CENTS: i64 = 1_000_000;
+
 /// Resolves `CARD_RESERVATION_TTL_MINS`: how long a card reservation is held
 /// before it lapses (default [`DEFAULT_CARD_RESERVATION_TTL_MINS`], clamped
 /// to [`MIN_CARD_RESERVATION_TTL_MINS`]..=[`MAX_CARD_RESERVATION_TTL_MINS`]).
@@ -415,6 +437,120 @@ pub fn default_currency() -> String {
         }
     }
     DEFAULT_CURRENCY.to_string()
+}
+
+/// Resolves the fallback Stripe commission rate in basis points: the
+/// `STRIPE_FEE_PERCENT` env knob first, then the web tier's
+/// `NEXT_PUBLIC_STRIPE_FEE_PERCENT`, then [`DEFAULT_STRIPE_FEE_BPS`]. This is
+/// only the DEFAULT layer of CONFIG-01 — a `payment.stripe_fee_percent` row in
+/// `settings` (admin-editable, and an empty value = explicit OFF) always wins.
+/// A malformed or out-of-range value warns once and falls through to the next
+/// layer, so a typo in an env file can never price orders at a nonsense rate.
+pub fn default_stripe_fee_bps() -> i64 {
+    for knob in ["STRIPE_FEE_PERCENT", "NEXT_PUBLIC_STRIPE_FEE_PERCENT"] {
+        if let Ok(raw) = std::env::var(knob) {
+            match parse_stripe_fee_bps(&raw) {
+                Some(bps) => return bps,
+                None => STRIPE_FEE_WARN.call_once(|| {
+                    warn!(
+                        knob,
+                        value = %raw,
+                        "stripe fee percentage env knob is not a 0-50 rate; using the next layer"
+                    )
+                }),
+            }
+        }
+    }
+    DEFAULT_STRIPE_FEE_BPS
+}
+
+/// Resolves the fallback Stripe per-charge fixed fee in integer cents: the
+/// `STRIPE_FEE_FIXED` env knob first, then `NEXT_PUBLIC_STRIPE_FEE_FIXED`, then
+/// [`DEFAULT_STRIPE_FEE_FIXED_CENTS`]. Same layering rule as
+/// [`default_stripe_fee_bps`]: the `settings` override wins, a malformed env
+/// value warns once and is skipped.
+pub fn default_stripe_fee_fixed_cents() -> i64 {
+    for knob in ["STRIPE_FEE_FIXED", "NEXT_PUBLIC_STRIPE_FEE_FIXED"] {
+        if let Ok(raw) = std::env::var(knob) {
+            match parse_stripe_fee_fixed_cents(&raw) {
+                Some(cents) => return cents,
+                None => STRIPE_FEE_WARN.call_once(|| {
+                    warn!(
+                        knob,
+                        value = %raw,
+                        "stripe fixed fee env knob is not a 0-10000.00 amount; using the next layer"
+                    )
+                }),
+            }
+        }
+    }
+    DEFAULT_STRIPE_FEE_FIXED_CENTS
+}
+
+/// Pure parse for [`default_stripe_fee_bps`] and the admin
+/// `payment.stripe_fee_percent` setting: a plain decimal percentage
+/// (`^\d+(\.\d{1,2})?$`) converted to integer basis points WITHOUT floating
+/// point (`"3.4"` and `"3.40"` are both 340; `"3.45"` is 345). An empty or
+/// blank value is `None` — "no value" is the caller's OFF decision, never a
+/// silent 0. Values above [`MAX_STRIPE_FEE_BPS`] are refused so a gross-up can
+/// never be asked to solve an unsolvable equation.
+pub fn parse_stripe_fee_bps(raw: &str) -> Option<i64> {
+    let (whole, frac) = split_decimal(raw)?;
+    let bps = whole
+        .checked_mul(100)?
+        .checked_add(i64::from(frac_cents(frac)?))?;
+    (0..=MAX_STRIPE_FEE_BPS).contains(&bps).then_some(bps)
+}
+
+/// Pure parse for [`default_stripe_fee_fixed_cents`] and the admin
+/// `payment.stripe_fee_fixed` setting: a plain decimal amount
+/// (`^\d+(\.\d{1,2})?$`) converted to integer cents WITHOUT floating point
+/// (`"2.35"` is 235, `"10"` is 1000). Empty/blank is `None` (OFF is the
+/// caller's decision); values above [`MAX_STRIPE_FEE_FIXED_CENTS`] are refused.
+pub fn parse_stripe_fee_fixed_cents(raw: &str) -> Option<i64> {
+    let (whole, frac) = split_decimal(raw)?;
+    let cents = whole
+        .checked_mul(100)?
+        .checked_add(i64::from(frac_cents(frac)?))?;
+    (0..=MAX_STRIPE_FEE_FIXED_CENTS)
+        .contains(&cents)
+        .then_some(cents)
+}
+
+/// Splits a trimmed `^\d+(\.\d{1,2})?$` decimal into its whole part and the
+/// optional fractional digits (at most two, so the value has cent precision).
+/// Returns `None` for an empty string, a sign, whitespace inside, more than two
+/// decimals, or any non-digit — never a partially-parsed number.
+fn split_decimal(raw: &str) -> Option<(i64, Option<&str>)> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let (whole, frac) = match raw.split_once('.') {
+        Some((whole, frac)) => (whole, Some(frac)),
+        None => (raw, None),
+    };
+    if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    if let Some(frac) = frac {
+        if frac.is_empty() || frac.len() > 2 || !frac.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    Some((whole.parse::<i64>().ok()?, frac))
+}
+
+/// Turns the fractional digits of a [`split_decimal`] result into an integer
+/// cent remainder (`None` -> 0, `"4"` -> 40, `"45"` -> 45): a single decimal
+/// digit means tenths, so it must be scaled to hundredths.
+fn frac_cents(frac: Option<&str>) -> Option<i32> {
+    match frac {
+        None => Some(0),
+        Some(digits) if digits.len() == 1 => Some(digits.parse::<i32>().ok()? * 10),
+        Some(digits) if digits.len() == 2 => digits.parse::<i32>().ok(),
+        Some(_) => None,
+    }
 }
 
 /// Pure parse for [`stripe_webhook_secret`]: trimmed, at least
@@ -670,6 +806,96 @@ mod tests {
         let secret = parse_webhook_secret("  0123456789abcdef\n").expect("16 bytes");
         assert_eq!(secret, b"0123456789abcdef");
         assert!(parse_webhook_secret(" 0123456789abcde ").is_none()); // 15 after trim
+    }
+
+    #[test]
+    fn parse_stripe_fee_bps_converts_decimal_percent_to_basis_points() {
+        // Decimal percentages become integer basis points, never a float.
+        assert_eq!(parse_stripe_fee_bps("3.4"), Some(340));
+        assert_eq!(parse_stripe_fee_bps("3.40"), Some(340));
+        assert_eq!(parse_stripe_fee_bps("3.45"), Some(345));
+        assert_eq!(parse_stripe_fee_bps("0"), Some(0));
+        assert_eq!(parse_stripe_fee_bps("0.00"), Some(0));
+        assert_eq!(parse_stripe_fee_bps("0.7"), Some(70));
+        assert_eq!(parse_stripe_fee_bps("0.07"), Some(7));
+        assert_eq!(parse_stripe_fee_bps(" 3.4 "), Some(340)); // trimmed
+        assert_eq!(
+            parse_stripe_fee_bps(DEFAULT_STRIPE_FEE_BPS.to_string().as_str()),
+            None,
+            "the constant is in basis points, not percent — 340% is out of range"
+        );
+        assert_eq!(parse_stripe_fee_bps("50"), Some(MAX_STRIPE_FEE_BPS));
+        assert_eq!(parse_stripe_fee_bps("50.00"), Some(MAX_STRIPE_FEE_BPS));
+        assert_eq!(parse_stripe_fee_bps("50.01"), None); // above the cap
+        assert_eq!(parse_stripe_fee_bps("340"), None); // above the cap
+        assert_eq!(parse_stripe_fee_bps("99999999999999999999"), None); // overflow
+    }
+
+    #[test]
+    fn parse_stripe_fee_bps_rejects_malformed_and_blank_values() {
+        for bad in [
+            "", "   ", "-1", "-0.5", "+3.4", "3.", ".5", "3.456", "3,4", "3.4%", "abc", "3 4",
+            "1e2", "１", "3.4.5",
+        ] {
+            assert_eq!(parse_stripe_fee_bps(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn parse_stripe_fee_fixed_cents_converts_decimal_amount_to_cents() {
+        assert_eq!(parse_stripe_fee_fixed_cents("2.35"), Some(235));
+        assert_eq!(parse_stripe_fee_fixed_cents("2.3"), Some(230));
+        assert_eq!(parse_stripe_fee_fixed_cents("0"), Some(0));
+        assert_eq!(parse_stripe_fee_fixed_cents("10"), Some(1_000));
+        assert_eq!(parse_stripe_fee_fixed_cents(" 2.35 "), Some(235)); // trimmed
+        assert_eq!(
+            parse_stripe_fee_fixed_cents("20000"),
+            None,
+            "HK$20,000.00 is above the per-charge cap"
+        );
+        assert_eq!(
+            parse_stripe_fee_fixed_cents(&DEFAULT_STRIPE_FEE_FIXED_CENTS.to_string()),
+            Some(23_500),
+            "the constant is already in cents: parsed as a currency amount it is HK$235.00"
+        );
+        assert_eq!(
+            parse_stripe_fee_fixed_cents("10000"),
+            Some(MAX_STRIPE_FEE_FIXED_CENTS)
+        );
+        assert_eq!(parse_stripe_fee_fixed_cents("10000.01"), None); // above the cap
+        for bad in [
+            "", "   ", "-2.35", "2.355", "2.", ".35", "2,35", "abc", "HK$2.35",
+        ] {
+            assert_eq!(parse_stripe_fee_fixed_cents(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn stripe_fee_defaults_sit_inside_their_accepted_range() {
+        // The code defaults must be values the admin setting would accept, so a
+        // fresh deploy can never start from a rate the API refuses to store.
+        assert_eq!(
+            parse_stripe_fee_bps(&format!(
+                "{}.{:02}",
+                DEFAULT_STRIPE_FEE_BPS / 100,
+                DEFAULT_STRIPE_FEE_BPS % 100
+            )),
+            Some(DEFAULT_STRIPE_FEE_BPS)
+        );
+        assert_eq!(
+            parse_stripe_fee_fixed_cents(&format!(
+                "{}.{:02}",
+                DEFAULT_STRIPE_FEE_FIXED_CENTS / 100,
+                DEFAULT_STRIPE_FEE_FIXED_CENTS % 100
+            )),
+            Some(DEFAULT_STRIPE_FEE_FIXED_CENTS)
+        );
+        // Compile-time guards: widening a default past its cap would make the
+        // settings layer refuse the value the money path starts from.
+        const {
+            assert!(DEFAULT_STRIPE_FEE_BPS <= MAX_STRIPE_FEE_BPS);
+            assert!(DEFAULT_STRIPE_FEE_FIXED_CENTS <= MAX_STRIPE_FEE_FIXED_CENTS);
+        }
     }
 
     #[test]

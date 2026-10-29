@@ -55,12 +55,14 @@ async function resendReceipt(id: string): Promise<Response> {
     );
   }
   try {
-    const { catalogue, config } = await loadStorefrontData();
+    const { catalogue, config, siteContent } = await loadStorefrontData();
     const locale: Locale =
       typeof order.locale === "string" && isLocale(order.locale)
         ? order.locale
         : "en";
-    const receipt = buildOrderReceiptEmail(order, catalogue, config, locale);
+    const receipt = buildOrderReceiptEmail(order, catalogue, config, locale, {
+      siteContent,
+    });
     const result = await dispatchTransactionalEmail({
       to: order.customer_email ?? undefined,
       subject: receipt.subject,
@@ -166,7 +168,7 @@ export async function POST(
         );
         if (claimed) {
           try {
-            const { catalogue, config } = await loadStorefrontData();
+            const { catalogue, config, siteContent } = await loadStorefrontData();
             // LANG-01 / findings G02: speak the language the buyer used when
             // ordering (stored on the order row) — never hardcode English.
             const locale: Locale =
@@ -179,6 +181,7 @@ export async function POST(
               catalogue,
               config,
               locale,
+              { siteContent },
             );
             const result = await dispatchTransactionalEmail({
               to: confirmedOrder.customer_email,

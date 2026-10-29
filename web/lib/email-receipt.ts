@@ -1,7 +1,7 @@
 import net from "node:net";
 import tls from "node:tls";
 import { formatMoney } from "./format.ts";
-import type { Locale } from "./i18n.ts";
+import { resolveLocaleSiteCopy, ui, type Locale } from "./i18n.ts";
 
 export interface EmailOrderItemSummary {
   productTitle: string;
@@ -19,8 +19,14 @@ export interface EmailNotificationPayload {
   productSlug: string;
   quantity: number;
   unitPriceCents: number;
+  /** Goods subtotal in cents, excluding the Stripe pass-through fee. */
+  subtotalCents?: number;
+  /** Stripe card processing commission in cents (0 for FPS / legacy rows). */
+  paymentFeeCents?: number;
   totalCents: number;
   currency: string;
+  /** Operator site-copy overrides for the payment breakdown labels. */
+  siteContent?: Record<string, Record<string, string>>;
   items?: EmailOrderItemSummary[];
   customerName?: string;
   customerEmail?: string;
@@ -98,6 +104,57 @@ export function buildOrderEmailHtml(payload: EmailNotificationPayload): {
     ? escapeHtml(payload.fpsReference)
     : "";
 
+  // PAY-FEE-01: the receipt shows the same three-row breakdown as the
+  // storefront, with operator-editable labels from the Site Copy Studio.
+  const emailLocale: Locale = isZh ? "zh-HK" : "en";
+  const subtotalLabel = escapeHtml(
+    resolveLocaleSiteCopy(
+      payload.siteContent,
+      "checkout.summary.subtotal",
+      ui.checkoutSummarySubtotal,
+      emailLocale,
+    ),
+  );
+  const stripeFeeLabel = escapeHtml(
+    resolveLocaleSiteCopy(
+      payload.siteContent,
+      "checkout.summary.stripeFee",
+      ui.checkoutSummaryStripeFee,
+      emailLocale,
+    ),
+  );
+  const stripeFeeWaivedLabel = escapeHtml(
+    resolveLocaleSiteCopy(
+      payload.siteContent,
+      "checkout.summary.stripeFeeWaived",
+      ui.checkoutSummaryStripeFeeWaived,
+      emailLocale,
+    ),
+  );
+  const totalLabel = escapeHtml(
+    resolveLocaleSiteCopy(
+      payload.siteContent,
+      "checkout.summary.total",
+      ui.checkoutSummaryTotal,
+      emailLocale,
+    ),
+  );
+  const feeCents = Math.max(0, Math.trunc(payload.paymentFeeCents ?? 0));
+  const subtotalCents = Math.max(
+    0,
+    Math.trunc(payload.subtotalCents ?? payload.totalCents - feeCents),
+  );
+  // PAY-FEE-01: the receipt mirrors the storefront exactly. FPS is genuinely
+  // waived (the fee never applies), a card settlement with a configured fee
+  // shows the pass-through amount, and a card settlement whose fee was turned
+  // OFF in /admin/settings shows an honest HK$0 instead of the FPS wording.
+  const stripeFeeValueHtml =
+    payload.paymentMethod === "fps"
+      ? stripeFeeWaivedLabel
+      : feeCents > 0
+        ? `+${escapeHtml(formatMoney(feeCents, payload.currency))}`
+        : escapeHtml(formatMoney(0, payload.currency));
+
   const resolvedItems: EmailOrderItemSummary[] =
     payload.items && payload.items.length > 0
       ? payload.items
@@ -165,7 +222,15 @@ export function buildOrderEmailHtml(payload: EmailNotificationPayload): {
       </tr>
       ${safeFpsRef ? `<tr><td style="padding:12px 0;color:#5a534a;">${isZh ? "轉數快參考編號" : "FPS Reference"}</td><td style="padding:12px 0;text-align:right;color:#1e1b18;font-weight:600;">${safeFpsRef}</td></tr>` : ""}
       <tr>
-        <td style="padding:14px 0;border-top:1px solid #ddd3c2;color:#1e1b18;font-weight:600;">${isZh ? "總計金額" : "Total Amount"}</td>
+        <td style="padding:12px 0;border-top:1px solid #ece5d8;color:#5a534a;">${subtotalLabel}</td>
+        <td style="padding:12px 0;border-top:1px solid #ece5d8;text-align:right;color:#1e1b18;font-weight:600;">${escapeHtml(formatMoney(subtotalCents, payload.currency))}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 0;color:#5a534a;">${stripeFeeLabel}</td>
+        <td style="padding:12px 0;text-align:right;color:#1e1b18;font-weight:600;">${stripeFeeValueHtml}</td>
+      </tr>
+      <tr>
+        <td style="padding:14px 0;border-top:1px solid #ddd3c2;color:#1e1b18;font-weight:600;">${totalLabel}</td>
         <td style="padding:14px 0;border-top:1px solid #ddd3c2;text-align:right;font-size:18px;color:#1e1b18;font-weight:600;">${formattedTotal}</td>
       </tr>
     </table>

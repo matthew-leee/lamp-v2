@@ -54,6 +54,10 @@ export async function POST(request: Request): Promise<Response> {
         // speaks the language the buyer actually used.
         locale,
         idempotency_key: idempotencyKey,
+        // CART-01: the authoritative payable total (goods + Stripe fee) the
+        // buyer actually saw. The Rust API rejects the reservation with 409 if
+        // a price or fee config changed in the meantime.
+        expected_total_cents: body.expected_total_cents,
       }),
     });
 
@@ -77,7 +81,7 @@ export async function POST(request: Request): Promise<Response> {
     // Build transactional email receipt preview & dispatch live email (EMAIL-01)
     let emailReceipt: { subject: string; html: string } | null = null;
     try {
-      const { catalogue, config } = await loadStorefrontData();
+      const { catalogue, config, siteContent } = await loadStorefrontData();
       const rawItems = Array.isArray(data.items)
         ? (data.items as Array<{
             product_slug: string;
@@ -108,6 +112,12 @@ export async function POST(request: Request): Promise<Response> {
         ? formatProductTitle(prod.model, copy.model_alt, copy.colourway, receiptLocale)
         : String(data.product_slug ?? "");
 
+      const orderTotalCents = Number(data.total_cents ?? 0);
+      const paymentFeeCents = Number(data.payment_fee_cents ?? 0);
+      const subtotalCents = Number(
+        data.subtotal_cents ?? orderTotalCents - paymentFeeCents,
+      );
+
       emailReceipt = buildOrderEmailHtml({
         orderCode: String(data.order_code ?? ""),
         status: String(data.status ?? "reserved"),
@@ -116,8 +126,11 @@ export async function POST(request: Request): Promise<Response> {
         productSlug: String(data.product_slug ?? ""),
         quantity: Number(data.quantity ?? 1),
         unitPriceCents: Number(data.unit_price_cents ?? 0),
-        totalCents: Number(data.total_cents ?? 0),
+        subtotalCents,
+        paymentFeeCents,
+        totalCents: orderTotalCents,
         currency: String(data.currency ?? config.currency),
+        siteContent,
         items: itemSummaries,
         customerName: String(data.customer_name ?? ""),
         customerEmail: String(data.customer_email ?? ""),

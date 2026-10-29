@@ -1,4 +1,10 @@
-import { interpolateCopy } from "./format.ts";
+import {
+  DEFAULT_STRIPE_FEE_BPS,
+  DEFAULT_STRIPE_FEE_FIXED_CENTS,
+  interpolateCopy,
+  parseStripeFeeBps,
+  parseStripeFeeFixedCents,
+} from "./format.ts";
 import type { Locale } from "./i18n.ts";
 
 export type ArtVariant = "dome" | "shades" | "shades-tall" | "piano" | "none";
@@ -77,6 +83,10 @@ export interface SiteConfig {
   fpsId: string | null;
   fpsAccountName: string | null;
   fpsQrUrl: string | null;
+  /** Stripe card commission in integer basis points (340 = 3.40%). */
+  stripeFeeBps: number;
+  /** Stripe fixed per-charge fee in integer cents (235 = HK$2.35). */
+  stripeFeeFixedCents: number;
 }
 
 export function getApiBaseUrl(): string {
@@ -180,6 +190,28 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     "payment.fps_qr_url",
     process.env.NEXT_PUBLIC_FPS_QR_URL,
   );
+  // PAY-FEE-01: the commission pass-through config. Presence-wins layering
+  // with an important difference from `resolveLayered`: an EMPTY override
+  // means "fee explicitly OFF" (0), not "fall back to the env default".
+  const envDefaultBps = parseStripeFeeBps(
+    process.env.NEXT_PUBLIC_STRIPE_FEE_PERCENT,
+    DEFAULT_STRIPE_FEE_BPS,
+  );
+  const stripeFeeBps =
+    "payment.stripe_fee_percent" in overrides
+      ? parseStripeFeeBps(overrides["payment.stripe_fee_percent"], envDefaultBps)
+      : envDefaultBps;
+  const envDefaultFixed = parseStripeFeeFixedCents(
+    process.env.NEXT_PUBLIC_STRIPE_FEE_FIXED,
+    DEFAULT_STRIPE_FEE_FIXED_CENTS,
+  );
+  const stripeFeeFixedCents =
+    "payment.stripe_fee_fixed" in overrides
+      ? parseStripeFeeFixedCents(
+          overrides["payment.stripe_fee_fixed"],
+          envDefaultFixed,
+        )
+      : envDefaultFixed;
 
   return {
     brandName,
@@ -197,6 +229,8 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     fpsId,
     fpsAccountName,
     fpsQrUrl,
+    stripeFeeBps,
+    stripeFeeFixedCents,
   };
 }
 

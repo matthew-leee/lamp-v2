@@ -92,10 +92,14 @@ Locale-keyed company and editorial copy (`site_content` table).
   - Template placeholders `{brand}`, `{pieces}`, and `{subject}` are interpolated by the caller.
 
 ### `GET /api/settings`
-Public runtime overrides (`settings` table), restricted to the 10 whitelisted company keys:
-`brand.name`, `brand.name_native`, `site.url`, `contact.whatsapp`, `currency`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`.
-- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "..."}`.
+Public runtime overrides (`settings` table), restricted to the 17 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
+`brand.name`, `brand.name_native`, `brand.logo_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
+- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35"}`.
 - Resolution order (`CONFIG-01`): `settings` override (where empty string `""` on an optional key means explicitly OFF) -> `NEXT_PUBLIC_*` environment variable -> code default (`currency` defaults to `"HKD"`).
+- **Stripe commission keys (`PAY-FEE-01`, presence wins):**
+  - `payment.stripe_fee_percent` — card commission rate as a decimal percentage string (`"3.4"` = `340` bps, `"3.45"` = `345` bps), capped at `50` (`5000` bps); default `3.4`. API env default: `STRIPE_FEE_PERCENT`, then `NEXT_PUBLIC_STRIPE_FEE_PERCENT`.
+  - `payment.stripe_fee_fixed` — fixed per-charge commission in the store currency as a decimal amount string (`"2.35"` = `235` cents), capped at `10000.00`; default `2.35`. API env default: `STRIPE_FEE_FIXED`, then `NEXT_PUBLIC_STRIPE_FEE_FIXED`.
+  - **Presence-wins OFF (`CONFIG-01`):** a `settings` row that is present with `""` (or `"0"` / `"0.00"`) is the explicit OFF state — the fee is waived (`HK$0`, the buyer pays exactly the subtotal) and the storefront hides the fee notice. An ABSENT row follows the env/default layers; a malformed or out-of-range value falls back to the default with a one-time warning instead of pricing orders at a nonsense rate.
 
 ---
 
@@ -117,10 +121,13 @@ Atomically reserves stock (`30 minutes` for `"card"`, `24 hours` for `"fps"`) us
     "customer_phone": "85291234567",
     "delivery_address": "Central, Hong Kong",
     "locale": "en",
-    "idempotency_key": "pay-attempt-0001"
+    "idempotency_key": "pay-attempt-0001",
+    "expected_total_cents": 906600
   }
   ```
   *(Single-SKU `slug` + `quantity` fields are also accepted for backward compatibility. `locale` is `"en"` | `"zh-HK"` (LANG-01) and defaults to `"en"`; `idempotency_key` is optional.)*
+- **Commission pass-through (`PAY-FEE-01`)**: the gross-up is `gross = ceil((subtotal + fixed) * 10000 / (10000 - bps))`, `fee = roundUpToWholeDollar(gross - subtotal)`. Worked example at the default `3.4%` + `HK$2.35`: subtotal `161500` -> gross `167428` -> raw fee `5928` -> **fee `6000` (`+HK$60`)** -> **total `167500` (`HK$1,675`)**; `payment_method: "fps"` -> fee `0`, total `161500`. All arithmetic is integer/BigInt — never floating point. The server computes the card commission and persists the split — `subtotal_cents` (goods, accumulated from the locked `products.price_cents`), `payment_fee_cents` (Option A **true gross-up**, rounded **up to the nearest whole dollar**) and `total_cents = subtotal_cents + payment_fee_cents` (enforced by the `orders_total_equals_subtotal_plus_fee` CHECK from migration `0011`). `payment_method: "fps"` always yields `payment_fee_cents = 0`. The rate/fixed component come from the `payment.stripe_fee_percent` / `payment.stripe_fee_fixed` settings (see `GET /api/settings`), so an operator change applies to the next reservation with no deploy.
+- **Price-change detection (`CART-01` + `PAY-FEE-01`)**: the optional `expected_total_cents` field is the payable total the customer last SAW (subtotal **plus** the disclosed card fee, i.e. the number the cart drawer / PDP express checkout displayed). It is compared against the AUTHORITATIVE `total_cents`; a mismatch answers `409` with the current total instead of silently charging a different amount.
 - **Response `200 OK`**:
   ```json
   {
@@ -130,7 +137,9 @@ Atomically reserves stock (`30 minutes` for `"card"`, `24 hours` for `"fps"`) us
     "product_slug": "panthella-160-v3-beige",
     "quantity": 2,
     "unit_price_cents": 161500,
-    "total_cents": 875500,
+    "subtotal_cents": 875500,
+    "payment_fee_cents": 31100,
+    "total_cents": 906600,
     "currency": "HKD",
     "payment_method": "card",
     "locale": "en",
@@ -170,7 +179,9 @@ Sweeps expired holds and returns public order status (`Cache-Control: no-store`,
     "product_slug": "panthella-160-v3-beige",
     "quantity": 2,
     "unit_price_cents": 161500,
-    "total_cents": 875500,
+    "subtotal_cents": 875500,
+    "payment_fee_cents": 31100,
+    "total_cents": 906600,
     "currency": "HKD",
     "payment_method": "card",
     "locale": "en",
@@ -213,6 +224,9 @@ Paid-email delivery ledger: the web tier reports every paid-confirmation email o
 `404` for an unknown order code; `400` for a NUL byte or > 2000-char error note.
 
 `404` for an unknown order code; `400` for a NUL byte or > 2000-char error note.
+
+### Fee split on every order surface (`PAY-FEE-01`)
+`POST /api/orders/reserve`, `GET /api/orders/{order_code}` and the admin order rows all carry `subtotal_cents` and `payment_fee_cents` alongside `total_cents`, and `total_cents = subtotal_cents + payment_fee_cents` always holds. The web tier re-derives `subtotal_cents = total_cents - payment_fee_cents` for orders created before migration `0011` (legacy rows have `payment_fee_cents = 0`), so the cart drawer, PDP express checkout, checkout waiting/settled panels, receipt emails and the operator ledger render one identical breakdown: `Subtotal` / `Stripe Card Processing Fee` (or `Waived (HK$0 via FPS)` / `免手續費（轉數快 HK$0）`) / `Total Payable`.
 
 ### `POST /api/webhooks/stripe`
 Payment settlement authority (`PAY-01`). Requires header `Stripe-Signature: t=<unix_ts>,v1=<hex_hmac_sha256>` signed with `STRIPE_WEBHOOK_SECRET` over `<unix_ts>.<raw_body>`.

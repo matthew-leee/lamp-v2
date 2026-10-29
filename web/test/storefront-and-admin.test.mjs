@@ -5,15 +5,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  DEFAULT_STRIPE_FEE_BPS,
+  DEFAULT_STRIPE_FEE_FIXED_CENTS,
   buildSocialProfileUrl,
   buildWhatsAppUrl,
   computeSavingsPercent,
+  computeStripeFeeCents,
   formatCentsToDollarsInput,
   formatMoney,
   formatProductTitle,
   interpolateCopy,
   hasPieceCounterMentions,
   parseDollarsToCents,
+  parseStripeFeeBps,
+  parseStripeFeeFixedCents,
   sanitizeFramingCopy,
   sanitizeMetadataCopy,
   socialProfileHandle,
@@ -1539,7 +1544,22 @@ test("checkout surfaces render the enriched order snapshot, not a bare slug (CAR
 
 test("bag drawer sends the cart total the customer saw so a mid-checkout price change cannot charge a different amount (CART-01)", () => {
   const source = readSource("components/bag-drawer.tsx");
-  assert.match(source, /expected_total_cents: subtotalCents/);
+  assert.match(source, /expected_total_cents: payableTotalCents/);
+  // The BFF must forward the same authoritative payable total to the Rust API,
+  // otherwise the price/fee-change guard never runs server-side.
+  const reserve = stripComments(readSource("app/api/orders/reserve/route.ts"));
+  assert.match(reserve, /expected_total_cents: body\.expected_total_cents/);
+});
+
+test("PDP express checkout sends the total the collector saw, incl. the Stripe pass-through fee (CART-01)", () => {
+  const source = stripComments(readSource("components/product-story-client.tsx"));
+  assert.match(source, /expected_total_cents: payableTotalCents/);
+  // `payableTotalCents` must be goods + Stripe fee, never the bare subtotal,
+  // otherwise the PDP guard and the charge disagree for card payers.
+  assert.match(source, /payableTotalCents = subtotalCents \+ stripeFeeCents/);
+  // HK$1,000.00 goods at 3.4% + HK$2.35 -> true gross-up 103763, raw fee
+  // 3763, rounded UP to HK$38.00 -> HK$1,038.00 payable.
+  assert.equal(computeStripeFeeCents(100_000, "card", 340, 235), 3_800);
 });
 
 test("studio draft: four copy fields per locale are always sent so clearing a box deletes the DB row (ADMIN-01)", () => {
@@ -1994,12 +2014,21 @@ test("Stage-2 #4: the site-copy studio only offers live keys and no provenance l
     "checkout.field.address",
     "checkout.hold.title",
     "checkout.hold.subtitle",
+    "checkout.summary.subtotal",
+    "checkout.summary.stripeFee",
+    "checkout.summary.stripeFeeWaived",
+    "checkout.summary.total",
+    "checkout.fee.notice",
     "enquiry.messageTemplate",
   ];
   for (const live of liveKeys) {
     assert.match(page, new RegExp(`"${live.replace(/\./g, "\\.")}"\\s*:`), `${live} must stay editable`);
   }
-  assert.equal(liveKeys.length, 25, "6 existing + 18 configurable + enquiry = 25 live keys");
+  assert.equal(
+    liveKeys.length,
+    30,
+    "25 pre-existing live keys + 5 Stripe fee breakdown keys = 30 live keys",
+  );
 
   // Clearing a field must fall back to the shipped default: the admin form
   // endpoint deletes the override row instead of storing an empty string, and
@@ -2199,4 +2228,486 @@ test("Stage-2 #6: vps.mjs applies migration 0009 on deploy AND on a database res
     /const copyCleanupMigration = fs\.readFileSync\(\s*path\.join\(repoRoot, "api\/migrations\/0009_clean_parallel_import_copy\.sql"\),\s*"utf8",?\s*\)/,
   );
   assert.match(vps, /const sql = \[\s*copyCleanupMigration,/);
+});
+
+// ---------------------------------------------------------------------------
+// PAY-FEE-01 — Stripe commission pass-through (pure integer fee math)
+// ---------------------------------------------------------------------------
+
+test("parseStripeFeeBps: explicit OFF, valid bps, bounds and fallback layering (PAY-FEE-01)", () => {
+  assert.equal(DEFAULT_STRIPE_FEE_BPS, 340);
+  assert.equal(parseStripeFeeBps(null), 340);
+  assert.equal(parseStripeFeeBps(undefined), 340);
+  // An EMPTY override is an explicit OFF state, not the env fallback.
+  assert.equal(parseStripeFeeBps(""), 0);
+  assert.equal(parseStripeFeeBps("   "), 0);
+  assert.equal(parseStripeFeeBps("3.4"), 340);
+  assert.equal(parseStripeFeeBps("3.40"), 340);
+  assert.equal(parseStripeFeeBps(" 3.4 "), 340);
+  assert.equal(parseStripeFeeBps("0"), 0);
+  assert.equal(parseStripeFeeBps("0.1"), 10);
+  assert.equal(parseStripeFeeBps("0.01"), 1);
+  assert.equal(parseStripeFeeBps("50"), 5000);
+  // Out of the accepted 0..=5000 bps range falls back (50.01% > 50%).
+  assert.equal(parseStripeFeeBps("50.01"), 340);
+  assert.equal(parseStripeFeeBps("51"), 340);
+  // Malformed values never reach the live config.
+  assert.equal(parseStripeFeeBps("abc"), 340);
+  assert.equal(parseStripeFeeBps("3.456"), 340);
+  assert.equal(parseStripeFeeBps("-1"), 340);
+  // A caller-specific fallback wins over the shipped default.
+  assert.equal(parseStripeFeeBps(null, 500), 500);
+  assert.equal(parseStripeFeeBps("nonsense", 500), 500);
+  assert.equal(parseStripeFeeBps("", 500), 0);
+});
+
+test("parseStripeFeeFixedCents: explicit OFF, valid dollars, bounds and fallback layering (PAY-FEE-01)", () => {
+  assert.equal(DEFAULT_STRIPE_FEE_FIXED_CENTS, 235);
+  assert.equal(parseStripeFeeFixedCents(null), 235);
+  assert.equal(parseStripeFeeFixedCents(undefined), 235);
+  assert.equal(parseStripeFeeFixedCents(""), 0);
+  assert.equal(parseStripeFeeFixedCents("   "), 0);
+  assert.equal(parseStripeFeeFixedCents("2.35"), 235);
+  assert.equal(parseStripeFeeFixedCents("2.3"), 230);
+  assert.equal(parseStripeFeeFixedCents("2"), 200);
+  assert.equal(parseStripeFeeFixedCents("0"), 0);
+  assert.equal(parseStripeFeeFixedCents("10000"), 1_000_000);
+  assert.equal(parseStripeFeeFixedCents("10000.01"), 235);
+  assert.equal(parseStripeFeeFixedCents("2.345"), 235);
+  assert.equal(parseStripeFeeFixedCents("-2.35"), 235);
+  assert.equal(parseStripeFeeFixedCents("abc"), 235);
+  assert.equal(parseStripeFeeFixedCents(null, 100), 100);
+  assert.equal(parseStripeFeeFixedCents("bad", 100), 100);
+  assert.equal(parseStripeFeeFixedCents("", 100), 0);
+});
+
+test("computeStripeFeeCents: Option A true gross-up + round up to the nearest whole dollar (PAY-FEE-01)", () => {
+  // HK$1,615 goods -> gross = ceil((161500 + 235) * 10000 / 9660) = 167428,
+  // raw fee = 5928 -> rounded up to HK$60.00 (6000 cents).
+  assert.equal(computeStripeFeeCents(161500, "card"), 6000);
+  assert.equal(computeStripeFeeCents(71400, "card"), 2800);
+  // Multi-item cart + whole-dollar rounding stay exact (no float drift).
+  assert.equal(
+    computeStripeFeeCents(161500 + 71400, "card"),
+    computeStripeFeeCents(232900, "card"),
+  );
+  // HK FPS incurs zero card commission.
+  assert.equal(computeStripeFeeCents(161500, "fps"), 0);
+  assert.equal(computeStripeFeeCents(161500, "FPS"), 0);
+  // Zero / negative subtotals never produce a fee.
+  assert.equal(computeStripeFeeCents(0, "card"), 0);
+  assert.equal(computeStripeFeeCents(-500, "card"), 0);
+  // Explicit OFF config (both components zero) produces no fee.
+  assert.equal(computeStripeFeeCents(161500, "card", 0, 0), 0);
+  // An unrepresentable percentage is refused rather than divided by zero.
+  assert.equal(computeStripeFeeCents(161500, "card", 10000, 0), 0);
+  // Custom config: 1% + HK$0.00 on HK$100.00 -> gross ceil(10000*10000/9900)=10102,
+  // raw fee 102 -> rounded up to HK$2.00.
+  assert.equal(computeStripeFeeCents(10000, "card", 100, 0), 200);
+  // Integer inputs are truncated, never rounded through a float.
+  assert.equal(computeStripeFeeCents(161500.9, "card"), 6000);
+});
+
+test("resolveSiteConfig: Stripe fee keys layer override > env > shipped default (PAY-FEE-01)", () => {
+  // No env, no override -> shipped defaults.
+  withEnv("NEXT_PUBLIC_STRIPE_FEE_PERCENT", undefined, () => {
+    withEnv("NEXT_PUBLIC_STRIPE_FEE_FIXED", undefined, () => {
+      const config = resolveSiteConfig({});
+      assert.equal(config.stripeFeeBps, DEFAULT_STRIPE_FEE_BPS);
+      assert.equal(config.stripeFeeFixedCents, DEFAULT_STRIPE_FEE_FIXED_CENTS);
+    });
+  });
+
+  // Env defaults apply when the key is absent.
+  withEnv("NEXT_PUBLIC_STRIPE_FEE_PERCENT", "2.9", () => {
+    withEnv("NEXT_PUBLIC_STRIPE_FEE_FIXED", "1.50", () => {
+      const config = resolveSiteConfig({});
+      assert.equal(config.stripeFeeBps, 290);
+      assert.equal(config.stripeFeeFixedCents, 150);
+      // Admin override wins over the env default.
+      const overridden = resolveSiteConfig({
+        "payment.stripe_fee_percent": "4.2",
+        "payment.stripe_fee_fixed": "3.25",
+      });
+      assert.equal(overridden.stripeFeeBps, 420);
+      assert.equal(overridden.stripeFeeFixedCents, 325);
+      // An EMPTY override is an explicit OFF state, NOT an env fallback.
+      const off = resolveSiteConfig({
+        "payment.stripe_fee_percent": "",
+        "payment.stripe_fee_fixed": "",
+      });
+      assert.equal(off.stripeFeeBps, 0);
+      assert.equal(off.stripeFeeFixedCents, 0);
+      // Malformed overrides fall back to the env default, never to NaN.
+      const malformed = resolveSiteConfig({
+        "payment.stripe_fee_percent": "nonsense",
+        "payment.stripe_fee_fixed": "-5",
+      });
+      assert.equal(malformed.stripeFeeBps, 290);
+      assert.equal(malformed.stripeFeeFixedCents, 150);
+    });
+  });
+});
+
+test("validateSettingValue: Stripe fee settings accept 0..50% / 0..10000 dollars with 2 decimals (PAY-FEE-01)", () => {
+  for (const good of ["0", "3.4", "3.40", "0.01", "50", "50.00", " 3.4 "]) {
+    assert.equal(
+      validateSettingValue("payment.stripe_fee_percent", good).ok,
+      true,
+      `payment.stripe_fee_percent must accept ${JSON.stringify(good)}`,
+    );
+  }
+  for (const bad of ["50.01", "51", "-1", "3.456", "abc", "3,4", "+3.4"]) {
+    assert.equal(
+      validateSettingValue("payment.stripe_fee_percent", bad).ok,
+      false,
+      `payment.stripe_fee_percent must reject ${JSON.stringify(bad)}`,
+    );
+  }
+  for (const good of ["0", "2.35", "2.3", "10000", "10000.00", " 2.35 "]) {
+    assert.equal(
+      validateSettingValue("payment.stripe_fee_fixed", good).ok,
+      true,
+      `payment.stripe_fee_fixed must accept ${JSON.stringify(good)}`,
+    );
+  }
+  for (const bad of ["10000.01", "-2.35", "2.345", "abc", "2,35", "+2.35"]) {
+    assert.equal(
+      validateSettingValue("payment.stripe_fee_fixed", bad).ok,
+      false,
+      `payment.stripe_fee_fixed must reject ${JSON.stringify(bad)}`,
+    );
+  }
+  // Empty means "clear the override" and always passes.
+  assert.equal(validateSettingValue("payment.stripe_fee_percent", "").ok, true);
+  assert.equal(validateSettingValue("payment.stripe_fee_percent", "   ").ok, true);
+  assert.equal(validateSettingValue("payment.stripe_fee_fixed", "").ok, true);
+  assert.equal(validateSettingValue("payment.stripe_fee_fixed", "   ").ok, true);
+});
+
+test("buildOrderEmailHtml: renders Subtotal + Stripe fee + Total Payable, including site-copy overrides (PAY-FEE-01)", () => {
+  const base = {
+    orderCode: "ORD-FEE-1",
+    status: "paid",
+    paymentMethod: "card",
+    productTitle: "Panthella 160",
+    productSlug: "panthella-160-v3-beige",
+    quantity: 1,
+    unitPriceCents: 161500,
+    subtotalCents: 161500,
+    paymentFeeCents: 6000,
+    totalCents: 167500,
+    currency: "HKD",
+    expiresAt: "2026-10-16T12:00:00Z",
+    createdAt: "2026-10-16T10:00:00Z",
+    brandName: "KRONOS",
+    siteUrl: "https://shop.example.com",
+    locale: "en",
+  };
+  const card = buildOrderEmailHtml(base);
+  assert.match(card.html, /Subtotal \(Excl\. Stripe Fee\)/);
+  assert.match(card.html, /Stripe Card Processing Fee/);
+  assert.match(card.html, /HK\$1,615/);
+  assert.match(card.html, /\+HK\$60/);
+  assert.match(card.html, /Total Payable/);
+  assert.match(card.html, /HK\$1,675/);
+
+  // FPS never charges the card commission and says so explicitly.
+  const fps = buildOrderEmailHtml({
+    ...base,
+    orderCode: "ORD-FEE-2",
+    paymentMethod: "fps",
+    paymentFeeCents: 0,
+    totalCents: 161500,
+  });
+  assert.match(fps.html, /Waived \(HK\$0 via FPS\)/);
+  assert.doesNotMatch(fps.html, /\+HK\$0/);
+
+  // zh-HK labels are fully localized.
+  const zh = buildOrderEmailHtml({ ...base, locale: "zh-HK" });
+  assert.match(zh.html, /作品小計（未含手續費）/);
+  assert.match(zh.html, /Stripe 信用卡手續費/);
+  assert.match(zh.html, /應付總額/);
+  assert.match(zh.html, /\+HK\$60/);
+
+  // Operator site-copy overrides replace the shipped labels everywhere.
+  const overridden = buildOrderEmailHtml({
+    ...base,
+    siteContent: {
+      "checkout.summary.subtotal": { en: "Goods only", "zh-HK": "貨品金額" },
+      "checkout.summary.stripeFee": {
+        en: "Gateway Commission",
+        "zh-HK": "閘道佣金",
+      },
+      "checkout.summary.total": { en: "Amount Due", "zh-HK": "應繳金額" },
+    },
+  });
+  assert.match(overridden.html, /Goods only/);
+  assert.match(overridden.html, /Gateway Commission/);
+  assert.match(overridden.html, /Amount Due/);
+  assert.doesNotMatch(overridden.html, /Subtotal \(Excl\. Stripe Fee\)/);
+
+  // Legacy payloads without the split derive subtotal = total - fee.
+  const legacy = buildOrderEmailHtml({
+    ...base,
+    subtotalCents: undefined,
+    paymentFeeCents: 6000,
+    totalCents: 167500,
+  });
+  assert.match(legacy.html, /HK\$1,615/);
+  assert.match(legacy.html, /\+HK\$60/);
+});
+
+test("buildOrderReceiptEmail: forwards subtotal/fee/siteContent into the rendered receipt (PAY-FEE-01)", () => {
+  const catalogue = {
+    total_pieces: 16,
+    products: [
+      {
+        slug: "panthella-160-v3-beige",
+        brand: "B",
+        model: "Panthella 160",
+        price_cents: 161500,
+        family: "Portable",
+        active: true,
+        art_variant: "dome",
+        art_hue: 38,
+        image_day_url: "",
+        image_lit_url: "",
+        designer: "Verner Panton",
+        design_year: "1971",
+        dimensions: "H16cm",
+        light_source: "LED",
+        content: {
+          en: { model_alt: "Panthella 160 Portable", colourway: "Beige" },
+          "zh-HK": { model_alt: "Panthella 160 便攜檯燈", colourway: "米色" },
+        },
+        reference_price: null,
+        pieces: [1, 2],
+        units_in_drop: 2,
+      },
+    ],
+  };
+  const order = {
+    order_code: "ORD-FEE-R",
+    product_slug: "panthella-160-v3-beige",
+    quantity: 1,
+    unit_price_cents: 161500,
+    subtotal_cents: 161500,
+    payment_fee_cents: 6000,
+    total_cents: 167500,
+    currency: "HKD",
+    payment_method: "card",
+    status: "paid",
+    fps_reference: "",
+    expires_at: "2026-10-16T12:00:00Z",
+    created_at: "2026-10-16T10:00:00Z",
+    items: [
+      {
+        product_slug: "panthella-160-v3-beige",
+        quantity: 1,
+        unit_price_cents: 161500,
+        line_total_cents: 161500,
+      },
+    ],
+  };
+  const brand = { brandName: "KRONOS", siteUrl: "https://shop.example.com" };
+  const plain = buildOrderReceiptEmail(order, catalogue, brand, "en");
+  assert.match(plain.html, /Subtotal \(Excl\. Stripe Fee\)/);
+  assert.match(plain.html, /\+HK\$60/);
+  assert.match(plain.html, /Total Payable/);
+
+  const overridden = buildOrderReceiptEmail(order, catalogue, brand, "en", {
+    siteContent: {
+      "checkout.summary.stripeFee": { en: "Card Commission", "zh-HK": "信用卡佣金" },
+    },
+  });
+  assert.match(overridden.html, /Card Commission/);
+  assert.doesNotMatch(overridden.html, /Stripe Card Processing Fee/);
+});
+
+test("email receipt: a card settlement with the fee turned OFF shows HK$0, never the FPS 'Waived' copy (PAY-FEE-01)", () => {
+  const base = {
+    orderCode: "ORD-FEE-OFF",
+    status: "paid",
+    paymentMethod: "card",
+    productTitle: "Panthella 160",
+    productSlug: "panthella-160-v3-beige",
+    quantity: 1,
+    unitPriceCents: 161500,
+    subtotalCents: 161500,
+    // Operator turned Stripe commission OFF in /admin/settings.
+    paymentFeeCents: 0,
+    totalCents: 161500,
+    currency: "HKD",
+    expiresAt: "2026-10-16T12:00:00Z",
+    createdAt: "2026-10-16T10:00:00Z",
+    brandName: "KRONOS",
+    siteUrl: "https://shop.example.com",
+    locale: "en",
+  };
+  const cardOff = buildOrderEmailHtml({ ...base, orderCode: "ORD-FEE-OFF-1" });
+  assert.match(cardOff.html, /Stripe Card Processing Fee/);
+  assert.match(cardOff.html, /HK\$0/);
+  assert.doesNotMatch(
+    cardOff.html,
+    /Waived \(HK\$0 via FPS\)/,
+    "a zero card commission is HK$0 — the FPS waiver wording would be a lie",
+  );
+  assert.doesNotMatch(cardOff.html, /\+HK\$0/);
+
+  // zh-HK must not leak the FPS waiver label either.
+  const zhCardOff = buildOrderEmailHtml({
+    ...base,
+    orderCode: "ORD-FEE-OFF-2",
+    locale: "zh-HK",
+  });
+  assert.match(zhCardOff.html, /Stripe 信用卡手續費/);
+  assert.doesNotMatch(zhCardOff.html, /免手續費（轉數快 HK\$0）/);
+
+  // FPS still says waived, and a configured card fee still passes through.
+  const fps = buildOrderEmailHtml({
+    ...base,
+    orderCode: "ORD-FEE-OFF-3",
+    paymentMethod: "fps",
+  });
+  assert.match(fps.html, /Waived \(HK\$0 via FPS\)/);
+  const cardCharged = buildOrderEmailHtml({
+    ...base,
+    orderCode: "ORD-FEE-OFF-4",
+    paymentFeeCents: 6000,
+    totalCents: 167500,
+  });
+  assert.match(cardCharged.html, /\+HK\$60/);
+});
+
+test("cart/PDP/checkout disclose the commission only when one is configured (PAY-FEE-01, honest fee-off)", () => {
+  for (const file of [
+    "components/bag-drawer.tsx",
+    "components/product-story-client.tsx",
+  ]) {
+    const source = stripComments(readSource(file));
+    // The disclosure depends on the CONFIGURED card fee, not on the method the
+    // shopper happens to have selected, so a fee-off setting hides it entirely.
+    assert.match(
+      source,
+      /const cardFeePreviewCents = computeStripeFeeCents\(\s*subtotalCents,\s*"card",\s*stripeFeeBps,\s*stripeFeeFixedCents,?\s*\)/,
+      `${file} must preview the configured card commission`,
+    );
+    assert.match(
+      source,
+      /\{cardFeePreviewCents > 0 && \(/,
+      `${file} must render checkout.fee.notice only when a fee exists`,
+    );
+    // FPS is the only method that may claim the fee is waived.
+    assert.match(
+      source,
+      /paymentMethod === "fps"[\s\S]{0,400}?checkout\.summary\.stripeFeeWaived/,
+      `${file} must gate the FPS waiver copy on the FPS method`,
+    );
+    // A card order whose configured fee is 0 renders an honest HK$0.
+    assert.match(
+      source,
+      /: formatMoney\(0, currency\)/,
+      `${file} must render HK$0 for a zero card commission`,
+    );
+  }
+
+  const settlement = stripComments(
+    readSource("components/checkout-settlement-client.tsx"),
+  );
+  assert.match(
+    settlement,
+    /\{paymentFeeCents > 0 && \(/,
+    "the checkout fee notice must disappear when the order carries no fee",
+  );
+  assert.match(
+    settlement,
+    /order\.payment_method === "fps"[\s\S]{0,400}?checkout\.summary\.stripeFeeWaived/,
+    "the FPS waiver copy must be gated on the order's FPS method",
+  );
+  assert.match(
+    settlement,
+    /formatMoney\(0, order\.currency\)/,
+    "a zero-fee card order must render HK$0 instead of the FPS waiver",
+  );
+});
+
+test("customer surfaces read the fee config from the storefront context and disclose the breakdown (PAY-FEE-01)", () => {
+  for (const file of [
+    "components/bag-drawer.tsx",
+    "components/product-story-client.tsx",
+  ]) {
+    const source = stripComments(readSource(file));
+    assert.match(source, /stripeFeeBps/, `${file} must read stripeFeeBps`);
+    assert.match(
+      source,
+      /stripeFeeFixedCents/,
+      `${file} must read stripeFeeFixedCents`,
+    );
+    assert.match(
+      source,
+      /computeStripeFeeCents\(/,
+      `${file} must compute the commission`,
+    );
+    assert.match(source, /payableTotalCents/, `${file} must render the payable total`);
+    for (const key of [
+      "checkout.fee.notice",
+      "checkout.summary.subtotal",
+      "checkout.summary.stripeFee",
+      "checkout.summary.stripeFeeWaived",
+      "checkout.summary.total",
+    ]) {
+      assert.ok(
+        source.includes(`"${key}"`),
+        `${file} must read configurable site copy key ${key}`,
+      );
+    }
+  }
+
+  const layout = stripComments(readSource("app/[lang]/layout.tsx"));
+  assert.match(layout, /stripeFeeBps=\{config\.stripeFeeBps\}/);
+  // F1 (Stage 5): every per-key Save button in the Site Copy Studio keeps the
+  // 44px coarse-pointer tap floor at all five audited viewports.
+  const studio = stripComments(
+    readSource("app/admin/(authed)/site-content/page.tsx"),
+  );
+  const saveButton = studio.match(
+    /className="([^"]*)"[\s\S]{0,160}?Save EN \+ 繁體中文/,
+  );
+  assert.ok(saveButton, "the Save EN + 繁體中文 submit button must exist");
+  assert.ok(
+    saveButton[1].split(/\s+/).includes("min-h-11"),
+    `Save button needs the 44px tap floor (min-h-11), found: ${saveButton[1]}`,
+  );
+  assert.match(layout, /stripeFeeFixedCents=\{config\.stripeFeeFixedCents\}/);
+
+  const settlement = stripComments(
+    readSource("components/checkout-settlement-client.tsx"),
+  );
+  assert.match(settlement, /subtotal_cents\?: number/);
+  assert.match(settlement, /payment_fee_cents\?: number/);
+  assert.match(settlement, /const paymentFeeCents = Number\(order\.payment_fee_cents \?\? 0\)/);
+  assert.match(settlement, /"checkout\.summary\.stripeFeeWaived"/);
+
+  const payCard = stripComments(
+    readSource("app/api/orders/[code]/pay-card/route.ts"),
+  );
+  assert.match(payCard, /const feeIdx = rawItems\.length/);
+  assert.match(payCard, /`line_items\[\$\{feeIdx\}\]\[price_data\]\[unit_amount\]`/);
+  assert.match(payCard, /"checkout\.summary\.stripeFee"/);
+
+  for (const file of [
+    "app/api/orders/reserve/route.ts",
+    "app/api/orders/[code]/route.ts",
+    "app/[lang]/checkout/[code]/page.tsx",
+    "app/api/webhooks/stripe/route.ts",
+    "app/admin/api/orders/[id]/route.ts",
+  ]) {
+    const source = stripComments(readSource(file));
+    assert.match(
+      source,
+      /siteContent/,
+      `${file} must pass siteContent into the receipt builder`,
+    );
+  }
 });

@@ -77,8 +77,9 @@ const EDIT_MARKER: &str = "ADMIN-EDIT-MARKER-9c2f";
 /// `site_content` is 36 rows after 0003 plus the 6 atmosphere rows
 /// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42, plus
 /// the 18 configurable storefront/checkout UI copy keys x 2 locales that 0010
-/// adds = 78. 0009 only REWRITES existing values (copy cleanup), so it never
-/// moved a count.
+/// adds = 78, plus the 5 Stripe commission pass-through keys x 2 locales that
+/// 0011 adds = 88. 0009 only REWRITES existing values (copy cleanup), so it
+/// never moved a count.
 struct SeedCounts {
     products: i64,
     pieces: i64,
@@ -120,7 +121,7 @@ impl SeedCounts {
         assert_eq!(self.pieces, 16, "pieces after {phase}");
         assert_eq!(self.product_content, 56, "product_content after {phase}");
         assert_eq!(self.reference_prices, 7, "reference_prices after {phase}");
-        assert_eq!(self.site_content, 78, "site_content after {phase}");
+        assert_eq!(self.site_content, 88, "site_content after {phase}");
         assert_eq!(
             self.settings, 0,
             "settings must stay empty after {phase} (CONFIG-01: overrides \
@@ -254,7 +255,8 @@ fn cleaned_copy_snapshot(db: &ScratchDb) -> Vec<Option<String>> {
     ]
 }
 
-/// A representative slice of the 0010 configurable UI copy, in a fixed order:
+/// A representative slice of the 0010 configurable UI copy plus the 0011
+/// commission copy, in a fixed order:
 /// `(key, locale, seeded value)`. Used to pin the fresh-apply copy and to
 /// prove a replay neither changes nor clobbers it.
 const UI_COPY_SAMPLES: &[(&str, &str, &str)] = &[
@@ -291,6 +293,48 @@ const UI_COPY_SAMPLES: &[(&str, &str, &str)] = &[
         "checkout.hold.title",
         "zh-HK",
         "存倉已為閣下原子鎖定（防止超賣）",
+    ),
+    // 0011 — the Stripe commission pass-through copy (Option A gross-up).
+    (
+        "checkout.summary.subtotal",
+        "en",
+        "Subtotal (Excl. Stripe Fee)",
+    ),
+    (
+        "checkout.summary.subtotal",
+        "zh-HK",
+        "作品小計（未含手續費）",
+    ),
+    (
+        "checkout.summary.stripeFee",
+        "en",
+        "Stripe Card Processing Fee",
+    ),
+    ("checkout.summary.stripeFee", "zh-HK", "Stripe 信用卡手續費"),
+    (
+        "checkout.summary.stripeFeeWaived",
+        "en",
+        "Waived (HK$0 via FPS)",
+    ),
+    (
+        "checkout.summary.stripeFeeWaived",
+        "zh-HK",
+        "免手續費（轉數快 HK$0）",
+    ),
+    ("checkout.summary.total", "en", "Total Payable"),
+    ("checkout.summary.total", "zh-HK", "應付總額"),
+    (
+        "checkout.fee.notice",
+        "en",
+        "Paying by Stripe Credit Card transfers the gateway commission to the \
+         order total (rounded up to the nearest dollar). Choose HK FPS for \
+         zero fee.",
+    ),
+    (
+        "checkout.fee.notice",
+        "zh-HK",
+        "選擇 Stripe 信用卡付款將由買家承擔平台手續費（進位至整數港元）；\
+         選擇香港轉數快 (FPS) 則免收手續費。",
     ),
 ];
 
@@ -397,14 +441,15 @@ fn migrations_apply_in_order_on_fresh_db() {
 
     let tables = public_tables(&db);
     let expected: Vec<String> = EXPECTED_TABLES.iter().map(|t| t.to_string()).collect();
-    assert_eq!(tables, expected, "public base tables after 0001..0010");
+    assert_eq!(tables, expected, "public base tables after 0001..0011");
 
     // SeedCounts::assert_opening_drop covers ALL 12 tables: the seeded five at
     // their verified counts plus settings/audit_log/admin_users/orders/
     // payment_events/revoked_admin_sessions at 0. 0009 only REWRITES values,
     // so it left the 0001..0008 counts untouched; 0010 adds 36 site_content
-    // rows (18 keys x 2 locales), moving that count from 42 to 78.
-    SeedCounts::read(&db).assert_opening_drop("0001..0010");
+    // rows (18 keys x 2 locales), moving that count from 42 to 78; 0011 adds
+    // 10 more (5 keys x 2 locales), moving it to 88.
+    SeedCounts::read(&db).assert_opening_drop("0001..0011");
 
     // DROP-01 numbering: pieces 1-16, spread over exactly the 8 seeded SKUs.
     let (min_piece, max_piece, distinct_products) = db.block_on(async {
@@ -648,6 +693,178 @@ fn seed_replay_twice_is_idempotent() {
             "0010 replay must not change seeded UI copy sample #{i}"
         );
     }
+}
+
+/// 0011 replay safety + the storage invariant: the Stripe commission
+/// pass-through split (`total = subtotal + payment_fee`) is enforced by a CHECK
+/// constraint, the back-fill only ever touches pre-0011 rows (a real split is
+/// never rewritten), and replaying the file twice is a no-op for both the
+/// schema and the 10 seeded copy rows.
+#[test]
+fn stripe_fee_passthrough_migration_is_idempotent_and_guards_the_total() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "stripe_fee_0011");
+    db.apply_migrations();
+
+    // (a) The two money columns exist, are NOT NULL and default to 0, so a
+    // writer that only knows `total_cents` still lands a consistent row.
+    let columns: Vec<(String, String, Option<String>)> = db.block_on(async {
+        sqlx::query_as(
+            "SELECT column_name, is_nullable, column_default \
+             FROM information_schema.columns \
+             WHERE table_name = 'orders' \
+               AND column_name IN ('subtotal_cents', 'payment_fee_cents') \
+             ORDER BY column_name",
+        )
+        .fetch_all(db.pool())
+        .await
+        .expect("orders column introspection failed")
+    });
+    assert_eq!(
+        columns
+            .iter()
+            .map(|(name, nullable, default)| (name.as_str(), nullable.as_str(), default.is_some()))
+            .collect::<Vec<_>>(),
+        vec![
+            ("payment_fee_cents", "NO", true),
+            ("subtotal_cents", "NO", true),
+        ],
+        "0011 must add both money columns NOT NULL with a default"
+    );
+
+    // (b) The reconciliation CHECK is installed under its documented name.
+    let constraint: Option<String> = db.block_on(async {
+        sqlx::query_scalar(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint \
+             WHERE conname = 'orders_total_equals_subtotal_plus_fee'",
+        )
+        .fetch_optional(db.pool())
+        .await
+        .expect("constraint lookup failed")
+    });
+    let constraint = constraint.expect("0011 must install orders_total_equals_subtotal_plus_fee");
+    assert!(
+        constraint.contains("total_cents = (subtotal_cents + payment_fee_cents)"),
+        "the CHECK must pin total = subtotal + fee: {constraint}"
+    );
+
+    // (c) A drifting row is refused by Postgres, not just by the API: the
+    // amount the gateway must match can never be unexplainable.
+    let product_id: i64 = db.block_on(async {
+        sqlx::query_scalar("SELECT id FROM products ORDER BY id LIMIT 1")
+            .fetch_one(db.pool())
+            .await
+            .expect("seeded product lookup failed")
+    });
+    let drifting: Result<i64, sqlx::Error> = db.block_on(async {
+        sqlx::query_scalar(
+            "INSERT INTO orders (order_code, product_id, product_slug, quantity, \
+                 unit_price_cents, subtotal_cents, payment_fee_cents, total_cents, \
+                 currency, payment_method, status, customer_name, customer_email, \
+                 expires_at) \
+             VALUES ('0011-DRIFT', $1, 'drift', 1, 100_000, 100_000, 6_000, 100_000, \
+                 'HKD', 'card', 'reserved', 'Test', 'test@example.com', \
+                 now() + interval '1 day') \
+             RETURNING id",
+        )
+        .bind(product_id)
+        .fetch_one(db.pool())
+        .await
+    });
+    assert!(
+        drifting.is_err(),
+        "a total that omits the fee must be refused by the CHECK constraint"
+    );
+
+    // (d) A consistent split is accepted, and a legacy-shaped row (subtotal 0,
+    // fee 0, non-zero total) can never exist — the migration back-filled it.
+    let order_id: i64 = db.block_on(async {
+        sqlx::query_scalar(
+            "INSERT INTO orders (order_code, product_id, product_slug, quantity, \
+                 unit_price_cents, subtotal_cents, payment_fee_cents, total_cents, \
+                 currency, payment_method, status, customer_name, customer_email, \
+                 expires_at) \
+             VALUES ('0011-OK', $1, 'split', 1, 100_000, 100_000, 6_000, 106_000, \
+                 'HKD', 'card', 'reserved', 'Test', 'test@example.com', \
+                 now() + interval '1 day') \
+             RETURNING id",
+        )
+        .bind(product_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("a consistent subtotal + fee + total split must be accepted")
+    });
+    let legacy_shaped: i64 = db.block_on(async {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM orders WHERE total_cents > 0 AND subtotal_cents = 0",
+        )
+        .fetch_one(db.pool())
+        .await
+        .expect("legacy-shape count failed")
+    });
+    assert_eq!(
+        legacy_shaped, 0,
+        "no order may carry a non-zero total with a zero subtotal after 0011"
+    );
+
+    // (e) Replaying 0011 twice is a no-op: the same 88 copy rows, the real
+    // split untouched (the back-fill is guarded by `subtotal_cents = 0`), and
+    // an operator-edited fee notice preserved.
+    // (`SeedCounts::assert_opening_drop` cannot be used from here on: this test
+    // legitimately created an order, and the seed counts pin `orders` at 0, so
+    // the copy count is asserted directly instead.)
+    for replay in 1..=2 {
+        db.apply_migration_file("0011_stripe_fee_passthrough.sql");
+        assert_eq!(
+            count(&db, "site_content"),
+            88,
+            "site_content after 0011 replay #{replay}"
+        );
+        assert_eq!(
+            count(&db, "orders"),
+            1,
+            "a 0011 replay must not insert or delete orders (replay #{replay})"
+        );
+    }
+    let split: (i64, i64, i64) = db.block_on(async {
+        sqlx::query_as(
+            "SELECT subtotal_cents, payment_fee_cents, total_cents FROM orders WHERE id = $1",
+        )
+        .bind(order_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("order split read failed")
+    });
+    assert_eq!(
+        split,
+        (100_000, 6_000, 106_000),
+        "a 0011 replay must never rewrite an already-split order"
+    );
+
+    const FEE_NOTICE_EDIT: &str = "ADMIN-EDITED-FEE-NOTICE-77c1";
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE site_content SET value = $1 \
+             WHERE key = 'checkout.fee.notice' AND locale = 'en'",
+        )
+        .bind(FEE_NOTICE_EDIT)
+        .execute(db.pool())
+        .await
+        .expect("fee notice edit failed");
+    });
+    db.apply_migration_file("0011_stripe_fee_passthrough.sql");
+    assert_eq!(
+        site_content_value(&db, "checkout.fee.notice", "en").as_deref(),
+        Some(FEE_NOTICE_EDIT),
+        "a 0011 replay must never overwrite an operator-edited fee notice"
+    );
+    assert_eq!(
+        count(&db, "site_content"),
+        88,
+        "the fee-notice edit must not be re-seeded into a new row either"
+    );
 }
 
 #[test]

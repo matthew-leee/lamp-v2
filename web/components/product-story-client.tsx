@@ -8,6 +8,7 @@ import LampStage from "./lamp-stage";
 import type { CatalogueProduct } from "@/lib/api";
 import {
   buildWhatsAppUrl,
+  computeStripeFeeCents,
   formatDesignYear,
   formatLightSource,
   formatMoney,
@@ -71,8 +72,16 @@ export default function ProductStoryClient({
   whatsappNumber,
   copy,
 }: ProductStoryClientProps) {
-  const { lit, setLit, stockMap, addToBag, refreshStock, siteContent } =
-    useStorefront();
+  const {
+    lit,
+    setLit,
+    stockMap,
+    addToBag,
+    refreshStock,
+    siteContent,
+    stripeFeeBps,
+    stripeFeeFixedCents,
+  } = useStorefront();
   const router = useRouter();
 
   const [stageMode, setStageMode] = useState<"photo" | "scale">("photo");
@@ -104,6 +113,26 @@ export default function ProductStoryClient({
   const avail = stockInfo ? stockInfo.available : null;
   const isSoldOut = avail !== null && avail <= 0;
   const maxSelectable = avail !== null && avail > 0 ? avail : 1;
+  // PAY-FEE-01: inline express checkout shows the same commission pass-through
+  // breakdown as the cart drawer, so the buyer sees the exact payable total
+  // before the order hold is created.
+  const subtotalCents = product.price_cents * quantity;
+  const stripeFeeCents = computeStripeFeeCents(
+    subtotalCents,
+    paymentMethod,
+    stripeFeeBps,
+    stripeFeeFixedCents,
+  );
+  const payableTotalCents = subtotalCents + stripeFeeCents;
+  // PAY-FEE-01: the card commission as configured right now, independent of the
+  // selected method. A fee-off studio setting yields 0, and in that case the
+  // PDP must not claim a commission is being added.
+  const cardFeePreviewCents = computeStripeFeeCents(
+    subtotalCents,
+    "card",
+    stripeFeeBps,
+    stripeFeeFixedCents,
+  );
 
   // PDP-01: distinct lamp models (PH 2/1, PH 3/2, PH 1/1 Piano) are NOT
   // colourways of one another — only render colour swatches for true
@@ -195,6 +224,11 @@ export default function ProductStoryClient({
           delivery_address: deliveryAddress.trim(),
           locale: lang,
           idempotency_key: idempotencyKey,
+          // CART-01 price-change detection: the total the collector actually
+          // SAW on this PDP INCLUDING the Stripe pass-through fee. If an admin
+          // changed a price or the fee config in the meantime the API answers
+          // 409 instead of charging a different amount.
+          expected_total_cents: payableTotalCents,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -530,24 +564,34 @@ export default function ProductStoryClient({
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("card")}
-                  className={`border py-2.5 text-xs tracking-[0.12em] uppercase ${
+                  className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.12em] uppercase ${
                     paymentMethod === "card"
                       ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)]"
                       : "border-[var(--border-hairline)] text-[var(--text-secondary)]"
                   }`}
                 >
-                  {lang === "zh-HK" ? "信用卡 (Stripe)" : "Credit Card (Stripe)"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.method.card",
+                    ui.checkoutMethodCard,
+                    lang,
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("fps")}
-                  className={`border py-2.5 text-xs tracking-[0.12em] uppercase ${
+                  className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.12em] uppercase ${
                     paymentMethod === "fps"
                       ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)]"
                       : "border-[var(--border-hairline)] text-[var(--text-secondary)]"
                   }`}
                 >
-                  {lang === "zh-HK" ? "轉數快 (FPS)" : "HK FPS Transfer"}
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.method.fps",
+                    ui.checkoutMethodFps,
+                    lang,
+                  )}
                 </button>
               </div>
 
@@ -628,10 +672,79 @@ export default function ProductStoryClient({
                 </div>
               </div>
 
+              {/* PAY-FEE-01: disclosed only when the configured card fee is
+                  non-zero, so the notice can never contradict an HK$0 row. */}
+              {cardFeePreviewCents > 0 && (
+                <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.fee.notice",
+                    ui.checkoutFeeNotice,
+                    lang,
+                  )}
+                </p>
+              )}
+
+              {/* PAY-FEE-01: explicit three-row breakdown before the submit
+                  button so the gateway commission is disclosed up front. */}
+              <dl className="space-y-2 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3.5 text-xs">
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[var(--text-secondary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.subtotal",
+                      ui.checkoutSummarySubtotal,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums">
+                    {formatMoney(subtotalCents, currency)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[var(--text-secondary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.stripeFee",
+                      ui.checkoutSummaryStripeFee,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums">
+                    {/* FPS is genuinely waived; a card order with the fee
+                        configured to 0 shows an honest HK$0, never the
+                        FPS-specific "Waived" copy. */}
+                    {paymentMethod === "fps"
+                      ? resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.stripeFeeWaived",
+                          ui.checkoutSummaryStripeFeeWaived,
+                          lang,
+                        )
+                      : stripeFeeCents > 0
+                        ? `+${formatMoney(stripeFeeCents, currency)}`
+                        : formatMoney(0, currency)}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-hairline)] pt-2">
+                  <dt className="text-xs font-medium tracking-[0.14em] uppercase text-[var(--text-primary)]">
+                    {resolveLocaleSiteCopy(
+                      siteContent,
+                      "checkout.summary.total",
+                      ui.checkoutSummaryTotal,
+                      lang,
+                    )}
+                  </dt>
+                  <dd className="tabular-nums text-base font-semibold">
+                    {formatMoney(payableTotalCents, currency)}
+                  </dd>
+                </div>
+              </dl>
+
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full bg-[var(--color-glow)] py-3.5 text-xs font-semibold tracking-[0.2em] uppercase text-[var(--text-on-glow)] disabled:opacity-50"
+                className="min-h-11 w-full bg-[var(--color-glow)] py-3.5 text-xs font-semibold tracking-[0.2em] uppercase text-[var(--text-on-glow)] disabled:opacity-50"
               >
                 {submitting
                   ? lang === "zh-HK"

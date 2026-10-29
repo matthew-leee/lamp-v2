@@ -10,8 +10,12 @@
 //!    `{"error": "..."}` body and must never open a connection. All field
 //!    rules live in one pure function ([`validate_reservation`]).
 //! 2. **Money is never taken from the client.** `unit_price_cents` comes from
-//!    the `products` row the transaction just LOCKED; `total_cents` is
-//!    computed server-side from it. A client-sent price is ignored.
+//!    the `products` row the transaction just LOCKED; `subtotal_cents` is
+//!    accumulated from it, `payment_fee_cents` is the Stripe commission
+//!    computed server-side ([`compute_stripe_fee_cents`] — Option A true
+//!    gross-up rounded up to the nearest dollar, always 0 on FPS), and
+//!    `total_cents = subtotal_cents + payment_fee_cents` is the single amount
+//!    the gateway must confirm. A client-sent price is ignored.
 //! 3. **Reservations are atomic** (STOCK-01). One transaction: sweep lapsed
 //!    reservations, `SELECT ... FOR UPDATE` the product row, re-check
 //!    `available = stock_total - stock_reserved - stock_quarantined`, bump
@@ -190,6 +194,11 @@ pub struct OrderResponse {
     pub product_slug: String,
     pub quantity: i32,
     pub unit_price_cents: i64,
+    /// Goods total, excluding the gateway commission (`total_cents -`
+    /// `payment_fee_cents`).
+    pub subtotal_cents: i64,
+    /// Stripe card commission passed through to the buyer (always 0 on FPS).
+    pub payment_fee_cents: i64,
     pub total_cents: i64,
     pub currency: String,
     pub payment_method: String,
@@ -211,6 +220,10 @@ pub struct PublicOrderStatus {
     pub product_slug: String,
     pub quantity: i32,
     pub unit_price_cents: i64,
+    /// Goods total, excluding the gateway commission.
+    pub subtotal_cents: i64,
+    /// Stripe card commission passed through to the buyer (0 on FPS).
+    pub payment_fee_cents: i64,
     pub total_cents: i64,
     pub currency: String,
     pub payment_method: String,
@@ -230,6 +243,8 @@ struct PublicOrderStatusRow {
     product_slug: String,
     quantity: i32,
     unit_price_cents: i64,
+    subtotal_cents: i64,
+    payment_fee_cents: i64,
     total_cents: i64,
     currency: String,
     payment_method: String,
@@ -250,6 +265,10 @@ pub struct AdminOrder {
     pub product_slug: String,
     pub quantity: i32,
     pub unit_price_cents: i64,
+    /// Goods total, excluding the gateway commission.
+    pub subtotal_cents: i64,
+    /// Stripe card commission passed through to the buyer (0 on FPS).
+    pub payment_fee_cents: i64,
     pub total_cents: i64,
     pub currency: String,
     pub payment_method: String,
@@ -276,6 +295,8 @@ struct AdminOrderRow {
     product_slug: String,
     quantity: i32,
     unit_price_cents: i64,
+    subtotal_cents: i64,
+    payment_fee_cents: i64,
     total_cents: i64,
     currency: String,
     payment_method: String,
@@ -660,6 +681,54 @@ pub fn order_total(unit_price_cents: i64, quantity: i32) -> Option<i64> {
     unit_price_cents.checked_mul(i64::from(quantity))
 }
 
+/// The Stripe commission a CARD order passes through to the buyer (Option A:
+/// true gross-up, rounded UP to the nearest whole currency unit).
+///
+/// Why a gross-up instead of a sticker surcharge: the commission is charged on
+/// the amount actually taken, so if we added a fee computed from the subtotal,
+/// the buyer would pay a total whose commission still eats into our net. The
+/// fee we must add is the `f` that satisfies
+///
+/// ```text
+///     subtotal = (subtotal + f) - fee_bps% * (subtotal + f) - fixed
+/// ```
+/// which solves to `gross = (subtotal + fixed) * 10_000 / (10_000 - fee_bps)`;
+/// the fee is `gross - subtotal`. The final rounding UP to the nearest whole
+/// hundred cents means the buyer never underpays the commission by a fraction
+/// and the storefront never displays a fractional-dollar line.
+///
+/// Every step is integer arithmetic in `i128` (0001 rule: money is never a
+/// float) and every overflow returns `None` — a wrapped total would sell at the
+/// wrong price, so the caller must refuse the order instead.
+///
+/// FPS transfers settle buyer-<->merchant with no gateway commission, a
+/// zero-value cart carries no fee, and a configured 0/0 fee means the operator
+/// turned the pass-through OFF — all three return `Some(0)`.
+pub fn compute_stripe_fee_cents(
+    subtotal_cents: i64,
+    payment_method: &str,
+    fee_bps: i64,
+    fee_fixed_cents: i64,
+) -> Option<i64> {
+    // A negative subtotal/fee is corrupt configuration or corrupt data, and
+    // `fee_bps >= 10_000` (100%) makes the gross-up equation unsolvable.
+    if subtotal_cents < 0 || !(0..10_000).contains(&fee_bps) || fee_fixed_cents < 0 {
+        return None;
+    }
+    if payment_method != "card" || subtotal_cents == 0 || (fee_bps == 0 && fee_fixed_cents == 0) {
+        return Some(0);
+    }
+    let denom = 10_000_i128 - i128::from(fee_bps);
+    let numer =
+        (i128::from(subtotal_cents) + i128::from(fee_fixed_cents)).checked_mul(10_000_i128)?;
+    // Ceiling division: the merchant must never be short a cent of commission.
+    let gross_cents = (numer + denom - 1) / denom;
+    let raw_fee_cents = gross_cents.checked_sub(i128::from(subtotal_cents))?;
+    // Round the fee UP to the next whole currency unit (100 minor units).
+    let rounded_fee_cents = ((raw_fee_cents + 99) / 100) * 100;
+    i64::try_from(rounded_fee_cents).ok()
+}
+
 // ---------------------------------------------------------------------------
 // Order codes
 // ---------------------------------------------------------------------------
@@ -921,7 +990,10 @@ fn parse_signed_webhook(
 // ---------------------------------------------------------------------------
 
 /// Loads the line items for one order (`order_items` table, falling back to
-/// the single-item columns on `orders` if `order_items` is empty).
+/// the single-item columns on `orders` if `order_items` is empty). The
+/// `fallback_total_cents` argument is the per-line GOODS amount, so callers
+/// pass `orders.subtotal_cents` — never `total_cents`, which also carries the
+/// Stripe commission and would misreport the line as goods.
 ///
 /// Every item is enriched with the LIVE product metadata through a
 /// `LEFT JOIN products` that deliberately does NOT filter on `active`: an
@@ -1072,6 +1144,8 @@ struct LockedOrder {
     unit_price_cents: i64,
     payment_method: String,
     status: String,
+    subtotal_cents: i64,
+    payment_fee_cents: i64,
     total_cents: i64,
     currency: String,
     customer_name: String,
@@ -1086,8 +1160,8 @@ async fn lock_order_by_code(
 ) -> Result<Option<LockedOrder>, sqlx::Error> {
     sqlx::query_as::<_, LockedOrder>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
-             payment_method, status, total_cents, currency, customer_name, \
-             customer_email, locale, paid_email_sent_at \
+             payment_method, status, subtotal_cents, payment_fee_cents, total_cents, \
+             currency, customer_name, customer_email, locale, paid_email_sent_at \
          FROM orders WHERE order_code = $1 FOR UPDATE",
     )
     .bind(order_code)
@@ -1101,8 +1175,8 @@ async fn lock_order_by_id(
 ) -> Result<Option<LockedOrder>, sqlx::Error> {
     sqlx::query_as::<_, LockedOrder>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
-             payment_method, status, total_cents, currency, customer_name, \
-             customer_email, locale, paid_email_sent_at \
+             payment_method, status, subtotal_cents, payment_fee_cents, total_cents, \
+             currency, customer_name, customer_email, locale, paid_email_sent_at \
          FROM orders WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -1115,7 +1189,8 @@ async fn load_public_order_tx(
     order_code: &str,
 ) -> Result<Option<PublicOrderStatus>, sqlx::Error> {
     let row = sqlx::query_as::<_, PublicOrderStatusRow>(
-        "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, total_cents, currency, \
+        "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
+             subtotal_cents, payment_fee_cents, total_cents, currency, \
              payment_method, locale, status, fps_reference, expires_at, created_at \
          FROM orders WHERE order_code = $1",
     )
@@ -1133,7 +1208,8 @@ async fn load_public_order_tx(
         &row.product_slug,
         row.quantity,
         row.unit_price_cents,
-        row.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        row.subtotal_cents,
     )
     .await?;
 
@@ -1142,6 +1218,8 @@ async fn load_public_order_tx(
         product_slug: row.product_slug,
         quantity: row.quantity,
         unit_price_cents: row.unit_price_cents,
+        subtotal_cents: row.subtotal_cents,
+        payment_fee_cents: row.payment_fee_cents,
         total_cents: row.total_cents,
         currency: row.currency,
         payment_method: row.payment_method,
@@ -1162,9 +1240,10 @@ async fn load_admin_order(
 ) -> Result<Option<AdminOrder>, sqlx::Error> {
     let row = sqlx::query_as::<_, AdminOrderRow>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
-             total_cents, currency, payment_method, locale, status, customer_name, \
-             customer_email, customer_phone, delivery_address, fps_reference, \
-             paid_email_sent_at, email_last_error, expires_at, created_at, updated_at \
+             subtotal_cents, payment_fee_cents, total_cents, currency, payment_method, \
+             locale, status, customer_name, customer_email, customer_phone, \
+             delivery_address, fps_reference, paid_email_sent_at, email_last_error, \
+             expires_at, created_at, updated_at \
          FROM orders WHERE id = $1",
     )
     .bind(id)
@@ -1181,7 +1260,8 @@ async fn load_admin_order(
         &row.product_slug,
         row.quantity,
         row.unit_price_cents,
-        row.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        row.subtotal_cents,
     )
     .await?;
 
@@ -1192,6 +1272,8 @@ async fn load_admin_order(
         product_slug: row.product_slug,
         quantity: row.quantity,
         unit_price_cents: row.unit_price_cents,
+        subtotal_cents: row.subtotal_cents,
+        payment_fee_cents: row.payment_fee_cents,
         total_cents: row.total_cents,
         currency: row.currency,
         payment_method: row.payment_method,
@@ -1221,6 +1303,8 @@ struct ReservationReplayRow {
     product_slug: String,
     quantity: i32,
     unit_price_cents: i64,
+    subtotal_cents: i64,
+    payment_fee_cents: i64,
     total_cents: i64,
     currency: String,
     payment_method: String,
@@ -1244,8 +1328,8 @@ async fn load_order_response_by_idempotency_key(
     let mut tx = pool.begin().await?;
     let row = sqlx::query_as::<_, ReservationReplayRow>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
-             total_cents, currency, payment_method, locale, status, customer_name, \
-             customer_email, expires_at, created_at \
+             subtotal_cents, payment_fee_cents, total_cents, currency, payment_method, \
+             locale, status, customer_name, customer_email, expires_at, created_at \
          FROM orders WHERE idempotency_key = $1",
     )
     .bind(idempotency_key)
@@ -1261,7 +1345,8 @@ async fn load_order_response_by_idempotency_key(
         &row.product_slug,
         row.quantity,
         row.unit_price_cents,
-        row.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        row.subtotal_cents,
     )
     .await?;
     Ok(Some(OrderResponse {
@@ -1271,6 +1356,8 @@ async fn load_order_response_by_idempotency_key(
         product_slug: row.product_slug,
         quantity: row.quantity,
         unit_price_cents: row.unit_price_cents,
+        subtotal_cents: row.subtotal_cents,
+        payment_fee_cents: row.payment_fee_cents,
         total_cents: row.total_cents,
         currency: row.currency,
         payment_method: row.payment_method,
@@ -1307,6 +1394,60 @@ async fn order_currency(
         },
         None => config::default_currency(),
     })
+}
+
+/// Resolves the Stripe commission configuration new orders are priced with:
+/// `(fee_bps, fee_fixed_cents)`.
+///
+/// CONFIG-01 resolution (override -> env -> code default) with
+/// presence-wins semantics for the two admin-editable settings:
+///
+/// * `payment.stripe_fee_percent` row MISSING -> [`config::default_stripe_fee_bps`]
+///   (env `STRIPE_FEE_PERCENT` / `NEXT_PUBLIC_STRIPE_FEE_PERCENT`, else 340 bps).
+/// * row PRESENT and EMPTY -> the operator's explicit OFF state, i.e. 0 bps.
+///   (Before: the commission was forced on every card order. Now `""` means
+///   the card price equals the FPS price.)
+/// * row PRESENT and well-formed -> that rate.
+/// * row PRESENT but malformed -> warn and fall back to the env/code default
+///   rather than silently charging a rate nobody asked for.
+///
+/// The fixed component follows the identical rule in integer cents.
+async fn order_stripe_fee_config(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<(i64, i64), sqlx::Error> {
+    let percent: Option<String> =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'payment.stripe_fee_percent'")
+            .fetch_optional(&mut **tx)
+            .await?;
+    let fee_bps = match percent {
+        None => config::default_stripe_fee_bps(),
+        Some(value) if value.trim().is_empty() => 0,
+        Some(value) => config::parse_stripe_fee_bps(&value).unwrap_or_else(|| {
+            warn!(
+                value = %value,
+                "settings payment.stripe_fee_percent is not a 0-50 rate; using the default"
+            );
+            config::default_stripe_fee_bps()
+        }),
+    };
+
+    let fixed: Option<String> =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'payment.stripe_fee_fixed'")
+            .fetch_optional(&mut **tx)
+            .await?;
+    let fee_fixed_cents = match fixed {
+        None => config::default_stripe_fee_fixed_cents(),
+        Some(value) if value.trim().is_empty() => 0,
+        Some(value) => config::parse_stripe_fee_fixed_cents(&value).unwrap_or_else(|| {
+            warn!(
+                value = %value,
+                "settings payment.stripe_fee_fixed is not a non-negative amount; using the default"
+            );
+            config::default_stripe_fee_fixed_cents()
+        }),
+    };
+
+    Ok((fee_bps, fee_fixed_cents))
 }
 
 // ---------------------------------------------------------------------------
@@ -1464,7 +1605,10 @@ async fn reserve_once(
     }
 
     let mut resolved_items: Vec<OrderItem> = Vec::with_capacity(requested_items.len());
-    let mut total_cents: i64 = 0;
+    // `subtotal_cents` is the GOODS total (the cart the buyer assembled); the
+    // gateway commission is computed from it and added on top for the
+    // authoritative `total_cents`.
+    let mut subtotal_cents: i64 = 0;
     let mut total_quantity: i32 = 0;
 
     for req_item in &requested_items {
@@ -1493,7 +1637,7 @@ async fn reserve_once(
         }
         let line_total_cents = order_total(product.price_cents, req_item.quantity)
             .ok_or(ReserveFailure::MoneyOverflow)?;
-        total_cents = total_cents
+        subtotal_cents = subtotal_cents
             .checked_add(line_total_cents)
             .ok_or(ReserveFailure::MoneyOverflow)?;
         total_quantity = total_quantity
@@ -1515,6 +1659,26 @@ async fn reserve_once(
         });
     }
 
+    // Stripe commission pass-through (Option A true gross-up, rounded up to
+    // the nearest whole dollar). Resolved INSIDE this transaction so the fee
+    // the buyer is quoted is the fee the settings had at reservation time — a
+    // concurrent admin edit can only affect later orders.
+    let (fee_bps, fee_fixed_cents) = order_stripe_fee_config(&mut tx)
+        .await
+        .map_err(ReserveFailure::Db)?;
+    let payment_fee_cents = compute_stripe_fee_cents(
+        subtotal_cents,
+        &req.payment_method,
+        fee_bps,
+        fee_fixed_cents,
+    )
+    .ok_or(ReserveFailure::MoneyOverflow)?;
+    let total_cents = subtotal_cents
+        .checked_add(payment_fee_cents)
+        .ok_or(ReserveFailure::MoneyOverflow)?;
+
+    // Price-change detection compares the AUTHORITATIVE total the buyer will be
+    // charged (goods + commission), which is what the cart displayed.
     if let Some(expected) = req.expected_total_cents {
         if expected != total_cents {
             return Ok(Err(ReserveRejection::PriceChanged {
@@ -1543,9 +1707,11 @@ async fn reserve_once(
     let order_code = next_order_code();
     let inserted: Result<(i64, DateTime<Utc>), sqlx::Error> = sqlx::query_as(
         "INSERT INTO orders (order_code, product_id, product_slug, quantity, unit_price_cents, \
-             total_cents, currency, payment_method, status, customer_name, customer_email, \
-             customer_phone, delivery_address, expires_at, locale, idempotency_key) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'reserved', $9, $10, $11, $12, $13, $14, $15) \
+             subtotal_cents, payment_fee_cents, total_cents, currency, payment_method, status, \
+             customer_name, customer_email, customer_phone, delivery_address, expires_at, \
+             locale, idempotency_key) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'reserved', $11, $12, $13, $14, $15, \
+             $16, $17) \
          RETURNING id, created_at",
     )
     .bind(&order_code)
@@ -1553,6 +1719,8 @@ async fn reserve_once(
     .bind(&primary.product_slug)
     .bind(total_quantity)
     .bind(primary.unit_price_cents)
+    .bind(subtotal_cents)
+    .bind(payment_fee_cents)
     .bind(total_cents)
     .bind(&currency)
     .bind(&req.payment_method)
@@ -1616,6 +1784,8 @@ async fn reserve_once(
         product_slug: primary.product_slug.clone(),
         quantity: total_quantity,
         unit_price_cents: primary.unit_price_cents,
+        subtotal_cents,
+        payment_fee_cents,
         total_cents,
         currency,
         payment_method: req.payment_method.clone(),
@@ -1766,7 +1936,8 @@ pub async fn stripe_webhook(
                 &order.product_slug,
                 order.quantity,
                 order.unit_price_cents,
-                order.total_cents,
+                // The fallback line total is the GOODS line, never goods + commission.
+                order.subtotal_cents,
             )
             .await
             .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -1806,6 +1977,11 @@ pub async fn stripe_webhook(
             order_code = %order.order_code,
             status = new_status,
             event_id = %payload.event_id,
+            // Settlement audit trail: the verified gateway amount (which the
+            // check above proved equals `total_cents`) and the goods/commission
+            // split that explains it.
+            subtotal_cents = order.subtotal_cents,
+            payment_fee_cents = order.payment_fee_cents,
             "stripe webhook applied"
         );
     }
@@ -1849,9 +2025,10 @@ pub async fn list_orders(
         .map_err(|e| state::database_unavailable("failed to open orders list", &e))?;
     let rows = sqlx::query_as::<_, AdminOrderRow>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
-             total_cents, currency, payment_method, locale, status, customer_name, \
-             customer_email, customer_phone, delivery_address, fps_reference, \
-             paid_email_sent_at, email_last_error, expires_at, created_at, updated_at \
+             subtotal_cents, payment_fee_cents, total_cents, currency, payment_method, \
+             locale, status, customer_name, customer_email, customer_phone, \
+             delivery_address, fps_reference, paid_email_sent_at, email_last_error, \
+             expires_at, created_at, updated_at \
          FROM orders ORDER BY created_at DESC, id DESC LIMIT 200",
     )
     .fetch_all(&mut *tx)
@@ -1867,7 +2044,9 @@ pub async fn list_orders(
             &row.product_slug,
             row.quantity,
             row.unit_price_cents,
-            row.total_cents,
+            // The fallback line total is the GOODS line, never goods +
+            // commission.
+            row.subtotal_cents,
         )
         .await
         .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -1878,6 +2057,8 @@ pub async fn list_orders(
             product_slug: row.product_slug,
             quantity: row.quantity,
             unit_price_cents: row.unit_price_cents,
+            subtotal_cents: row.subtotal_cents,
+            payment_fee_cents: row.payment_fee_cents,
             total_cents: row.total_cents,
             currency: row.currency,
             payment_method: row.payment_method,
@@ -1949,7 +2130,8 @@ pub async fn confirm_fps_order(
                 &order.product_slug,
                 order.quantity,
                 order.unit_price_cents,
-                order.total_cents,
+                // The fallback line total is the GOODS line, never goods + commission.
+                order.subtotal_cents,
             )
             .await
             .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -2036,7 +2218,8 @@ pub async fn release_order(
         &order.product_slug,
         order.quantity,
         order.unit_price_cents,
-        order.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        order.subtotal_cents,
     )
     .await
     .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -2104,7 +2287,8 @@ pub async fn quarantine_return_order(
         &order.product_slug,
         order.quantity,
         order.unit_price_cents,
-        order.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        order.subtotal_cents,
     )
     .await
     .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -2226,7 +2410,8 @@ pub async fn cancel_customer_order(
         &order.product_slug,
         order.quantity,
         order.unit_price_cents,
-        order.total_cents,
+        // The fallback line total is the GOODS line, never goods + commission.
+        order.subtotal_cents,
     )
     .await
     .map_err(|e| state::database_unavailable("failed to load order items", &e))?;
@@ -2822,6 +3007,147 @@ mod tests {
         assert_eq!(order_total(i64::MAX, 2), None);
         assert_eq!(order_total(i64::MAX / 2 + 1, 2), None);
         assert!(order_total(i64::MAX / 16, 16).is_some());
+    }
+
+    // -- Stripe commission pass-through (Option A gross-up) -------------------
+
+    /// The default pass-through rate pair (3.40% + HK$2.35), as the money path
+    /// resolves it from `config` — asserted through the constants so a default
+    /// change is a deliberate, single-place edit.
+    const BPS: i64 = config::DEFAULT_STRIPE_FEE_BPS;
+    const FIXED: i64 = config::DEFAULT_STRIPE_FEE_FIXED_CENTS;
+
+    #[test]
+    fn stripe_fee_grosses_up_and_rounds_up_to_the_whole_dollar() {
+        // Known answers: (subtotal, expected fee, expected total) at the
+        // default 3.40% + HK$2.35 rate, fee rounded UP to the next $1.
+        for (subtotal, fee, total) in [
+            (161_500, 6_000, 167_500),
+            (323_000, 11_700, 334_700),
+            (4_590_000, 161_800, 4_751_800),
+        ] {
+            assert_eq!(
+                compute_stripe_fee_cents(subtotal, "card", BPS, FIXED),
+                Some(fee),
+                "fee for a {subtotal} card order"
+            );
+            assert_eq!(subtotal + fee, total, "total for a {subtotal} card order");
+        }
+    }
+
+    #[test]
+    fn stripe_fee_gross_up_covers_the_commission_on_the_grossed_total() {
+        // The point of a gross-up: the fee collected must be at least the
+        // commission Stripe charges on the amount actually taken, even after
+        // rounding the fee UP (never down).
+        for subtotal in [1_000, 9_999, 161_500, 323_000, 4_590_000, 12_345_678] {
+            let fee = compute_stripe_fee_cents(subtotal, "card", BPS, FIXED).expect("fee");
+            let gross = subtotal + fee;
+            // Stripe's cut on the grossed total, rounded UP to a cent.
+            let commission = (gross * BPS + 9_999) / 10_000 + FIXED;
+            assert!(
+                gross - commission >= subtotal,
+                "subtotal {subtotal}: net {} must stay >= the goods price (fee {fee})",
+                gross - commission
+            );
+            assert_eq!(fee % 100, 0, "the fee must be whole dollars: {fee}");
+        }
+    }
+
+    #[test]
+    fn stripe_fee_is_zero_for_fps_zero_value_and_disabled_fees() {
+        // FPS settles with no gateway commission, so the buyer pays exactly
+        // the subtotal and the card/FPS prices never diverge.
+        assert_eq!(
+            compute_stripe_fee_cents(161_500, "fps", BPS, FIXED),
+            Some(0)
+        );
+        // An unknown method is treated like FPS (it cannot reach here: the
+        // validator only admits card/fps) — defensively fee-free, never free
+        // commission for the store.
+        assert_eq!(
+            compute_stripe_fee_cents(161_500, "paypal", BPS, FIXED),
+            Some(0)
+        );
+        // A zero-value cart carries no fee (and no division by a zero gross).
+        assert_eq!(compute_stripe_fee_cents(0, "card", BPS, FIXED), Some(0));
+        // The operator's explicit OFF state: 0% + 0 fixed means no fee at all.
+        assert_eq!(compute_stripe_fee_cents(161_500, "card", 0, 0), Some(0));
+        // A percentage-only or fixed-only configuration still charges.
+        assert!(compute_stripe_fee_cents(161_500, "card", 0, FIXED).unwrap() > 0);
+        assert!(compute_stripe_fee_cents(161_500, "card", BPS, 0).unwrap() > 0);
+    }
+
+    #[test]
+    fn stripe_fee_never_under_charges_a_one_cent_order() {
+        // Even the smallest possible card order rounds the fee UP to a whole
+        // dollar, so a 1-cent cart carries a 100-cent fee instead of the
+        // unrepresentable 0.03 cent.
+        // (gross = ceil(236 * 10000 / 9660) = 245 -> raw fee 244 -> HK$3.00)
+        assert_eq!(compute_stripe_fee_cents(1, "card", BPS, FIXED), Some(300));
+        assert_eq!(
+            compute_stripe_fee_cents(1, "card", 1_000, 0),
+            Some(100),
+            "10% of 1 cent still rounds up to a whole dollar"
+        );
+    }
+
+    #[test]
+    fn stripe_fee_refuses_impossible_configuration_and_overflow() {
+        // Corrupt configuration is never charged as a negative discount, and a
+        // 100%+ rate makes the gross-up equation unsolvable.
+        assert_eq!(compute_stripe_fee_cents(-1, "card", BPS, FIXED), None);
+        assert_eq!(compute_stripe_fee_cents(161_500, "card", -1, FIXED), None);
+        assert_eq!(compute_stripe_fee_cents(161_500, "card", 10_000, 0), None);
+        assert_eq!(compute_stripe_fee_cents(161_500, "card", 20_000, 0), None);
+        assert_eq!(compute_stripe_fee_cents(161_500, "card", BPS, -1), None);
+        // Overflow: a wrapped fee would sell at the wrong price. The
+        // intermediate math is i128, so the only overflow left is the result
+        // not fitting back into i64 — which must be refused, never truncated.
+        // The GROSS may exceed i64 (i128 carries it) while the FEE itself
+        // still fits: refuse only what cannot be represented.
+        assert!(
+            compute_stripe_fee_cents(i64::MAX, "card", BPS, FIXED).is_some(),
+            "a 3.5% fee on i64::MAX still fits in i64"
+        );
+        assert_eq!(
+            compute_stripe_fee_cents(i64::MAX, "card", 9_999, 0),
+            None,
+            "a 99.99% fee on i64::MAX overflows the i64 cent range"
+        );
+        assert_eq!(
+            compute_stripe_fee_cents(i64::MAX / 2, "card", 9_999, 0),
+            None,
+            "a 99.99% fee on a huge subtotal exceeds the i64 cent range"
+        );
+        assert!(
+            compute_stripe_fee_cents(i64::MAX / 4, "card", BPS, FIXED).is_some(),
+            "a fee that still fits in i64 must be returned, not refused"
+        );
+    }
+
+    #[test]
+    fn stripe_fee_preserves_the_total_invariant() {
+        // The 0011 storage invariant is `total_cents = subtotal_cents +
+        // payment_fee_cents` with both parts non-negative: the fee can only
+        // ADD, and only a card order can add a whole-dollar amount.
+        for (subtotal, method, expected_fee) in [
+            (0, "card", 0),
+            (0, "fps", 0),
+            (999, "fps", 0),
+            (161_500, "fps", 0),
+        ] {
+            let fee = compute_stripe_fee_cents(subtotal, method, BPS, FIXED).expect("fee");
+            assert_eq!(fee, expected_fee, "{subtotal}/{method}");
+        }
+        for subtotal in [1, 999, 161_500, 4_590_000] {
+            let fee = compute_stripe_fee_cents(subtotal, "card", BPS, FIXED).expect("fee");
+            assert!(fee >= 0 && fee % 100 == 0, "card fee {fee} for {subtotal}");
+            assert!(
+                subtotal + fee > subtotal,
+                "a card order total must carry the fee"
+            );
+        }
     }
 
     // -- order codes ----------------------------------------------------------

@@ -120,9 +120,19 @@ withAskPass((childEnv) => {
       path.join(repoRoot, "api/migrations/0010_seed_configurable_ui_copy.sql"),
       "utf8",
     );
+    // The Stripe commission pass-through split (0011) is applied in the SAME
+    // session so a reset database carries `subtotal_cents` /
+    // `payment_fee_cents` / the `total = subtotal + fee` CHECK and the 5 new
+    // checkout fee copy keys (10 rows). It is idempotent column DDL + an
+    // `ON CONFLICT DO NOTHING` seed, so re-running is a no-op.
+    const stripeFeeMigration = fs.readFileSync(
+      path.join(repoRoot, "api/migrations/0011_stripe_fee_passthrough.sql"),
+      "utf8",
+    );
     const sql = [
       copyCleanupMigration,
       uiCopySeedMigration,
+      stripeFeeMigration,
       "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
       "DELETE FROM products WHERE id > 8;",
       "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-beige';",
@@ -178,6 +188,15 @@ withAskPass((childEnv) => {
       //     wins over the seed.
       "echo '[vps-hook] Applying idempotent migration 0010 (configurable UI copy seed)...'",
       "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0010_seed_configurable_ui_copy.sql",
+      // 2d. Stripe commission pass-through (0011): adds `subtotal_cents` /
+      //     `payment_fee_cents` to `orders`, back-fills legacy rows with
+      //     fee = 0 (never invent a fee the buyer was not charged), installs
+      //     the `total = subtotal + fee` CHECK and seeds the 5 new checkout
+      //     fee copy keys. Idempotent: `ADD COLUMN IF NOT EXISTS`, a guarded
+      //     back-fill, a drop-then-add constraint and an `ON CONFLICT DO
+      //     NOTHING` seed. Applied on EVERY deploy, exactly like 0008..0010.
+      "echo '[vps-hook] Applying idempotent migration 0011 (stripe fee pass-through)...'",
+      "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0011_stripe_fee_passthrough.sql",
       // 3. Preserve operator photo uploads (G18): pull whatever the existing
       //    web container has at /app/public/uploads (container filesystem on a
       //    pre-volume deployment, the volume itself otherwise) into a staging

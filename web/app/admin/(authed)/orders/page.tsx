@@ -21,6 +21,8 @@ interface AdminOrderRow {
   product_slug: string;
   quantity: number;
   unit_price_cents: number;
+  subtotal_cents?: number;
+  payment_fee_cents?: number;
   total_cents: number;
   currency: string;
   payment_method: string;
@@ -180,7 +182,19 @@ export default async function AdminOrdersPage({
                     )}
                   </td>
                   <td className="tabular-nums px-4 py-3 font-medium">
-                    {formatMoney(row.total_cents, row.currency)}
+                    <div>{formatMoney(row.total_cents, row.currency)}</div>
+                    {(row.payment_fee_cents ?? 0) > 0 && (
+                      <div className="mt-1 text-[11px] font-normal text-[var(--text-secondary)]">
+                        Sub:{" "}
+                        {formatMoney(
+                          row.subtotal_cents ??
+                            row.total_cents - (row.payment_fee_cents ?? 0),
+                          row.currency,
+                        )}{" "}
+                        + Stripe Fee:{" "}
+                        {formatMoney(row.payment_fee_cents ?? 0, row.currency)}
+                      </div>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span className="mr-2 uppercase text-xs text-[var(--text-secondary)]">

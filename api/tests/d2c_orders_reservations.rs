@@ -114,6 +114,72 @@ const FPS_REFERENCE: &str = "FPS-REF-0001-TEST";
 /// Fixed test signing key (>= `config::MIN_STRIPE_WEBHOOK_SECRET_BYTES`).
 const WEBHOOK_SECRET: &str = "d2c-orders-stripe-secret-0123456789abcdef";
 
+/// The SHIPPED Stripe card commission defaults the money path resolves when no
+/// `payment.stripe_fee_percent` / `payment.stripe_fee_fixed` override exists
+/// and no env knob is set (3.40% + HK$2.35). Kept as literals here so the
+/// expectations below read like the production contract; mirrored from
+/// `config::DEFAULT_STRIPE_FEE_BPS` / `DEFAULT_STRIPE_FEE_FIXED_CENTS`.
+const CARD_FEE_BPS: i64 = 340;
+const CARD_FEE_FIXED_CENTS: i64 = 235;
+
+/// The pass-through fee the API must charge a CARD order for `subtotal_cents`
+/// at the shipped default rate (Option A true gross-up, rounded UP to the
+/// nearest whole dollar) — computed through the SAME pure function the money
+/// path uses, so the expectation can never drift from the implementation.
+fn card_fee_cents(subtotal_cents: i64) -> i64 {
+    orders::compute_stripe_fee_cents(subtotal_cents, "card", CARD_FEE_BPS, CARD_FEE_FIXED_CENTS)
+        .expect("the shipped fee rate must be computable")
+}
+
+/// Pins the three response fields against the documented contract:
+/// `subtotal_cents` (goods), `payment_fee_cents` (commission) and
+/// `total_cents = subtotal + fee`.
+fn assert_money_split(order: &Value, subtotal_cents: i64, fee_cents: i64) {
+    assert_eq!(
+        order["subtotal_cents"],
+        json!(subtotal_cents),
+        "subtotal_cents (goods) in {order}"
+    );
+    assert_eq!(
+        order["payment_fee_cents"],
+        json!(fee_cents),
+        "payment_fee_cents (Stripe commission) in {order}"
+    );
+    assert_eq!(
+        order["total_cents"],
+        json!(subtotal_cents + fee_cents),
+        "total_cents must be subtotal + fee in {order}"
+    );
+}
+
+/// Writes one `settings` override (the CONFIG-01 live-configuration path the
+/// order path reads inside its transaction). An empty `value` is the explicit
+/// OFF state (presence-wins), not "delete the row".
+fn set_setting(db: &ScratchDb, key: &str, value: &str) {
+    db.block_on(async {
+        sqlx::query(
+            "INSERT INTO settings (key, value) VALUES ($1, $2) \
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+        )
+        .bind(key)
+        .bind(value)
+        .execute(db.pool())
+        .await
+        .unwrap_or_else(|e| panic!("settings write failed for {key}: {e}"));
+    });
+}
+
+/// Removes a `settings` override so the env/code default applies again.
+fn clear_setting(db: &ScratchDb, key: &str) {
+    db.block_on(async {
+        sqlx::query("DELETE FROM settings WHERE key = $1")
+            .bind(key)
+            .execute(db.pool())
+            .await
+            .unwrap_or_else(|e| panic!("settings delete failed for {key}: {e}"));
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Boot / request helpers
 // ---------------------------------------------------------------------------
@@ -475,7 +541,11 @@ fn reservation_reserves_stock_atomically_and_refuses_oversell() {
     assert_eq!(status, StatusCode::OK, "{response}");
     let order: Value = serde_json::from_str(&response).expect("reservation response must be JSON");
     assert_eq!(order["unit_price_cents"], json!(161_500));
-    assert_eq!(order["total_cents"], json!(161_500));
+    // Stripe commission pass-through (Option A): the goods total is 161500, the
+    // card fee is grossed up and rounded UP to 6,000 (HK$60), so the buyer is
+    // charged 167,500 — the amount the gateway event must match.
+    assert_money_split(&order, 161_500, 6_000);
+    assert_eq!(card_fee_cents(161_500), 6_000, "shipped default rate");
     assert_eq!(order["quantity"], json!(1));
     assert_eq!(order["product_slug"], json!(RESERVE_SLUG));
     assert_eq!(order["status"], json!("reserved"));
@@ -533,8 +603,10 @@ fn reservation_reserves_stock_atomically_and_refuses_oversell() {
         "a refused order reserves nothing"
     );
 
+    // An FPS reservation carries NO commission: subtotal == total, so the
+    // card/FPS choice is the only price difference the buyer sees.
     let second = reserve(&db, &router, RESERVE_SLUG, 1, "fps");
-    assert_eq!(second["total_cents"], json!(161_500));
+    assert_money_split(&second, 161_500, 0);
     assert_eq!(stock(&db, RESERVE_SLUG), (2, 2, 0));
 
     let (status, body) = call(
@@ -643,7 +715,10 @@ fn stripe_webhook_settles_a_reservation_once_and_replays_are_no_ops() {
         .to_string();
     let total_cents = order["total_cents"].as_i64().expect("total_cents");
     let currency = order["currency"].as_str().expect("currency").to_string();
-    assert_eq!(total_cents, 323_000); // 161500 x 2, computed server-side
+    // 161500 x 2 goods = 323000, plus the grossed-up card fee 11,700.
+    assert_eq!(total_cents, 334_700);
+    assert_money_split(&order, 323_000, 11_700);
+    assert_eq!(card_fee_cents(323_000), 11_700, "shipped default rate");
     assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
 
     // A body modified under a valid signature is forged: exact 401, and the
@@ -655,7 +730,7 @@ fn stripe_webhook_settles_a_reservation_once_and_replays_are_no_ops() {
         signed.as_bytes(),
     );
     arm_webhook_secret();
-    let tampered = signed.replace("\"amount_cents\":323000", "\"amount_cents\":1");
+    let tampered = signed.replace("\"amount_cents\":334700", "\"amount_cents\":1");
     let (status, body) = call(&db, &router, webhook_request(&tampered, &signature));
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     assert_eq!(body, INVALID_SIGNATURE_401);
@@ -1106,10 +1181,14 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
         ("ph-3-2-table-chrome", 1, 1_037_000_i64),
         ("ph-1-1-piano-table-limited", 1, 1_079_500_i64),
     ];
-    let expected_total_cents: i64 = all_skus
+    let expected_subtotal_cents: i64 = all_skus
         .iter()
         .map(|(_, qty, price)| i64::from(*qty) * *price)
         .sum();
+    // The 8-SKU cart is a CARD order, so the commission is grossed up on the
+    // whole basket and rounded UP to the nearest dollar.
+    let expected_fee_cents = card_fee_cents(expected_subtotal_cents);
+    let expected_total_cents = expected_subtotal_cents + expected_fee_cents;
     let expected_total_qty: i32 = all_skus.iter().map(|(_, qty, _)| *qty).sum();
 
     let items_json: Vec<Value> = all_skus
@@ -1134,7 +1213,10 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
     );
     assert_eq!(status, StatusCode::OK, "{resp_body}");
     let order: Value = serde_json::from_str(&resp_body).expect("must be JSON");
-    assert_eq!(order["total_cents"], json!(expected_total_cents));
+    assert_money_split(&order, expected_subtotal_cents, expected_fee_cents);
+    assert_eq!(expected_subtotal_cents, 4_590_000);
+    assert_eq!(expected_fee_cents, 161_800);
+    assert_eq!(expected_total_cents, 4_751_800);
     assert_eq!(order["quantity"], json!(expected_total_qty));
     assert_eq!(order["items"].as_array().unwrap().len(), 8);
 
@@ -1195,6 +1277,297 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
     assert_eq!(status, StatusCode::OK, "{rel_body}");
     assert_eq!(stock(&db, "panthella-160-v3-beige"), (1, 0, 0));
     assert_eq!(stock(&db, "ph-2-1-table-chrome"), (1, 0, 0));
+}
+
+// ---------------------------------------------------------------------------
+// 7b. Stripe commission pass-through (Option A true gross-up)
+// ---------------------------------------------------------------------------
+
+/// Reserves a card/FPS order through the API, pins its money split, then
+/// RELEASES it through the admin surface so the next probe starts from the
+/// same stock state (the seeded SKUs hold only a handful of units each).
+fn reserve_check_and_release(
+    db: &ScratchDb,
+    router: &Router,
+    cookie: &str,
+    slug: &str,
+    payment_method: &str,
+    subtotal_cents: i64,
+    fee_cents: i64,
+) -> Value {
+    let order = reserve(db, router, slug, 1, payment_method);
+    assert_money_split(&order, subtotal_cents, fee_cents);
+    let id = order["id"].as_i64().expect("id");
+    let (status, body) = admin_call(
+        db,
+        router,
+        cookie,
+        Method::POST,
+        &format!("/api/admin/orders/{id}/release"),
+        "",
+    );
+    assert_eq!(status, StatusCode::OK, "release of order {id}: {body}");
+    order
+}
+
+/// The whole pass-through contract against the scratch database:
+///
+/// (a) Card vs FPS money split (`subtotal_cents`, `payment_fee_cents`,
+///     `total_cents`) on `POST /api/orders/reserve`, `GET /api/orders/{code}`
+///     and `GET /api/admin/orders`, plus the row itself in Postgres.
+/// (b) Live `settings` overrides (`payment.stripe_fee_percent` /
+///     `payment.stripe_fee_fixed`) taking effect on the NEXT reservation with
+///     no restart, including the explicit OFF state (`""` -> 0 fee) and a
+///     percentage-only / fixed-only configuration.
+/// (c) `expected_total_cents` refusing a cart whose expected total is the
+///     subtotal without the fee (409), so a client can never under-pay the
+///     grossed-up total by sending a stale figure — and accepting the correct
+///     total.
+/// (d) Stripe settlement requiring the GROSSED total: an event carrying the
+///     subtotal alone is a 400 and writes no `payment_events` row, while the
+///     grossed total settles the order exactly once.
+#[test]
+fn stripe_fee_passthrough_splits_the_total_on_every_surface_and_follows_settings() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_stripe_fee_passthrough");
+    db.apply_migrations();
+    let (router, cookie) = boot_orders(&db);
+
+    // The probe SKU: 5 units @ 161500 (0003 seed).
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 0, 0));
+
+    // -- (a) Card vs FPS on all three read surfaces ------------------------
+    let card = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    assert_money_split(&card, 161_500, 6_000);
+    let card_code = card["order_code"].as_str().expect("order_code").to_string();
+    let card_id = card["id"].as_i64().expect("id");
+    let currency = card["currency"].as_str().expect("currency").to_string();
+
+    // The row itself carries the same split (the DB is the truth, and 0011's
+    // CHECK constraint refuses any row where total != subtotal + fee).
+    let row: (i64, i64, i64) = db.block_on(async {
+        sqlx::query_as(
+            "SELECT subtotal_cents, payment_fee_cents, total_cents \
+             FROM orders WHERE id = $1",
+        )
+        .bind(card_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("orders split read failed")
+    });
+    assert_eq!(
+        row,
+        (161_500, 6_000, 167_500),
+        "the persisted order must carry goods + commission = total"
+    );
+
+    // Public status read: the buyer sees the same three amounts.
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::GET, &format!("/api/orders/{card_code}"), ""),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let public: Value = serde_json::from_str(&body).expect("public status must be JSON");
+    assert_money_split(&public, 161_500, 6_000);
+
+    // Admin console list: the operator sees the commission line too.
+    let (status, body) = admin_call(&db, &router, &cookie, Method::GET, "/api/admin/orders", "");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let listed: Value = serde_json::from_str(&body).expect("admin orders must be JSON");
+    let admin_order = listed
+        .as_array()
+        .expect("admin orders must be a list")
+        .iter()
+        .find(|row| row["order_code"] == json!(card_code))
+        .unwrap_or_else(|| panic!("admin orders must include {card_code}: {body}"));
+    assert_money_split(admin_order, 161_500, 6_000);
+
+    // FPS: no gateway commission, so the buyer pays exactly the subtotal and
+    // the two methods differ ONLY by the pass-through fee.
+    let fps = reserve(&db, &router, WEBHOOK_SLUG, 1, "fps");
+    assert_money_split(&fps, 161_500, 0);
+    assert_eq!(
+        fps["total_cents"].as_i64().expect("total"),
+        card["subtotal_cents"].as_i64().expect("subtotal"),
+        "an FPS order must cost exactly what the card order's goods cost"
+    );
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
+
+    // -- (b) Live settings overrides (each probe releases its hold) --------
+    // Percentage only (5%, no fixed component): 161500 -> gross 170000.
+    set_setting(&db, "payment.stripe_fee_percent", "5");
+    set_setting(&db, "payment.stripe_fee_fixed", "");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 8_500);
+
+    // A two-decimal rate stays integer basis points (3.45% -> 345 bps).
+    set_setting(&db, "payment.stripe_fee_percent", "3.45");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 5_800);
+
+    // Fixed only (0% + HK$2.35): the gross-up rounds the fee UP to HK$3.00.
+    set_setting(&db, "payment.stripe_fee_percent", "");
+    set_setting(&db, "payment.stripe_fee_fixed", "2.35");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 300);
+
+    // The explicit OFF state (CONFIG-01 presence-wins): both keys empty means
+    // the card order costs exactly the subtotal — no fee, no silent surcharge.
+    set_setting(&db, "payment.stripe_fee_fixed", "");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 0);
+
+    // Removing the overrides restores the shipped default rate (override ->
+    // env -> code default), and an FPS order under the live fee is STILL free.
+    clear_setting(&db, "payment.stripe_fee_percent");
+    clear_setting(&db, "payment.stripe_fee_fixed");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 6_000);
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "fps", 161_500, 0);
+
+    // A malformed override never prices an order at a nonsense rate: it falls
+    // back to the default instead of charging (or refunding) garbage.
+    set_setting(&db, "payment.stripe_fee_percent", "not-a-rate");
+    reserve_check_and_release(&db, &router, &cookie, WEBHOOK_SLUG, "card", 161_500, 6_000);
+    clear_setting(&db, "payment.stripe_fee_percent");
+
+    // -- (c) expected_total_cents compares the GROSSED total ---------------
+    let (status, body) = admin_call(
+        &db,
+        &router,
+        &cookie,
+        Method::POST,
+        &format!("/api/admin/orders/{card_id}/release"),
+        "",
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let fps_id = fps["id"].as_i64().expect("id");
+    let (status, body) = admin_call(
+        &db,
+        &router,
+        &cookie,
+        Method::POST,
+        &format!("/api/admin/orders/{fps_id}/release"),
+        "",
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 0, 0));
+
+    // A client that sends the SUBTOTAL for a CARD cart is out of date: the
+    // authoritative total carries the fee, so the reservation is refused.
+    let mut stale_body: Value =
+        serde_json::from_str(&reserve_body(WEBHOOK_SLUG, 1, "card")).expect("reserve body");
+    stale_body["expected_total_cents"] = json!(161_500);
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::POST, "/api/orders/reserve", &stale_body.to_string()),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        body,
+        r#"{"error":"price updated since items were added to cart — please review updated total"}"#
+    );
+    assert_eq!(
+        stock(&db, WEBHOOK_SLUG),
+        (5, 0, 0),
+        "a refused reservation must not hold stock"
+    );
+
+    // The correct total is accepted — and on an FPS cart that total IS the
+    // subtotal, so the same figure passes where the method carries no fee.
+    let mut fps_body: Value =
+        serde_json::from_str(&reserve_body(WEBHOOK_SLUG, 1, "fps")).expect("reserve body");
+    fps_body["expected_total_cents"] = json!(161_500);
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::POST, "/api/orders/reserve", &fps_body.to_string()),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let accepted: Value = serde_json::from_str(&body).expect("accepted reservation must be JSON");
+    assert_money_split(&accepted, 161_500, 0);
+    let accepted_id = accepted["id"].as_i64().expect("id");
+    let (status, body) = admin_call(
+        &db,
+        &router,
+        &cookie,
+        Method::POST,
+        &format!("/api/admin/orders/{accepted_id}/release"),
+        "",
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // -- (d) Settlement requires the GROSSED total ------------------------
+    let mut settle_body: Value =
+        serde_json::from_str(&reserve_body(WEBHOOK_SLUG, 1, "card")).expect("reserve body");
+    settle_body["expected_total_cents"] = json!(167_500);
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            "/api/orders/reserve",
+            &settle_body.to_string(),
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let settle: Value = serde_json::from_str(&body).expect("settle reservation must be JSON");
+    assert_money_split(&settle, 161_500, 6_000);
+    let settle_code = settle["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    let events_before = payment_event_count(&db);
+
+    // The SUBTOTAL alone is not the amount charged: refused, nothing recorded.
+    let (status, body) = stripe_event(
+        &db,
+        &router,
+        "evt_fee_subtotal_only",
+        &settle_code,
+        161_500,
+        &currency,
+    );
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body, PAYMENT_MISMATCH_400);
+    assert_eq!(
+        payment_event_count(&db),
+        events_before,
+        "a fee-less amount must not write a payment_events row"
+    );
+    assert_eq!(order_status(&db, &settle_code), "reserved");
+
+    // The grossed total settles it — exactly once, with one ledger row.
+    let (status, body) = stripe_event(
+        &db,
+        &router,
+        "evt_fee_grossed_total",
+        &settle_code,
+        167_500,
+        &currency,
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let settled: Value = serde_json::from_str(&body).expect("webhook answer must be JSON");
+    assert_eq!(settled["status"], json!("paid"));
+    assert_eq!(settled["idempotent"], json!(false));
+    assert_eq!(order_status(&db, &settle_code), "paid");
+    assert_eq!(
+        payment_event_count(&db),
+        events_before + 1,
+        "exactly one ledger row for the accepted event"
+    );
+    // Replaying the same event is the idempotent no-op the ledger guarantees.
+    let (status, body) = stripe_event(
+        &db,
+        &router,
+        "evt_fee_grossed_total",
+        &settle_code,
+        167_500,
+        &currency,
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let replay: Value = serde_json::from_str(&body).expect("replay answer must be JSON");
+    assert_eq!(replay["idempotent"], json!(true));
+    assert_eq!(payment_event_count(&db), events_before + 1);
 }
 
 // ---------------------------------------------------------------------------

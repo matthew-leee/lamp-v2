@@ -25,6 +25,8 @@ export interface PublicOrderData {
   product_slug: string;
   quantity: number;
   unit_price_cents: number;
+  subtotal_cents?: number;
+  payment_fee_cents?: number;
   total_cents: number;
   currency: string;
   payment_method: string;
@@ -192,6 +194,14 @@ export default function CheckoutSettlementClient({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnSessionId]);
 
+  // PAY-FEE-01: the DB-authoritative subtotal and Stripe commission. Legacy
+  // orders (created before the fee split existed) have no `subtotal_cents`,
+  // so it is derived from the settled total minus the recorded fee.
+  const paymentFeeCents = Number(order.payment_fee_cents ?? 0);
+  const subtotalCents = Number(
+    order.subtotal_cents ?? order.total_cents - paymentFeeCents,
+  );
+
   const orderItems: PublicOrderItemData[] =
     order.items && order.items.length > 0
       ? order.items
@@ -201,7 +211,7 @@ export default function CheckoutSettlementClient({
             product_slug: order.product_slug,
             quantity: order.quantity,
             unit_price_cents: order.unit_price_cents,
-            line_total_cents: order.total_cents,
+            line_total_cents: subtotalCents,
           },
         ];
 
@@ -568,7 +578,47 @@ export default function CheckoutSettlementClient({
                     </div>
                     <div>
                       <dt className="text-[var(--text-secondary)]">
-                        {lang === "zh-HK" ? "已付金額" : "Settled Amount"}
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.subtotal",
+                          ui.checkoutSummarySubtotal,
+                          lang,
+                        )}
+                      </dt>
+                      <dd className="tabular-nums mt-1 font-sans text-sm font-semibold">
+                        {formatMoney(subtotalCents, order.currency)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[var(--text-secondary)]">
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.stripeFee",
+                          ui.checkoutSummaryStripeFee,
+                          lang,
+                        )}
+                      </dt>
+                      <dd className="tabular-nums mt-1 font-sans text-sm font-semibold">
+                        {paymentFeeCents > 0
+                          ? `+${formatMoney(paymentFeeCents, order.currency)}`
+                          : order.payment_method === "fps"
+                            ? resolveLocaleSiteCopy(
+                                siteContent,
+                                "checkout.summary.stripeFeeWaived",
+                                ui.checkoutSummaryStripeFeeWaived,
+                                lang,
+                              )
+                            : formatMoney(0, order.currency)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[var(--text-secondary)]">
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.total",
+                          ui.checkoutSummaryTotal,
+                          lang,
+                        )}
                       </dt>
                       <dd className="tabular-nums mt-1 font-sans text-sm font-semibold">
                         {formatMoney(order.total_cents, order.currency)}
@@ -598,6 +648,74 @@ export default function CheckoutSettlementClient({
             {/* CASE 2: RESERVED + CARD -> Hosted Stripe Checkout or Local Test Card Gateway */}
             {isReserved && order.payment_method === "card" && (
               <div className="no-print mt-8 space-y-6">
+                {/* PAY-FEE-01: while waiting for payment the buyer sees the
+                    exact subtotal, Stripe commission and payable total right
+                    next to the Pay / Open Stripe Checkout controls. */}
+                {/* A `<dl>` may only contain `<dt>`/`<dd>` rows — the
+                    conditional fee notice lives as a sibling `<p>` inside this
+                    wrapper instead, so the markup stays valid HTML. */}
+                <div className="space-y-2 border border-[var(--border-hairline)] bg-[var(--surface-elevated)] p-4 text-xs">
+                  <dl className="space-y-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-[var(--text-secondary)]">
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.subtotal",
+                          ui.checkoutSummarySubtotal,
+                          lang,
+                        )}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {formatMoney(subtotalCents, order.currency)}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3">
+                      <dt className="text-[var(--text-secondary)]">
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.stripeFee",
+                          ui.checkoutSummaryStripeFee,
+                          lang,
+                        )}
+                      </dt>
+                      <dd className="tabular-nums">
+                        {/* This block only renders for a CARD hold, so a fee the
+                            operator turned OFF in /admin/settings is an honest
+                            HK$0 — never the FPS waiver wording. */}
+                        {paymentFeeCents > 0
+                          ? `+${formatMoney(paymentFeeCents, order.currency)}`
+                          : formatMoney(0, order.currency)}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-3 border-t border-[var(--border-hairline)] pt-2">
+                      <dt className="text-xs font-medium uppercase tracking-[0.14em] text-[var(--text-primary)]">
+                        {resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.total",
+                          ui.checkoutSummaryTotal,
+                          lang,
+                        )}
+                      </dt>
+                      <dd className="tabular-nums font-display text-2xl font-semibold">
+                        {formatMoney(order.total_cents, order.currency)}
+                      </dd>
+                    </div>
+                  </dl>
+                  {/* PAY-FEE-01: the disclosure only appears when this order
+                      actually carries a card commission, so a zero-fee card
+                      order never contradicts its HK$0 row. */}
+                  {paymentFeeCents > 0 && (
+                    <p className="border-t border-[var(--border-hairline)] pt-2 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {resolveLocaleSiteCopy(
+                        siteContent,
+                        "checkout.fee.notice",
+                        ui.checkoutFeeNotice,
+                        lang,
+                      )}
+                    </p>
+                  )}
+                </div>
+
                 {stripeRedirectConfigured ? (
                   <div className="border border-[var(--color-glow)] bg-[var(--surface-elevated)] p-5">
                     {paymentError && (
@@ -999,6 +1117,41 @@ export default function CheckoutSettlementClient({
             </div>
 
             <dl className="mt-5 space-y-3 text-xs">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[var(--text-secondary)]">
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.summary.subtotal",
+                    ui.checkoutSummarySubtotal,
+                    lang,
+                  )}
+                </dt>
+                <dd className="tabular-nums">
+                  {formatMoney(subtotalCents, order.currency)}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-[var(--text-secondary)]">
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.summary.stripeFee",
+                    ui.checkoutSummaryStripeFee,
+                    lang,
+                  )}
+                </dt>
+                <dd className="tabular-nums">
+                  {order.payment_method === "card" && paymentFeeCents > 0
+                    ? `+${formatMoney(paymentFeeCents, order.currency)}`
+                    : order.payment_method === "fps"
+                      ? resolveLocaleSiteCopy(
+                          siteContent,
+                          "checkout.summary.stripeFeeWaived",
+                          ui.checkoutSummaryStripeFeeWaived,
+                          lang,
+                        )
+                      : formatMoney(0, order.currency)}
+                </dd>
+              </div>
               <div className="flex justify-between">
                 <dt className="text-[var(--text-secondary)]">
                   {lang === "zh-HK" ? "香港專人送遞" : "Hong Kong Delivery"}
@@ -1031,7 +1184,14 @@ export default function CheckoutSettlementClient({
                 </div>
               )}
               <div className="flex items-baseline justify-between border-t border-[var(--border-hairline)] pt-4 text-sm font-semibold">
-                <dt>{lang === "zh-HK" ? "總計" : "Total"}</dt>
+                <dt>
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "checkout.summary.total",
+                    ui.checkoutSummaryTotal,
+                    lang,
+                  )}
+                </dt>
                 <dd className="tabular-nums font-display text-2xl">
                   {formatMoney(order.total_cents, order.currency)}
                 </dd>

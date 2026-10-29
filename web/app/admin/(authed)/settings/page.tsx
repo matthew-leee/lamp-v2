@@ -98,6 +98,18 @@ const SETTING_DEFS: readonly SettingDef[] = [
     envVar: "NEXT_PUBLIC_FPS_QR_URL",
   },
   {
+    key: "payment.stripe_fee_percent",
+    label: "Stripe Card Commission (%)",
+    hint: "Stripe commission rate transferred to card orders via true gross-up and rounded up to the nearest whole dollar (0–50, up to 2 decimals, default 3.4%). Toggle OFF (or set 0) to waive; Revert restores the default.",
+    envVar: "NEXT_PUBLIC_STRIPE_FEE_PERCENT",
+  },
+  {
+    key: "payment.stripe_fee_fixed",
+    label: "Stripe Fixed Per-Charge Fee (HK$)",
+    hint: "Fixed per-charge Stripe fee in dollars included in the true gross-up calculation (0–10000, up to 2 decimals, default 2.35). Toggle OFF (or set 0) to waive; Revert restores the default.",
+    envVar: "NEXT_PUBLIC_STRIPE_FEE_FIXED",
+  },
+  {
     key: "analytics.ga_measurement_id",
     label: "Google Analytics 4 ID",
     hint: "GA4 Measurement ID (e.g. G-XXXXXXXXXX). Toggle OFF to disable analytics.",
@@ -209,7 +221,7 @@ export default async function AdminSettingsPage({
                   type="submit"
                   name="action"
                   value="save"
-                  className="bg-[var(--text-primary)] px-5 py-2 text-xs font-medium tracking-[0.16em] uppercase text-[var(--surface-page)]"
+                  className="min-h-11 bg-[var(--text-primary)] px-5 py-2 text-xs font-medium tracking-[0.16em] uppercase text-[var(--surface-page)]"
                 >
                   Save Live Override
                 </button>
@@ -218,7 +230,7 @@ export default async function AdminSettingsPage({
                     type="submit"
                     name="action"
                     value="off"
-                    className="border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] hover:border-[var(--color-error)]"
+                    className="min-h-11 border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] hover:border-[var(--color-error)]"
                   >
                     Turn OFF
                   </button>
@@ -228,7 +240,7 @@ export default async function AdminSettingsPage({
                     type="submit"
                     name="action"
                     value="revert"
-                    className="border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)]"
+                    className="min-h-11 border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)]"
                   >
                     Revert to Env Default ({envVal || "unset"})
                   </button>

@@ -28,6 +28,8 @@ export interface ReceiptOrderLike {
   product_slug: string;
   quantity: number;
   unit_price_cents: number;
+  subtotal_cents?: number | null;
+  payment_fee_cents?: number | null;
   total_cents: number;
   currency: string;
   payment_method: string;
@@ -55,7 +57,10 @@ export function buildOrderReceiptEmail(
   catalogue: CatalogueResponse,
   config: ReceiptBrandConfig,
   locale: Locale,
-  opts: { statusOverride?: string } = {},
+  opts: {
+    statusOverride?: string;
+    siteContent?: Record<string, Record<string, string>>;
+  } = {},
 ): { subject: string; html: string } {
   const rawItems: ReceiptOrderItem[] =
     order.items && order.items.length > 0
@@ -102,8 +107,13 @@ export function buildOrderReceiptEmail(
     productSlug: order.product_slug,
     quantity: order.quantity,
     unitPriceCents: order.unit_price_cents,
+    subtotalCents:
+      order.subtotal_cents ??
+      order.total_cents - (order.payment_fee_cents ?? 0),
+    paymentFeeCents: order.payment_fee_cents ?? 0,
     totalCents: order.total_cents,
     currency: order.currency,
+    siteContent: opts.siteContent,
     items: itemSummaries,
     customerName: order.customer_name ?? undefined,
     customerEmail: order.customer_email ?? undefined,

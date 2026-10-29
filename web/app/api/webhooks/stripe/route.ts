@@ -65,8 +65,10 @@ async function sendPaidReceiptIfPending(
         typeof data.locale === "string" && isLocale(data.locale)
           ? data.locale
           : "en";
-      const { catalogue, config } = storefront;
-      const receipt = buildOrderReceiptEmail(order, catalogue, config, locale);
+      const { catalogue, config, siteContent } = storefront;
+      const receipt = buildOrderReceiptEmail(order, catalogue, config, locale, {
+        siteContent,
+      });
       const result = await dispatchTransactionalEmail({
         to: data.customer_email,
         subject: receipt.subject,
