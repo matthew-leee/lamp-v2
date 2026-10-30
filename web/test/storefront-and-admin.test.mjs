@@ -2720,6 +2720,44 @@ test("customer surfaces read the fee config from the storefront context and disc
   }
 });
 
+test("Round-3 Agentation: homepage has zero desktop scrollbar overflow and PDP thumbnails swap main display + sync atmosphere", () => {
+  const home = stripComments(
+    readSource("components/exhibition-home-client.tsx"),
+  );
+  assert.doesNotMatch(
+    home,
+    /100vw-80rem/,
+    "homepage hero stage bleed must use 100cqi (scrollbar-aware inline width) instead of 100vw so desktop vertical scrollbars never cause an x-axis scrollbar",
+  );
+  assert.match(home, /"--page-inline-width":\s*"100cqi"/);
+  assert.match(
+    home,
+    /lg:mr-\[calc\(-1\*max\(2\.5rem,\(var\(--page-inline-width\)-80rem\)\/2\+2\.5rem\)\)\]/,
+  );
+
+  const pdp = stripComments(readSource("components/product-story-client.tsx"));
+  assert.match(
+    pdp,
+    /const preferredAtmospherePhotoIndex = useMemo\(/,
+    "PDP must compute preferredAtmospherePhotoIndex from lit state (Nocturne -> lit photo, Daylight -> daylight photo)",
+  );
+  assert.match(
+    pdp,
+    /setActivePhotoIndex\(preferredAtmospherePhotoIndex\)/,
+    "PDP must sync active display photo when atmosphere toggles between Daylight and Nocturne",
+  );
+  assert.match(
+    pdp,
+    /onClick=\{\(\) => setActivePhotoIndex\(plateIndex\)\}/,
+    "clicking a PDP Bento thumbnail must replace the main display photo instead of opening the full-page lightbox",
+  );
+  assert.match(
+    pdp,
+    /onClick=\{\(\) =>\s*activeHeroPlate\?\.url && openLightbox\(resolvedActivePhotoIndex\)\s*\}/,
+    "clicking the main display photo must open the full-page lightbox at the currently displayed photo",
+  );
+});
+
 test("MEDIA-02: Admin Product Studio manages additional_images with upload, reorder, remove, draft & 0013 deploy hooks", () => {
   const studio = stripComments(
     readSource("components/admin-product-studio-client.tsx"),

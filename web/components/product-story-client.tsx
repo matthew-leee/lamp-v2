@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
@@ -83,6 +83,7 @@ export default function ProductStoryClient({
   } = useStorefront();
   const router = useRouter();
 
+  const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
   const [mobileSlideIndex, setMobileSlideIndex] = useState<number>(0);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
@@ -199,19 +200,22 @@ export default function ProductStoryClient({
   // Deduplicates and filters out blanks so the Daylight cutout, 2700K Nocturne
   // shot, and any operator-uploaded additional gallery photos appear in order
   // with zero mode-switcher buttons or CAD blueprint clutter.
-  const rawGalleryUrls = [
-    product.image_day_url,
-    product.image_lit_url,
-    ...(product.additional_images ?? []),
-  ];
-  const seenGalleryUrls = new Set<string>();
-  const dedupedPhotoUrls: string[] = [];
-  for (const rawUrl of rawGalleryUrls) {
-    const trimmed = (rawUrl ?? "").trim();
-    if (!trimmed || seenGalleryUrls.has(trimmed)) continue;
-    seenGalleryUrls.add(trimmed);
-    dedupedPhotoUrls.push(trimmed);
-  }
+  const dedupedPhotoUrls = useMemo(() => {
+    const rawGalleryUrls = [
+      product.image_day_url,
+      product.image_lit_url,
+      ...(product.additional_images ?? []),
+    ];
+    const seenGalleryUrls = new Set<string>();
+    const urls: string[] = [];
+    for (const rawUrl of rawGalleryUrls) {
+      const trimmed = (rawUrl ?? "").trim();
+      if (!trimmed || seenGalleryUrls.has(trimmed)) continue;
+      seenGalleryUrls.add(trimmed);
+      urls.push(trimmed);
+    }
+    return urls;
+  }, [product.image_day_url, product.image_lit_url, product.additional_images]);
 
   const galleryPlates: Array<{
     id: string;
@@ -229,7 +233,26 @@ export default function ProductStoryClient({
           },
         ];
 
-  const secondaryGalleryPlates = galleryPlates.slice(1);
+  const dayUrlTrimmed = (product.image_day_url ?? "").trim();
+  const litUrlTrimmed = (product.image_lit_url ?? "").trim();
+  const preferredAtmospherePhotoIndex = useMemo(() => {
+    const preferredUrl = lit
+      ? litUrlTrimmed || dayUrlTrimmed
+      : dayUrlTrimmed || litUrlTrimmed;
+    if (!preferredUrl) return 0;
+    const idx = dedupedPhotoUrls.indexOf(preferredUrl);
+    return idx >= 0 ? idx : 0;
+  }, [lit, dayUrlTrimmed, litUrlTrimmed, dedupedPhotoUrls]);
+
+  const resolvedActivePhotoIndex =
+    activePhotoIndex >= 0 && activePhotoIndex < galleryPlates.length
+      ? activePhotoIndex
+      : 0;
+  const activeHeroPlate =
+    galleryPlates[resolvedActivePhotoIndex] ?? galleryPlates[0];
+  const secondaryGalleryPlates = galleryPlates.filter(
+    (_, idx) => idx !== resolvedActivePhotoIndex,
+  );
 
   function openLightbox(index: number) {
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
@@ -238,10 +261,22 @@ export default function ProductStoryClient({
     setLightboxIndex(index);
   }
 
+  // Agentation 1793351817151: when Nocturne 2700K is active (either on entry or
+  // when toggled in the header), the displayed photo automatically switches to
+  // the Nocturne photo by default; when Daylight 5500K is active, it switches
+  // to the Daylight photo by default.
   useEffect(() => {
-    setMobileSlideIndex(0);
+    setActivePhotoIndex(preferredAtmospherePhotoIndex);
+    setMobileSlideIndex(preferredAtmospherePhotoIndex);
     setLightboxIndex(null);
-  }, [product.slug]);
+    const track = mobileGalleryRef.current;
+    if (track && track.clientWidth > 0) {
+      track.scrollTo({
+        left: preferredAtmospherePhotoIndex * track.clientWidth,
+        behavior: "instant" as ScrollBehavior,
+      });
+    }
+  }, [product.slug, preferredAtmospherePhotoIndex]);
 
   const lightboxOpen = lightboxIndex !== null;
 
@@ -515,23 +550,27 @@ export default function ProductStoryClient({
             </div>
           </div>
 
-          {/* Desktop (lg+): Vertical scrollable editorial collage (1 full-width Hero plate + 2-up Bento rows below) */}
+          {/* Desktop (lg+): Main display stage on top (clicking opens full-page
+              lightbox) + clickable thumbnail Bento grid below (clicking a
+              thumbnail replaces the main display image; Agentation 1793351732222) */}
           <div className="hidden lg:block">
             <button
               type="button"
-              onClick={() => galleryPlates[0]?.url && openLightbox(0)}
+              onClick={() =>
+                activeHeroPlate?.url && openLightbox(resolvedActivePhotoIndex)
+              }
               aria-label={
                 lang === "zh-HK"
-                  ? `放大檢視 ${title} 圖片 1 / ${galleryPlates.length}`
-                  : `Zoom ${title} photo 1 of ${galleryPlates.length}`
+                  ? `放大檢視 ${title} 圖片 ${resolvedActivePhotoIndex + 1} / ${galleryPlates.length}`
+                  : `Zoom ${title} photo ${resolvedActivePhotoIndex + 1} of ${galleryPlates.length}`
               }
               className="group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
             >
               <LampStage
                 hue={product.art_hue}
                 variant={product.art_variant}
-                lit={galleryPlates[0]?.url ? false : lit}
-                imageDayUrl={galleryPlates[0]?.url ?? ""}
+                lit={activeHeroPlate?.url ? false : lit}
+                imageDayUrl={activeHeroPlate?.url ?? ""}
                 imageLitUrl=""
                 aspectClass="aspect-[4/3]"
                 altText={title}
@@ -543,19 +582,25 @@ export default function ProductStoryClient({
 
             {secondaryGalleryPlates.length > 0 && (
               <div className="mt-4 hidden lg:grid lg:grid-cols-2 lg:gap-4">
-                {secondaryGalleryPlates.map((plate, idx) => {
-                  const plateIndex = idx + 1;
+                {galleryPlates.map((plate, plateIndex) => {
+                  const isCurrentDisplay =
+                    plateIndex === resolvedActivePhotoIndex;
                   return (
                     <button
                       key={plate.id}
                       type="button"
-                      onClick={() => plate.url && openLightbox(plateIndex)}
+                      aria-pressed={isCurrentDisplay}
+                      onClick={() => setActivePhotoIndex(plateIndex)}
                       aria-label={
                         lang === "zh-HK"
-                          ? `放大檢視 ${title} 圖片 ${plateIndex + 1} / ${galleryPlates.length}`
-                          : `Zoom ${title} photo ${plateIndex + 1} of ${galleryPlates.length}`
+                          ? `切換主圖預覽 ${title} 圖片 ${plateIndex + 1} / ${galleryPlates.length}`
+                          : `Preview ${title} photo ${plateIndex + 1} of ${galleryPlates.length}`
                       }
-                      className="group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
+                      className={`group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left transition-opacity ${
+                        isCurrentDisplay
+                          ? "ring-2 ring-[var(--color-glow)] ring-inset opacity-100"
+                          : "opacity-80 hover:opacity-100"
+                      }`}
                     >
                       <LampStage
                         hue={product.art_hue}

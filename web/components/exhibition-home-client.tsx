@@ -566,7 +566,12 @@ export default function ExhibitionHomeClient({
     );
   };
 
+  const stageBleedStyle = {
+    "--page-inline-width": "100cqi",
+  } as CSSProperties;
+
   return (
+    <div style={{ containerType: "inline-size" }}>
     <div className="mx-auto max-w-7xl px-5 pb-28 sm:px-10">
       {/* Mohd-inspired Asymmetric Hero (demo/mohd-hero, v2 filmstrip).
 
@@ -648,14 +653,17 @@ export default function ExhibitionHomeClient({
               sm:-mx-10`), bleeding to the left viewport edge with the next
               slide peeking in on the right. From `lg:` it becomes the
               right-hand 7-column (`58.33%`, `col-start-6`) stage spanning both
-              rows, bleeding to the right viewport edge and stepped down
+              rows, bleeding to the right viewport edge cleanly via a negative
+              margin-inline-end derived from the anchored filmstrip wrapper
+              (with zero desktop scrollbar x-axis overflow) and stepped down
               (`pt-[clamp(3.75rem,5.4vw,4.85rem)]`, Mohd's ~78px) so line 1 of
               the headline sits on the background above the photo and only the
               end of line 2 steps over the upper-left corner of the photo. */}
           {activeHeroProduct && (
             <div
               data-hero-region="stage"
-              className="order-2 -mx-5 flex min-h-0 flex-col sm:-mx-10 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:mr-[calc(-1*max(2.5rem,(100vw-80rem)/2+2.5rem))] lg:pt-[clamp(3.75rem,5.4vw,4.85rem)]"
+              style={stageBleedStyle}
+              className="order-2 -mx-5 flex min-h-0 flex-col sm:-mx-10 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:mr-[calc(-1*max(2.5rem,(var(--page-inline-width)-80rem)/2+2.5rem))] lg:pt-[clamp(3.75rem,5.4vw,4.85rem)]"
             >
               <div
                 role="group"
@@ -845,6 +853,7 @@ export default function ExhibitionHomeClient({
           );
         })}
       </section>
+    </div>
     </div>
   );
 }
