@@ -423,6 +423,32 @@ test("PDP: the light-studio switcher stacks on tiny phones and keeps 44px rows (
   assertBlockFloor(file, concierge[0], 44, "WhatsApp concierge CTA");
 });
 
+test("PDP: Mohd-inspired editorial river, sticky right purchase panel, and mobile sticky bar", () => {
+  const file = "components/product-story-client.tsx";
+  const source = readSource(file);
+
+  // Desktop 12-col architecture: right column (5/12) spans the 3 left-column
+  // sections (Gallery, Story, Specs) and sticks below `--header-height`.
+  assert.match(
+    source,
+    /lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:sticky lg:top-\[calc\(var\(--header-height\)\+1\.5rem\)\]/,
+    "the purchase panel must span 3 rows on the right and stay sticky on desktop",
+  );
+  assert.match(source, /id="product-story"/, "story section must have #product-story anchor");
+  assert.match(source, /id="product-specs"/, "specs section must have #product-specs anchor");
+  assert.match(source, /href="#product-story"/, "teaser must link to #product-story");
+  assert.match(source, /href="#product-specs"/, "teaser must link to #product-specs");
+
+  // Multi-plate gallery: frameless hero stage + desktop 2-up Bento collage +
+  // mobile horizontal filmstrip ready for N photos.
+  assert.match(source, /const galleryPlates:/, "gallery must be driven by a plate array");
+  assert.match(source, /const secondaryGalleryPlates =/, "desktop Bento collage derives secondary plates");
+  assert.match(source, /hidden lg:grid lg:grid-cols-2 lg:gap-4/, "desktop renders a 2-up Bento collage");
+
+  // Mobile sticky bottom bar docks on `< lg` when the main purchase panel scrolls off.
+  assert.match(source, /showMobileStickyBar && canOpenCheckout/);
+});
+
 test("bag drawer: Escape closes the slide-over and hook order survives the early return (W1-D)", () => {
   const source = readSource("components/bag-drawer.tsx");
   const escapeHandler = source.match(

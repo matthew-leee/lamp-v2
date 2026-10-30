@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
@@ -94,6 +94,8 @@ export default function ProductStoryClient({
   const [deliveryAddress, setDeliveryAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
+  const purchasePanelRef = useRef<HTMLDivElement | null>(null);
 
   // LANG-01: strictly locale-specific copy — a `zh-HK` route must NEVER
   // fall back to English product copy (a missing translation shows the
@@ -147,12 +149,107 @@ export default function ProductStoryClient({
   useEffect(() => {
     setHasPendingAttempt(hasPendingAttemptForSlug(product.slug));
   }, [product.slug]);
+
+  // Observe when the primary purchase panel scrolls above the mobile viewport
+  // so a compact sticky bottom bar keeps the buy action reachable while the
+  // collector reads the Heritage story and Technical Specifications below.
+  useEffect(() => {
+    const updateSticky = () => {
+      const el = purchasePanelRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      setShowMobileStickyBar(rect.bottom < 64);
+    };
+    updateSticky();
+    window.addEventListener("scroll", updateSticky, { passive: true });
+    window.addEventListener("resize", updateSticky);
+    return () => {
+      window.removeEventListener("scroll", updateSticky);
+      window.removeEventListener("resize", updateSticky);
+    };
+  }, []);
+
   const canRecoverPending = isSoldOut && hasPendingAttempt;
   // The express checkout must open and submit when the product is available
   // OR when a pending attempt exists to replay and recover.
   const canOpenCheckout = !isSoldOut || canRecoverPending;
 
   const whatsappHref = buildWhatsAppUrl(whatsappNumber, copy.enquiryMessage);
+
+  const designerCreditLine = [
+    product.brand,
+    product.designer,
+    formatDesignYear(product.design_year, lang),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const designerBadgeLine = [
+    product.designer,
+    formatDesignYear(product.design_year, lang),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  // Multi-plate gallery model (future-proofed for N uploaded product photos):
+  // Builds an ordered array of visual plates so the desktop 2-up Bento collage
+  // and mobile horizontal filmstrip scale seamlessly from 2–3 views today to
+  // an arbitrary N-photo gallery array next session.
+  const hasLitPhoto =
+    product.image_lit_url.trim() !== "" ||
+    (product.image_day_url.trim() === "" && product.art_variant !== "none");
+  const hasScaleTab = product.art_variant !== "none";
+
+  const galleryPlates: Array<{
+    id: string;
+    mode: "photo" | "scale";
+    lit: boolean;
+    code: string;
+    label: BilingualText;
+  }> = [
+    {
+      id: "day",
+      mode: "photo",
+      lit: false,
+      code: "5500K",
+      label: ui.stageModeDay,
+    },
+    ...(hasLitPhoto
+      ? [
+          {
+            id: "night",
+            mode: "photo" as const,
+            lit: true,
+            code: "2700K",
+            label: ui.stageModeNight,
+          },
+        ]
+      : []),
+    ...(hasScaleTab
+      ? [
+          {
+            id: "scale",
+            mode: "scale" as const,
+            lit,
+            code: "1:10 CAD",
+            label: ui.stageModeScale,
+          },
+        ]
+      : []),
+  ];
+
+  const activePlateIndex = Math.max(
+    0,
+    galleryPlates.findIndex((p) =>
+      p.mode === "scale"
+        ? stageMode === "scale"
+        : stageMode === "photo" &&
+          (hasLitPhoto ? p.lit === lit : p.id === "day"),
+    ),
+  );
+  const secondaryGalleryPlates = galleryPlates
+    .map((plate, index) => ({ ...plate, index }))
+    .filter((plate) => plate.index !== activePlateIndex);
 
   // LANG-01: the operator types `design_year` / `light_source` in English; a
   // zh-HK visitor reads them translated (the stored value is untouched).
@@ -265,22 +362,34 @@ export default function ProductStoryClient({
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-5 pb-28 pt-8 sm:px-10">
-      {/* Breadcrumb */}
-      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-4 text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
+    <div className="mx-auto max-w-7xl px-5 pb-32 pt-4 sm:px-10 sm:pt-8">
+      {/* Compact Breadcrumb Bar */}
+      <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3 text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
         <Link
           href={`/${lang}#collection`}
-          className="transition-colors hover:text-[var(--text-primary)]"
+          className="inline-flex min-h-9 items-center transition-colors hover:text-[var(--text-primary)]"
         >
           ← {resolveLocaleSiteCopy(siteContent, "nav.backToCollection", ui.backToCollection, lang)}
         </Link>
+        <span className="hidden text-[11px] tracking-[0.18em] text-[var(--text-secondary)] sm:inline">
+          {designerCreditLine}
+        </span>
       </div>
 
-      {/* Main Two-Column Architecture */}
-      <div className="mt-10 grid items-start gap-12 lg:grid-cols-12 lg:gap-16">
-        {/* Left Column: Sticky 3-Mode Interactive Light Studio */}
-        <div className="lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] lg:col-span-7">
-          <div className="card-exhibition p-4 sm:p-6">
+      {/* Mohd-Inspired Editorial Grid:
+          - Mobile (< lg): single column ordered for thumb conversion:
+            1. Full-bleed Frameless Gallery + Filmstrip
+            2. Collector Decision & Purchase Panel (Title, Teaser, Swatches, Price, Buy CTA)
+            3. Architectural Heritage Story (#product-story)
+            4. Technical Specifications & Concierge (#product-specs)
+          - Desktop (lg:grid-cols-12):
+            - Left Column (7/12): Scrolling visual & editorial river (Gallery Collage -> Story -> Tech Specs)
+            - Right Column (5/12): Sticky Collector Decision & Purchase Panel (`lg:row-span-3 lg:sticky`) */}
+      <div className="mt-5 grid grid-cols-1 items-start gap-y-10 sm:mt-8 lg:grid-cols-12 lg:gap-x-14 lg:gap-y-14">
+        {/* 1. Left Column Top: Frameless Multi-Plate Gallery & Light Studio */}
+        <div className="lg:col-span-7 lg:col-start-1">
+          {/* Primary Hero Stage: edge-to-edge on mobile (-mx-5), frameless on all viewports */}
+          <div className="relative -mx-5 sm:mx-0">
             <LampStage
               hue={product.art_hue}
               variant={product.art_variant}
@@ -289,109 +398,320 @@ export default function ProductStoryClient({
               imageLitUrl={product.image_lit_url}
               dimensionsText={product.dimensions}
               mode={stageMode}
-              aspectClass="aspect-square"
+              aspectClass="aspect-[4/3]"
               altText={title}
+              fit="contain"
+              borderless
               priority
             />
 
-            {/* Light Studio Switcher (hides 2700K when single-photo only, hides Scale when art_variant === "none") */}
-            {(() => {
-              const hasLitPhoto =
-                product.image_lit_url.trim() !== "" ||
-                (product.image_day_url.trim() === "" &&
-                  product.art_variant !== "none");
-              const hasScaleTab = product.art_variant !== "none";
-              if (!hasLitPhoto && !hasScaleTab) return null;
-              return (
-                <div
-                  className={`mt-4 grid gap-2 ${
-                    hasLitPhoto && hasScaleTab
-                      ? "grid-cols-1 min-[380px]:grid-cols-3"
-                      : "grid-cols-1 min-[340px]:grid-cols-2"
+            {/* Quiet archival plate counter (scales naturally from 2-3 views today to N photos) */}
+            {galleryPlates.length > 1 && (
+              <div className="pointer-events-none absolute bottom-3 left-4 z-10 flex items-center gap-2 bg-[var(--surface-glass)] px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)] backdrop-blur-md">
+                <span className="tabular-nums font-medium text-[var(--text-primary)]">
+                  {String(activePlateIndex + 1).padStart(2, "0")} /{" "}
+                  {String(galleryPlates.length).padStart(2, "0")}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>{t(galleryPlates[activePlateIndex]?.label ?? ui.stageModeDay, lang)}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Light Studio Switcher (hides 2700K when single-photo only, hides Scale when art_variant === "none") */}
+          {(() => {
+            if (!hasLitPhoto && !hasScaleTab) return null;
+            return (
+              <div
+                className={`mt-3 grid gap-2 ${
+                  hasLitPhoto && hasScaleTab
+                    ? "grid-cols-1 min-[380px]:grid-cols-3"
+                    : "grid-cols-1 min-[340px]:grid-cols-2"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStageMode("photo");
+                    setLit(false);
+                  }}
+                  aria-pressed={stageMode === "photo" && (!lit || !hasLitPhoto)}
+                  className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
+                    stageMode === "photo" && (!lit || !hasLitPhoto)
+                      ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
+                      : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >
+                  <IntrinsicBilingualSpan text={ui.stageModeDay} lang={lang} />
+                </button>
+
+                {hasLitPhoto && (
                   <button
                     type="button"
                     onClick={() => {
                       setStageMode("photo");
-                      setLit(false);
+                      setLit(true);
                     }}
-                    aria-pressed={stageMode === "photo" && (!lit || !hasLitPhoto)}
-                    className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
-                      stageMode === "photo" && (!lit || !hasLitPhoto)
+                    aria-pressed={stageMode === "photo" && lit}
+                    className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
+                      stageMode === "photo" && lit
+                        ? "border-[var(--color-glow)] bg-[var(--color-glow)] font-semibold text-[var(--text-on-glow)]"
+                        : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <IntrinsicBilingualSpan text={ui.stageModeNight} lang={lang} />
+                  </button>
+                )}
+
+                {hasScaleTab && (
+                  <button
+                    type="button"
+                    onClick={() => setStageMode("scale")}
+                    aria-pressed={stageMode === "scale"}
+                    className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
+                      stageMode === "scale"
                         ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
                         : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     }`}
                   >
-                    <IntrinsicBilingualSpan text={ui.stageModeDay} lang={lang} />
+                    <IntrinsicBilingualSpan text={ui.stageModeScale} lang={lang} />
                   </button>
+                )}
+              </div>
+            );
+          })()}
 
-                  {hasLitPhoto && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setStageMode("photo");
-                        setLit(true);
-                      }}
-                      aria-pressed={stageMode === "photo" && lit}
-                      className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
-                        stageMode === "photo" && lit
-                          ? "border-[var(--color-glow)] bg-[var(--color-glow)] font-semibold text-[var(--text-on-glow)]"
-                          : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <IntrinsicBilingualSpan text={ui.stageModeNight} lang={lang} />
-                    </button>
-                  )}
+          {/* Multi-Plate Gallery Collage:
+              - Mobile/Tablet (< lg): when extra gallery photos (> 3 plates) exist,
+                renders a horizontal swipeable filmstrip (`.reel-x`) so N photos
+                never push the Purchase Panel down on a 1-column screen.
+              - Desktop (lg+): Mohd-inspired 1 + 2 Bento collage — the main stage
+                displays the active plate full-width above, while the remaining
+                plates sit in a frameless 2-column diptych/mosaic below. */}
+          {galleryPlates.length > 3 && (
+            <div
+              className="reel-x mt-3 gap-2.5 lg:hidden"
+              aria-label={lang === "zh-HK" ? "作品影像縮圖" : "Gallery thumbnails"}
+            >
+              {galleryPlates.map((plate, idx) => {
+                const isActive = idx === activePlateIndex;
+                return (
+                  <button
+                    key={plate.id}
+                    type="button"
+                    onClick={() => {
+                      setStageMode(plate.mode);
+                      if (plate.mode === "photo") setLit(plate.lit);
+                    }}
+                    aria-pressed={isActive}
+                    className={`group relative min-h-14 min-w-24 overflow-clip border p-1 text-left transition-colors ${
+                      isActive
+                        ? "border-[var(--text-primary)] bg-[var(--surface-card)]"
+                        : "border-[var(--border-hairline)] bg-[var(--surface-page)] opacity-75 hover:opacity-100"
+                    }`}
+                  >
+                    <LampStage
+                      hue={product.art_hue}
+                      variant={product.art_variant}
+                      lit={plate.lit}
+                      imageDayUrl={product.image_day_url}
+                      imageLitUrl={product.image_lit_url}
+                      dimensionsText={product.dimensions}
+                      mode={plate.mode}
+                      aspectClass="aspect-[4/3]"
+                      fit="contain"
+                      compact
+                      borderless
+                    />
+                    <span className="tabular-nums mt-1 block text-[10px] tracking-[0.12em] uppercase text-[var(--text-secondary)]">
+                      {String(idx + 1).padStart(2, "0")} · {plate.code}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-                  {hasScaleTab && (
-                    <button
-                      type="button"
-                      onClick={() => setStageMode("scale")}
-                      aria-pressed={stageMode === "scale"}
-                      className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.14em] uppercase transition-colors ${
-                        stageMode === "scale"
-                          ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
-                          : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      }`}
-                    >
-                      <IntrinsicBilingualSpan text={ui.stageModeScale} lang={lang} />
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
+          {secondaryGalleryPlates.length > 0 && (
+            <div className="mt-4 hidden lg:grid lg:grid-cols-2 lg:gap-4">
+              {secondaryGalleryPlates.map((plate) => (
+                <button
+                  key={plate.id}
+                  type="button"
+                  onClick={() => {
+                    setStageMode(plate.mode);
+                    if (plate.mode === "photo") setLit(plate.lit);
+                  }}
+                  className="group relative min-h-11 overflow-clip text-left opacity-90 transition-opacity hover:opacity-100"
+                >
+                  <LampStage
+                    hue={product.art_hue}
+                    variant={product.art_variant}
+                    lit={plate.lit}
+                    imageDayUrl={product.image_day_url}
+                    imageLitUrl={product.image_lit_url}
+                    dimensionsText={product.dimensions}
+                    mode={plate.mode}
+                    aspectClass="aspect-[4/3]"
+                    fit="contain"
+                    compact
+                    borderless
+                  />
+                  <div className="flex items-center justify-between bg-[var(--surface-card)] px-3.5 py-2.5 text-[11px] tracking-[0.14em] uppercase text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
+                    <span>{t(plate.label, lang)}</span>
+                    <span className="tabular-nums text-[10px]">
+                      {String(plate.index + 1).padStart(2, "0")} · {plate.code}
+                    </span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* Right Column: Collector Decision, Sibling Models / Swatches & Specs */}
-        <div className="lg:col-span-5">
-          <p className="text-xs tracking-[0.2em] uppercase text-[var(--text-secondary)]">
-            {[
-              product.brand,
-              product.designer,
-              formatDesignYear(product.design_year, lang),
-            ]
-              .filter(Boolean)
-              .join(" · ")}
+        {/* 2. Right Column (Sticky on Desktop, Second on Mobile): Collector Decision & Purchase Panel */}
+        <div
+          ref={purchasePanelRef}
+          className="lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] lg:self-start"
+        >
+          {/* Brand Eyebrow above H1 (Mohd hierarchy) */}
+          <p className="text-xs font-medium tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+            {product.brand}
           </p>
 
           <h1
             lang={htmlLang[lang]}
-            className="mt-2 font-display text-3xl leading-snug text-[var(--text-primary)] sm:text-4xl"
+            className="mt-1.5 font-display text-3xl leading-snug text-[var(--text-primary)] sm:text-4xl"
           >
             {title}
           </h1>
 
-          {/* Price & Live Stock Header */}
-          <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4 border-y border-[var(--border-hairline)] py-5">
+          {/* Designer + Year Architectural Pill below H1 */}
+          {designerBadgeLine !== "" && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 bg-[var(--surface-elevated)] px-3 py-1 text-xs text-[var(--text-secondary)]">
+                <span>{t(ui.specDesigner, lang)}:</span>
+                <strong className="font-medium text-[var(--text-primary)]">
+                  {designerBadgeLine}
+                </strong>
+              </span>
+            </div>
+          )}
+
+          {/* Editorial Teaser + Smooth-Scroll Jump Links ("Read story ↓" / "Tech specs ↓") */}
+          {(localeCopy.heritage || specRows.length > 0) && (
+            <div className="mt-4 border-l-2 border-[var(--border-hairline)] pl-3.5">
+              {localeCopy.heritage && (
+                <p
+                  lang={htmlLang[lang]}
+                  className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)] sm:text-sm"
+                >
+                  {localeCopy.heritage}
+                </p>
+              )}
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs tracking-[0.14em] uppercase">
+                {localeCopy.heritage && (
+                  <a
+                    href="#product-story"
+                    className="inline-flex min-h-9 items-center font-medium text-[var(--text-primary)] underline underline-offset-4 transition-colors hover:text-[var(--color-glow)]"
+                  >
+                    {lang === "zh-HK" ? "閱讀完整介紹 ↓" : "Read full story ↓"}
+                  </a>
+                )}
+                {specRows.length > 0 && (
+                  <a
+                    href="#product-specs"
+                    className="inline-flex min-h-9 items-center text-[var(--text-secondary)] underline underline-offset-4 transition-colors hover:text-[var(--text-primary)]"
+                  >
+                    {lang === "zh-HK" ? "尺寸及規格 ↓" : "Technical specs ↓"}
+                  </a>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Sibling Switcher: Horizontal swipeable visual swatch rail on mobile, wrap on desktop */}
+          {siblings.length > 1 && (
+            <div className="mt-6">
+              <p className="text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
+                {allSameModel
+                  ? resolveLocaleSiteCopy(
+                      siteContent,
+                      "product.colourwaysHeading",
+                      ui.colourwaysHeading,
+                      lang,
+                    )
+                  : resolveLocaleSiteCopy(
+                      siteContent,
+                      "product.seriesModelsHeading",
+                      ui.seriesModelsHeading,
+                      lang,
+                    )}{" "}
+                ({siblings.length})
+              </p>
+              <div className="reel-x mt-2.5 gap-2 sm:flex-wrap sm:overflow-visible">
+                {siblings.map((sib) => {
+                  const sibCopy = sib.content[lang] ?? {};
+                  const sibLabel = allSameModel
+                    ? sibCopy.colourway || sib.model
+                    : formatProductTitle(
+                        sib.model,
+                        sibCopy.model_alt,
+                        sibCopy.colourway,
+                        lang,
+                      );
+                  const isCurrent = sib.slug === product.slug;
+                  const sibThumb =
+                    (lit ? sib.image_lit_url : sib.image_day_url) ||
+                    sib.image_day_url ||
+                    sib.image_lit_url;
+                  return (
+                    <Link
+                      key={sib.slug}
+                      href={`/${lang}/products/${sib.slug}`}
+                      aria-current={isCurrent ? "page" : undefined}
+                      className={`flex min-h-11 items-center gap-2.5 border px-3 py-1.5 text-xs transition-all ${
+                        isCurrent
+                          ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)] font-medium"
+                          : "border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--color-glow)]"
+                      }`}
+                    >
+                      {sibThumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={sibThumb}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="size-7 shrink-0 bg-[var(--surface-stage)] object-contain p-0.5"
+                        />
+                      ) : (
+                        <span
+                          className="inline-block size-2.5 shrink-0 rounded-full border border-black/20"
+                          style={{
+                            backgroundColor: `hsl(${sib.art_hue} 65% 65%)`,
+                          }}
+                        />
+                      )}
+                      <span className="whitespace-nowrap sm:whitespace-normal">
+                        {sibLabel}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Price & Live Stock Header (Placed directly above CTA like Mohd) */}
+          <div className="mt-6 flex flex-wrap items-baseline justify-between gap-4 border-y border-[var(--border-hairline)] py-4">
             <div>
-              <p className="tabular-nums font-sans text-4xl font-semibold tracking-tight text-[var(--text-primary)]">
+              <p className="tabular-nums font-sans text-3xl font-semibold tracking-tight text-[var(--text-primary)] sm:text-4xl">
                 {formatMoney(product.price_cents, currency)}
               </p>
             </div>
 
-            <div className="flex items-center gap-2 border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3.5 py-2 text-xs">
+            <div className="flex items-center gap-2 border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 py-1.5 text-xs">
               <span
                 className={`inline-block size-2 rounded-full ${
                   avail === null
@@ -411,70 +731,12 @@ export default function ProductStoryClient({
             </div>
           </div>
 
-          {/* Sibling Switcher: real colourways vs. other models in the series */}
-          {siblings.length > 1 && (
-            <div className="mt-6">
-              <p className="text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-                {allSameModel
-                  ? resolveLocaleSiteCopy(
-                      siteContent,
-                      "product.colourwaysHeading",
-                      ui.colourwaysHeading,
-                      lang,
-                    )
-                  : resolveLocaleSiteCopy(
-                      siteContent,
-                      "product.seriesModelsHeading",
-                      ui.seriesModelsHeading,
-                      lang,
-                    )}{" "}
-                ({siblings.length})
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {siblings.map((sib) => {
-                  const sibCopy = sib.content[lang] ?? {};
-                  const sibLabel = allSameModel
-                    ? sibCopy.colourway || sib.model
-                    : formatProductTitle(
-                        sib.model,
-                        sibCopy.model_alt,
-                        sibCopy.colourway,
-                        lang,
-                      );
-                  const isCurrent = sib.slug === product.slug;
-                  return (
-                    <Link
-                      key={sib.slug}
-                      href={`/${lang}/products/${sib.slug}`}
-                      aria-current={isCurrent ? "page" : undefined}
-                      className={`flex min-h-11 items-center gap-2 border px-3 py-2 text-xs transition-all ${
-                        isCurrent
-                          ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)] font-medium"
-                          : "border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--color-glow)]"
-                      }`}
-                    >
-                      {allSameModel && (
-                        <span
-                          className="inline-block size-2.5 rounded-full border border-black/20"
-                          style={{
-                            backgroundColor: `hsl(${sib.art_hue} 65% 65%)`,
-                          }}
-                        />
-                      )}
-                      <span>{sibLabel}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
           {/* Purchase & Instant Checkout Controls */}
           {/* `@container`: the quantity stepper and Add to Cart stack or sit
               side-by-side based on THIS panel's own inline width (the PDP grid
               column), not the viewport, so the same markup works in the wide
               7/12 story column and any narrower host layout. */}
-          <div className="@container mt-8 flex flex-col gap-3">
+          <div className="@container mt-6 flex flex-col gap-3">
             {!isSoldOut && (
               <div className="flex flex-col gap-3 @[18rem]:flex-row @[18rem]:items-center">
                 <div className="flex items-center justify-between border border-[var(--border-hairline)] bg-[var(--surface-card)]">
@@ -527,7 +789,7 @@ export default function ProductStoryClient({
                 : `${t(ui.buyNow, lang)} · ${formatMoney(product.price_cents * quantity, currency)}`}
             </button>
 
-            <p className="text-[11px] text-[var(--text-secondary)]">
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
               {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
             </p>
           </div>
@@ -545,7 +807,7 @@ export default function ProductStoryClient({
                 <button
                   type="button"
                   onClick={() => setExpressCheckoutOpen(false)}
-                  className="text-xs text-[var(--text-secondary)] underline"
+                  className="min-h-9 px-2 text-xs text-[var(--text-secondary)] underline"
                 >
                   {lang === "zh-HK" ? "收起" : "Close"}
                 </button>
@@ -760,18 +1022,60 @@ export default function ProductStoryClient({
               </button>
             </form>
           )}
+        </div>
+
+        {/* 3. Left Column Editorial River: Architectural Heritage Story */}
+        {localeCopy.heritage && (
+          <section
+            id="product-story"
+            className="scroll-mt-[calc(var(--header-height)+1.5rem)] border-t border-[var(--border-hairline)] pt-10 lg:col-span-7 lg:col-start-1"
+          >
+            <p className="text-xs tracking-[0.22em] uppercase text-[var(--color-glow)]">
+              {resolveLocaleSiteCopy(
+                siteContent,
+                "product.heritageHeading",
+                ui.specHeritage,
+                lang,
+              )}
+            </p>
+            <h2
+              lang={htmlLang[lang]}
+              className="mt-3 font-display text-2xl leading-snug text-[var(--text-primary)] sm:text-3xl"
+            >
+              {title}
+            </h2>
+            <p
+              lang={htmlLang[lang]}
+              className="mt-4 max-w-3xl text-base leading-relaxed text-[var(--text-primary)] sm:text-lg"
+            >
+              {localeCopy.heritage}
+            </p>
+          </section>
+        )}
+
+        {/* 4. Left Column Editorial River: Technical Specifications, Scale Sheet & Concierge */}
+        <section
+          id="product-specs"
+          className="scroll-mt-[calc(var(--header-height)+1.5rem)] border-t border-[var(--border-hairline)] pt-10 lg:col-span-7 lg:col-start-1"
+        >
+          <p className="text-xs tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+            {lang === "zh-HK" ? "尺寸、光源與技術規格" : "Dimensions & Technical Details"}
+          </p>
 
           {/* Swiss-Grid Architectural Specifications */}
           {specRows.length > 0 && (
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-4 border-t border-[var(--border-hairline)] pt-6">
+            <dl className="mt-6 grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">
               {specRows.map((row) => (
-                <div key={row.label}>
+                <div
+                  key={row.label}
+                  className="border-b border-[var(--border-hairline)] pb-4"
+                >
                   <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                     {row.label}
                   </dt>
                   <dd
                     lang="en"
-                    className="tabular-nums mt-1 text-sm text-[var(--text-primary)]"
+                    className="tabular-nums mt-1.5 text-sm font-medium text-[var(--text-primary)]"
                   >
                     {row.value}
                   </dd>
@@ -784,7 +1088,7 @@ export default function ProductStoryClient({
               removed site-wide (Agentation annotation 1793197570677), so the
               `<dl>` only exists when there is electrical copy to show. */}
           {electricalCopy !== "" && (
-            <dl className="mt-8 space-y-6 border-t border-[var(--border-hairline)] pt-6 text-sm">
+            <dl className="mt-6 space-y-6 border-b border-[var(--border-hairline)] pb-6 text-sm">
               <div>
                 <dt className="text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                   {t(ui.specElectrical, lang)}
@@ -800,38 +1104,62 @@ export default function ProductStoryClient({
           )}
 
           {whatsappHref && (
-            <div className="mt-8 border-t border-[var(--border-hairline)] pt-6">
+            <div className="mt-8 flex flex-col items-start justify-between gap-4 bg-[var(--surface-card)] p-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-xs font-medium tracking-[0.16em] uppercase text-[var(--text-primary)]">
+                  {t(ui.contactEyebrow, lang)}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  {t(ui.contactIntro, lang)}
+                </p>
+              </div>
               <a
                 href={whatsappHref}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-11 items-center border border-[var(--border-hairline)] bg-[var(--surface-card)] px-5 py-3 text-xs tracking-[0.16em] uppercase text-[var(--text-primary)] hover:border-[var(--color-glow)]"
+                className="inline-flex min-h-11 shrink-0 items-center border border-[var(--border-hairline)] bg-[var(--surface-page)] px-5 py-3 text-xs tracking-[0.16em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
               >
                 {t(ui.conciergeCta, lang)} ↗
               </a>
             </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* Below the Fold: Architectural Heritage Story */}
-      {localeCopy.heritage && (
-        <section className="mt-24 border-t border-[var(--border-hairline)] pt-14">
-          <p className="text-xs tracking-[0.22em] uppercase text-[var(--color-glow)]">
-            {resolveLocaleSiteCopy(
-              siteContent,
-              "product.heritageHeading",
-              ui.specHeritage,
-              lang,
-            )}
-          </p>
-          <p
-            lang={htmlLang[lang]}
-            className="mt-5 max-w-4xl font-display text-2xl leading-relaxed text-[var(--text-primary)] sm:text-3xl"
-          >
-            {localeCopy.heritage}
-          </p>
-        </section>
+      {/* Mobile Sticky Bottom Purchase Bar:
+          Appears on phones/tablets (< lg) once the primary Purchase Panel has
+          scrolled above the viewport, keeping Price + Buy CTA pinned while the
+          collector reads the Heritage story and Technical Specifications. */}
+      {showMobileStickyBar && canOpenCheckout && (
+        <div
+          role="region"
+          aria-label={title}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-hairline)] bg-[var(--surface-glass)] px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] backdrop-blur-[20px] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate font-display text-sm text-[var(--text-primary)]">
+                {title}
+              </p>
+              <p className="tabular-nums text-xs font-semibold text-[var(--text-primary)]">
+                {formatMoney(product.price_cents, currency)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setExpressCheckoutOpen(true);
+                purchasePanelRef.current?.scrollIntoView({
+                  behavior: "smooth",
+                  block: "center",
+                });
+              }}
+              className="min-h-11 shrink-0 bg-[var(--text-primary)] px-5 py-2.5 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--surface-page)]"
+            >
+              {t(ui.buyNow, lang)}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
