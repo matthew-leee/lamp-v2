@@ -167,6 +167,8 @@ export default function AdminCsvSyncClient({ mode }: { mode: CsvSyncKind }) {
         </div>
       )}
 
+      {/* Autofill (Chromium) stamps `__gcruniqueid` onto these controls before
+          hydration — see web/app/admin/layout.tsx. */}
       {/* Upload + options */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="space-y-2">
@@ -182,6 +184,7 @@ export default function AdminCsvSyncClient({ mode }: { mode: CsvSyncKind }) {
             type="file"
             accept=".csv,text/csv"
             onChange={handleFileChange}
+            suppressHydrationWarning
             className="w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-2 text-base file:mr-3 file:border-0 file:bg-[var(--surface-elevated)] file:px-3 file:py-1 file:text-xs file:uppercase sm:text-sm"
           />
           <p className="text-[11px] text-[var(--text-secondary)]">
@@ -197,6 +200,7 @@ export default function AdminCsvSyncClient({ mode }: { mode: CsvSyncKind }) {
               <input
                 type="checkbox"
                 checked={applyStock}
+                suppressHydrationWarning
                 onChange={(e) => {
                   setApplyStock(e.target.checked);
                   invalidatePreview();
@@ -221,6 +225,7 @@ export default function AdminCsvSyncClient({ mode }: { mode: CsvSyncKind }) {
               <select
                 id={`csv-stock-mode-${mode}`}
                 value={stockConflictMode}
+                suppressHydrationWarning
                 onChange={(e) => {
                   setStockConflictMode(e.target.value as CsvStockConflictMode);
                   invalidatePreview();
@@ -239,6 +244,7 @@ export default function AdminCsvSyncClient({ mode }: { mode: CsvSyncKind }) {
               <input
                 type="checkbox"
                 checked={allowSlugRename}
+                suppressHydrationWarning
                 onChange={(e) => {
                   setAllowSlugRename(e.target.checked);
                   invalidatePreview();

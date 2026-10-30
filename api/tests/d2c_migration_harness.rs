@@ -543,21 +543,31 @@ fn migrations_apply_in_order_on_fresh_db() {
         "the PH electrical copy must say 正貨 after 0009: {electrical}"
     );
 
-    // 0009 (site copy): `drop.framing` quotes no competitor/showroom price and
-    // keeps its {pieces} placeholder (the seed-count contract).
+    // 0012 (founder decision 2026-10-30): the seeded Hero copy becomes the short,
+    // two-line Mohd-aesthetic default. Assert the EXACT value for all four rows —
+    // "no counter tokens" alone would let any clean-but-wrong copy pass.
+    for (key, locale, want) in HERO_COPY_DEFAULTS {
+        assert_eq!(
+            site_content_value(&db, key, locale).as_deref(),
+            Some(*want),
+            "site_content ({key}, {locale}) after 0001..0012"
+        );
+        assert!(
+            !want.contains("{pieces}") && !want.contains("numbered"),
+            "the shipped {key} ({locale}) default carries no piece counter (DROP-01)"
+        );
+    }
+
+    // …and the paragraph still quotes no competitor/showroom price (0009).
     for locale in ["en", "zh-HK"] {
         let framing = site_content_value(&db, "drop.framing", locale)
-            .unwrap_or_else(|| panic!("drop.framing ({locale}) must exist after 0001..0010"));
+            .unwrap_or_else(|| panic!("drop.framing ({locale}) must exist after 0001..0012"));
         for token in ["15%", "showroom", "Showroom", "陳列室", "under retail"] {
             assert!(
                 !framing.contains(token),
                 "drop.framing ({locale}) must not quote {token:?}: {framing}"
             );
         }
-        assert!(
-            framing.contains("{pieces}"),
-            "drop.framing ({locale}) must keep the {{pieces}} placeholder: {framing}"
-        );
     }
 
     // 0009 (site copy): the provenance disclosure loses only the
@@ -589,6 +599,30 @@ fn migrations_apply_in_order_on_fresh_db() {
         );
     }
 }
+
+/// The 0012 opening values for the two operator-editable Hero keys.
+const HERO_COPY_DEFAULTS: &[(&str, &str, &str)] = &[
+    (
+        "hero.lead",
+        "en",
+        "Sculptural Danish light, in Hong Kong.",
+    ),
+    (
+        "hero.lead",
+        "zh-HK",
+        "丹麥建築光影 · 香港現貨典藏",
+    ),
+    (
+        "drop.framing",
+        "en",
+        "Authentic European lighting icons, curated in Hong Kong for direct local delivery.",
+    ),
+    (
+        "drop.framing",
+        "zh-HK",
+        "精選歐洲經典建築燈飾，香港現貨典藏，專人預約直送府上。",
+    ),
+];
 
 /// 0009 replay safety: the cleanup rewrites the VERBATIM seeded phrases only,
 /// so replaying it is a no-op AND an admin-rewritten paragraph survives it
@@ -961,4 +995,83 @@ fn seed_never_overwrites_admin_edits() {
             "seed replay must not overwrite the admin piece re-assignment"
         );
     });
+}
+
+/// 0012 replay + operator-preservation safety.
+///
+/// The deploy hook re-applies 0012 on EVERY deployment (scripts/vps.mjs), so a
+/// substring `LIKE '%{pieces}%'` guard would rewrite an operator's headline that
+/// merely CONTAINS `{pieces}` (e.g. "我的 {pieces} 件典藏"). The migration matches
+/// the complete legacy value by EQUALITY instead.
+#[test]
+fn hero_copy_refresh_is_idempotent_and_never_clobbers_operator_copy() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "hero_copy");
+    db.apply_migrations();
+
+    // The shipped defaults are in place after migration.
+    for (key, locale, want) in HERO_COPY_DEFAULTS {
+        assert_eq!(
+            site_content_value(&db, key, locale).as_deref(),
+            Some(*want),
+            "after 0001..0012 ({key}, {locale})"
+        );
+    }
+    let rows_before = SeedCounts::read(&db);
+
+    // Replay is a no-op on every converged row and changes no row count.
+    let snapshot = cleaned_copy_snapshot(&db);
+    db.apply_migration_file("0012_hero_copy_mohd_aesthetic.sql");
+    assert_eq!(
+        cleaned_copy_snapshot(&db),
+        snapshot,
+        "replaying 0012 must leave converged values untouched"
+    );
+    SeedCounts::read(&db).assert_opening_drop("0012 replay");
+
+    // An operator edit that CONTAINS the legacy `{pieces}` token is preserved:
+    // equality (not substring LIKE) is what protects it.
+    const OPERATOR: &str = "我的 {pieces} 件典藏 · 香港現貨";
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE site_content SET value = $1 WHERE key = 'hero.lead' AND locale = 'zh-HK'",
+        )
+        .bind(OPERATOR)
+        .execute(db.pool())
+        .await
+        .expect("operator copy rewrite failed");
+    });
+    db.apply_migration_file("0012_hero_copy_mohd_aesthetic.sql");
+    assert_eq!(
+        site_content_value(&db, "hero.lead", "zh-HK").as_deref(),
+        Some(OPERATOR),
+        "0012 must never overwrite an operator headline that contains {{pieces}}"
+    );
+
+    // A legacy sentence with an operator WORD ADDED is also preserved.
+    let augmented = format!(
+        "{} (our own framing)",
+        "An opening release of {pieces} individually numbered Louis Poulsen pieces. \
+         Sourced directly from European design houses and inspected in Hong Kong before dispatch."
+    );
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE site_content SET value = $1 WHERE key = 'drop.framing' AND locale = 'en'",
+        )
+        .bind(&augmented)
+        .execute(db.pool())
+        .await
+        .expect("operator framing rewrite failed");
+    });
+    db.apply_migration_file("0012_hero_copy_mohd_aesthetic.sql");
+    assert_eq!(
+        site_content_value(&db, "drop.framing", "en").as_deref(),
+        Some(augmented.as_str()),
+        "0012 must only rewrite the complete verbatim legacy sentence"
+    );
+
+    // …and the untouched rows still verify against the pre-run row counts.
+    rows_before.assert_opening_drop("0012 operator-preservation");
 }

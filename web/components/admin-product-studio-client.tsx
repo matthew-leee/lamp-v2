@@ -718,6 +718,7 @@ export default function AdminProductStudioClient({
       <form
         onSubmit={handleSaveAll}
         onChange={markDirty}
+        suppressHydrationWarning
         className="space-y-8"
       >
         {/* Section 1: Identity, Visibility, Human Dollar Pricing & Stock */}
@@ -741,7 +742,7 @@ export default function AdminProductStudioClient({
                   {slugUnlocked ? "⛓ Lock URL Slug" : "⛓ Unlock URL Slug"}
                 </button>
               </div>
-              <input
+              <input suppressHydrationWarning
                 id="st-slug"
                 type="text"
                 required
@@ -766,7 +767,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-brand" className="text-xs text-[var(--text-secondary)]">
                 Maker / Brand *
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-brand"
                 type="text"
                 required
@@ -779,7 +780,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-model" className="text-xs text-[var(--text-secondary)]">
                 Model Name (Latin) *
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-model"
                 type="text"
                 required
@@ -792,7 +793,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-family" className="text-xs text-[var(--text-secondary)]">
                 Sibling Family Group
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-family"
                 type="text"
                 placeholder="e.g. panthella-160-portable"
@@ -808,7 +809,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-price-dollars" className="text-xs text-[var(--text-secondary)]">
                 House Price in {currency} (Dollars, e.g. 1615) *
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-price-dollars"
                 type="text"
                 required
@@ -826,7 +827,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-stock-total" className="text-xs text-[var(--text-secondary)]">
                 Stock Total (Current: {row.stock_total})
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-stock-total"
                 type="number"
                 min={0}
@@ -842,7 +843,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-stock-quar" className="text-xs text-[var(--text-secondary)]">
                 Quarantined (Current: {row.stock_quarantined})
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-stock-quar"
                 type="number"
                 min={0}
@@ -895,7 +896,7 @@ export default function AdminProductStudioClient({
           )}
 
           <label className="flex cursor-pointer items-center gap-3 pt-2 text-sm">
-            <input
+            <input suppressHydrationWarning
               type="checkbox"
               checked={active}
               onChange={(e) => setActive(e.target.checked)}
@@ -919,7 +920,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-img-day" className="text-xs text-[var(--text-secondary)]">
                 Daylight 5500K Cutout Image URL (or Upload File)
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-img-day"
                 type="text"
                 placeholder="https://... or /uploads/..."
@@ -960,7 +961,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-img-lit" className="text-xs text-[var(--text-secondary)]">
                 Nocturne 2700K Lit Image URL (or Upload File)
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-img-lit"
                 type="text"
                 placeholder="https://... or /uploads/..."
@@ -1003,7 +1004,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-variant" className="text-xs text-[var(--text-secondary)]">
                 Architectural Blueprint Silhouette
               </label>
-              <select
+              <select suppressHydrationWarning
                 id="st-variant"
                 value={artVariant}
                 onChange={(e) => setArtVariant(e.target.value as ArtVariant)}
@@ -1022,7 +1023,7 @@ export default function AdminProductStudioClient({
                 Ambient Glow Hue ({artHue}° · 0–359)
               </label>
               <div className="mt-1 flex items-center gap-4">
-                <input
+                <input suppressHydrationWarning
                   id="st-hue"
                   type="range"
                   min={0}
@@ -1031,7 +1032,7 @@ export default function AdminProductStudioClient({
                   onChange={(e) => setArtHue(Number(e.target.value))}
                   className="flex-1 accent-[var(--color-glow)]"
                 />
-                <input
+                <input suppressHydrationWarning
                   type="number"
                   min={0}
                   max={359}
@@ -1054,7 +1055,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-designer" className="text-xs text-[var(--text-secondary)]">
                 Designer
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-designer"
                 type="text"
                 value={designer}
@@ -1066,7 +1067,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-year" className="text-xs text-[var(--text-secondary)]">
                 Design Year
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-year"
                 type="text"
                 value={designYear}
@@ -1078,7 +1079,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-dims" className="text-xs text-[var(--text-secondary)]">
                 Dimensions (mm)
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-dims"
                 type="text"
                 placeholder="Ø 160 × H 238 mm"
@@ -1091,7 +1092,7 @@ export default function AdminProductStudioClient({
               <label htmlFor="st-light" className="text-xs text-[var(--text-secondary)]">
                 Light Source
               </label>
-              <input
+              <input suppressHydrationWarning
                 id="st-light"
                 type="text"
                 value={lightSource}
@@ -1113,7 +1114,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Colourway (English)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 value={enColourway}
                 onChange={(e) => setEnColourway(e.target.value)}
@@ -1124,7 +1125,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 配色名稱 (繁體中文)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 value={zhColourway}
                 onChange={(e) => setZhColourway(e.target.value)}
@@ -1136,7 +1137,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Localized Model Name Override (English, optional)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 value={enModelAlt}
                 onChange={(e) => setEnModelAlt(e.target.value)}
@@ -1147,7 +1148,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 型號顯示名稱 (繁體中文)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 value={zhModelAlt}
                 onChange={(e) => setZhModelAlt(e.target.value)}
@@ -1159,7 +1160,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Architectural Heritage Story (English)
               </label>
-              <textarea
+              <textarea suppressHydrationWarning
                 rows={4}
                 value={enHeritage}
                 onChange={(e) => setEnHeritage(e.target.value)}
@@ -1170,7 +1171,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 建築與光學傳承故事 (繁體中文)
               </label>
-              <textarea
+              <textarea suppressHydrationWarning
                 rows={4}
                 value={zhHeritage}
                 onChange={(e) => setZhHeritage(e.target.value)}
@@ -1182,7 +1183,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Electrical & HK Compatibility (English)
               </label>
-              <textarea
+              <textarea suppressHydrationWarning
                 rows={3}
                 value={enElectrical}
                 onChange={(e) => setEnElectrical(e.target.value)}
@@ -1193,7 +1194,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 香港電壓與插頭規格 (繁體中文)
               </label>
-              <textarea
+              <textarea suppressHydrationWarning
                 rows={3}
                 value={zhElectrical}
                 onChange={(e) => setZhElectrical(e.target.value)}
@@ -1214,7 +1215,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Min Price ({currency} Dollars)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 placeholder="e.g. 1900"
                 value={refMinDollars}
@@ -1226,7 +1227,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Max Price ({currency} Dollars)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 placeholder="e.g. 2800"
                 value={refMaxDollars}
@@ -1238,7 +1239,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Showroom Source Name
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 placeholder="MyConcept Hong Kong"
                 value={refSourceName}
@@ -1250,7 +1251,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Source URL (https://...)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="url"
                 placeholder="https://..."
                 value={refSourceUrl}
@@ -1262,7 +1263,7 @@ export default function AdminProductStudioClient({
               <label className="text-xs text-[var(--text-secondary)]">
                 Checked Date (YYYY-MM-DD)
               </label>
-              <input
+              <input suppressHydrationWarning
                 type="text"
                 placeholder="2026-10-12"
                 value={refCheckedOn}
@@ -1273,7 +1274,7 @@ export default function AdminProductStudioClient({
           </div>
 
           <label className="flex cursor-pointer items-center gap-2.5 pt-2 text-xs text-[var(--text-secondary)]">
-            <input
+            <input suppressHydrationWarning
               type="checkbox"
               checked={refClear}
               onChange={(e) => setRefClear(e.target.checked)}
@@ -1332,6 +1333,7 @@ export default function AdminProductStudioClient({
                       <form
                         method="post"
                         action={`/admin/api/pieces/${pieceNo}`}
+                        suppressHydrationWarning
                         className="flex flex-wrap items-center gap-2"
                       >
                         <input
@@ -1339,7 +1341,7 @@ export default function AdminProductStudioClient({
                           name="return_product_id"
                           value={row.id}
                         />
-                        <select
+                        <select suppressHydrationWarning
                           name="product_id"
                           defaultValue={row.id}
                           className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-1.5 text-base sm:text-sm"
@@ -1392,6 +1394,7 @@ export default function AdminProductStudioClient({
         <form
           method="post"
           action="/admin/api/pieces"
+          suppressHydrationWarning
           className="flex flex-wrap items-end gap-3 border-t border-[var(--border-hairline)] pt-4"
         >
           <input type="hidden" name="product_id" value={row.id} />
@@ -1402,7 +1405,7 @@ export default function AdminProductStudioClient({
             >
               Assign New Piece Number (≥ 1)
             </label>
-            <input
+            <input suppressHydrationWarning
               id="new-piece-input"
               name="piece_no"
               type="number"

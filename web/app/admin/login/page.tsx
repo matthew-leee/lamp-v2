@@ -31,10 +31,12 @@ export default async function AdminLoginPage({
             {error}
           </div>
         )}
-
+        {/* Autofill (Chromium) stamps `__gcruniqueid` onto the sign-in form and
+            both fields before hydration — see app/admin/layout.tsx. */}
         <form
           method="post"
           action="/admin/api/login"
+          suppressHydrationWarning
           className="mt-6 flex flex-col gap-4"
         >
           <div>
@@ -50,6 +52,7 @@ export default async function AdminLoginPage({
               type="text"
               autoComplete="username"
               required
+              suppressHydrationWarning
               className="mt-1 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2.5 text-base sm:text-sm"
             />
           </div>
@@ -66,6 +69,7 @@ export default async function AdminLoginPage({
               type="password"
               autoComplete="current-password"
               required
+              suppressHydrationWarning
               className="mt-1 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2.5 text-base sm:text-sm"
             />
           </div>

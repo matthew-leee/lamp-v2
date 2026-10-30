@@ -129,10 +129,20 @@ withAskPass((childEnv) => {
       path.join(repoRoot, "api/migrations/0011_stripe_fee_passthrough.sql"),
       "utf8",
     );
+    // The Hero copy refresh (0012) is applied in the SAME session so a reset
+    // database seeds the short, Mohd-aesthetic `hero.lead` / `drop.framing`
+    // defaults the Site Copy Studio shows instead of the legacy `{pieces}`
+    // sentences. It is a verbatim-phrase `replace()` guarded by `LIKE`, so
+    // re-running is a no-op and operator-edited copy is never clobbered.
+    const heroCopyMigration = fs.readFileSync(
+      path.join(repoRoot, "api/migrations/0012_hero_copy_mohd_aesthetic.sql"),
+      "utf8",
+    );
     const sql = [
       copyCleanupMigration,
       uiCopySeedMigration,
       stripeFeeMigration,
+      heroCopyMigration,
       "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
       "DELETE FROM products WHERE id > 8;",
       "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-beige';",
@@ -197,6 +207,13 @@ withAskPass((childEnv) => {
       //     NOTHING` seed. Applied on EVERY deploy, exactly like 0008..0010.
       "echo '[vps-hook] Applying idempotent migration 0011 (stripe fee pass-through)...'",
       "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0011_stripe_fee_passthrough.sql",
+      // 2e. Hero copy refresh (0012): the seeded `hero.lead` / `drop.framing`
+      //     sentences are rewritten to the short, two-line Mohd-aesthetic
+      //     defaults so a converged database and the Site Copy Studio agree.
+      //     Verbatim-phrase `replace()` guarded by `LIKE`, so it is idempotent
+      //     and an operator's edited copy is never clobbered.
+      "echo '[vps-hook] Applying idempotent migration 0012 (hero copy refresh)...'",
+      "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0012_hero_copy_mohd_aesthetic.sql",
       // 3. Preserve operator photo uploads (G18): pull whatever the existing
       //    web container has at /app/public/uploads (container filesystem on a
       //    pre-volume deployment, the volume itself otherwise) into a staging

@@ -182,6 +182,109 @@ body {
 }
 
 /*
+  Nocturne 2700K glyph-local headline halo: keeps the cream display type crisp
+  where the second line crosses a warm lit interior photograph, without any
+  rectangular scrim band or full-photo wash.
+*/
+html[data-atmosphere="night"] .hero-headline {
+  text-shadow:
+    0 2px 14px rgba(17, 16, 14, 0.85),
+    0 1px 3px rgba(17, 16, 14, 0.9);
+}
+
+/*
+  Continuous Hero filmstrip (demo/mohd-hero).
+
+  Every slide is `flex: 0 0 var(--hero-slide-span)`, i.e. a fixed FRACTION of
+  the track's inline size, and the slide's own right-hand gutter is included
+  inside that fraction (`box-sizing: border-box` + `padding-inline-end`).
+  Advancing therefore translates the whole track by
+  `calc(var(--hero-track-index) * -1 * var(--hero-slide-span))` — exactly one
+  slide per index at ANY viewport width, zoom level or breakpoint (`320px` ->
+  `1440px+`), because a `translate3d()` percentage resolves against the track's
+  own width and the slide span is the same percentage of that width. Zero JS
+  pixel measurement, zero magic number: the only tunable is the peek fraction.
+
+  The track keeps the cloned head slides appended by the component, so the wrap
+  from the last real slide back to slide 0 glides leftward forever and is reset
+  invisibly (`transition: none`) once the animation lands.
+*/
+.hero-filmstrip {
+  --hero-slide-span: 94%; /* < 640px: full-width 3:2 slide + crisp right-edge peek */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: clip;
+  overscroll-behavior: contain;
+}
+
+.hero-filmstrip-track {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-start;
+  inline-size: 100%;
+  min-block-size: 0;
+  transform: translate3d(
+    calc(var(--hero-track-index, 0) * -1 * var(--hero-slide-span)),
+    0,
+    0
+  );
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+/* Invisible wrap reset: the loop snaps back to slot 0 with no animation. */
+.hero-filmstrip-track[data-instant="true"] {
+  transition: none;
+}
+
+.hero-filmstrip-slide {
+  flex: 0 0 var(--hero-slide-span);
+  box-sizing: border-box;
+  display: block;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-inline-end: 0.625rem;
+  /* Horizontal swipes belong to the filmstrip; vertical swipes still scroll. */
+  touch-action: pan-y;
+  /* A drag must be a filmstrip swipe, never a native image drag (which fires
+     `pointercancel` and would silently swallow the gesture). */
+  user-select: none;
+  -webkit-user-drag: none;
+  opacity: 0;
+  transition: opacity 400ms ease;
+}
+
+/* Match Mohd (#home-intro .slide.swiper-slide-active, ~ .slide { opacity: 1 }):
+   the active slide AND the peeking slides to its right render at full strength,
+   while slides that have exited to the left fade to 0. */
+.hero-filmstrip-slide[data-active="true"],
+.hero-filmstrip-slide[data-active="true"] ~ .hero-filmstrip-slide {
+  opacity: 1;
+}
+
+@media (min-width: 640px) {
+  .hero-filmstrip {
+    --hero-slide-span: 91%;
+  }
+
+  .hero-filmstrip-slide {
+    padding-inline-end: 1.25rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-filmstrip {
+    --hero-slide-span: 91%;
+  }
+
+  .hero-filmstrip-slide {
+    padding-inline-end: clamp(1.5rem, 2.2vw, 2.25rem);
+  }
+}
+
+/*
   G-04 sticky header glass. The frosted blur is applied by the Tailwind
   `backdrop-blur-[20px]` utility on the <header> element itself, NOT here: this
   stylesheet is minified by Lightning CSS (Tailwind v4), which rewrites a literal

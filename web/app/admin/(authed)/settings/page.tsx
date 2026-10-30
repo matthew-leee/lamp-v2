@@ -185,8 +185,11 @@ export default async function AdminSettingsPage({
               key={def.key}
               method="post"
               action={`/admin/api/settings/${def.key}`}
+              suppressHydrationWarning
               className="card-exhibition space-y-3 p-5"
             >
+              {/* Autofill (Chromium) stamps `__gcruniqueid` onto this form and
+                  its input before hydration — see app/admin/layout.tsx. */}
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <label
                   htmlFor={`setting-${def.key}`}
@@ -208,6 +211,7 @@ export default async function AdminSettingsPage({
                 id={`setting-${def.key}`}
                 name="value"
                 type="text"
+                suppressHydrationWarning
                 defaultValue={
                   hasOverride
                     ? overrideVal

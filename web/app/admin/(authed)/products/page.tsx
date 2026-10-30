@@ -186,8 +186,11 @@ export default async function AdminProductsPage({
         id="create-product-form"
         method="post"
         action="/admin/api/products"
+        suppressHydrationWarning
         className="card-exhibition max-w-3xl space-y-5 p-6 sm:p-8"
       >
+        {/* Autofill (Chromium) stamps `__gcruniqueid` onto this form and its
+            controls before hydration — see app/admin/layout.tsx. */}
         <div>
           <h2 className="font-serif text-2xl">Create New Product</h2>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
@@ -209,6 +212,7 @@ export default async function AdminProductsPage({
               type="text"
               required
               placeholder="e.g. ph-5-mini-monochrome"
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -222,6 +226,7 @@ export default async function AdminProductsPage({
               type="text"
               required
               placeholder="e.g. Louis Poulsen"
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -235,6 +240,7 @@ export default async function AdminProductsPage({
               type="text"
               required
               placeholder="e.g. PH 5 Mini"
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -248,6 +254,7 @@ export default async function AdminProductsPage({
               type="text"
               required
               placeholder="e.g. 4800"
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -260,6 +267,7 @@ export default async function AdminProductsPage({
               name="family"
               type="text"
               placeholder="e.g. ph-5-mini"
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -271,6 +279,7 @@ export default async function AdminProductsPage({
               id="create-variant"
               name="art_variant"
               defaultValue="dome"
+              suppressHydrationWarning
               className={inputClass}
             >
               <option value="dome">dome</option>
@@ -292,6 +301,7 @@ export default async function AdminProductsPage({
               max={359}
               defaultValue={38}
               required
+              suppressHydrationWarning
               className={inputClass}
             />
           </div>
@@ -302,6 +312,7 @@ export default async function AdminProductsPage({
                 name="active"
                 value="true"
                 defaultChecked
+                suppressHydrationWarning
                 className="size-4 accent-[var(--color-glow)]"
               />
               <input type="hidden" name="active" value="false" />

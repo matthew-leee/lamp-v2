@@ -42,7 +42,7 @@ const LIVE_KEY_LABELS: Record<
   // Hero Stage
   "hero.lead": {
     section: "Hero Stage",
-    title: "Hero Slogan (five to six words; longer copy falls back)",
+    title: "Hero Slogan (a newline forces an editorial line break)",
     defaultValue: ui.heroLeadFallback,
   },
   "hero.cta": {
@@ -187,6 +187,20 @@ const LIVE_KEY_LABELS: Record<
 
 const LIVE_KEYS = new Set(Object.keys(LIVE_KEY_LABELS));
 
+/**
+ * HYDRATION-MISMATCH (founder report 2026-10-30): Chromium's built-in Autofill
+ * agent stamps `__gcruniqueid` onto every text-like form control and the form
+ * element that owns it BEFORE React hydrates this page, so React 19 logs
+ * "A tree hydrated but some attributes of the server rendered HTML didn't match
+ * the client properties."
+ *
+ * The attributes are the browser's, never ours — the server HTML contains none —
+ * and nothing here reads them. `suppressHydrationWarning` is React's documented
+ * one-level escape hatch, so it is applied to the generated form element AND to
+ * both locale textareas (a parent-only suppression does not cover children).
+ * Removing either half brings the diagnostic straight back in the operator's
+ * browser; `test/hydration-stability.test.mjs` pins that contract.
+ */
 export default async function AdminSiteContentPage({
   searchParams,
 }: {
@@ -252,6 +266,11 @@ export default async function AdminSiteContentPage({
           // Mirrors `resolveBilingualSiteCopy` exactly: a blank or
           // whitespace-only override is treated as unset, so clearing a box
           // shows (and saves) the shipped default instead of an empty control.
+          // ADMIN-01: the editor shows the RAW stored row, never the
+          // render-time-sanitised value. Showing the sanitised text made the
+          // field look like it had ignored the operator's save (and a
+          // subsequent save would then overwrite their copy with the default).
+          // The storefront still sanitises at render time.
           const enVal = (content[key]?.en ?? "").trim() || meta.defaultValue.en;
           const zhVal =
             (content[key]?.["zh-HK"] ?? "").trim() ||
@@ -261,6 +280,7 @@ export default async function AdminSiteContentPage({
               key={key}
               method="post"
               action="/admin/api/site-content"
+              suppressHydrationWarning
               className="card-exhibition space-y-4 p-5"
             >
               <input type="hidden" name="key" value={key} />
@@ -289,6 +309,7 @@ export default async function AdminSiteContentPage({
                     name="value_en"
                     rows={3}
                     defaultValue={enVal}
+                    suppressHydrationWarning
                     className="mt-1 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
@@ -300,6 +321,7 @@ export default async function AdminSiteContentPage({
                     name="value_zh"
                     rows={3}
                     defaultValue={zhVal}
+                    suppressHydrationWarning
                     className="mt-1 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-2 text-base sm:text-sm"
                   />
                 </div>

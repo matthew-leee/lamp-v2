@@ -111,6 +111,7 @@ const MIGRATIONS: &[&str] = &[
     "0009_clean_parallel_import_copy.sql",
     "0010_seed_configurable_ui_copy.sql",
     "0011_stripe_fee_passthrough.sql",
+    "0012_hero_copy_mohd_aesthetic.sql",
 ];
 
 /// Where the migration files live on disk, resolved at compile time so the

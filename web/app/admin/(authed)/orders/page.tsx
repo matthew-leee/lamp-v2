@@ -268,9 +268,13 @@ export default async function AdminOrdersPage({
 
                       {row.payment_method === "fps" &&
                         (row.status === "reserved" || row.status === "expired") && (
+                          // Autofill (Chromium) stamps `__gcruniqueid` on this form
+                          // and the FPS reference before hydration — see
+                          // app/admin/layout.tsx.
                           <form
                             method="post"
                             action={`/admin/api/orders/${row.id}`}
+                            suppressHydrationWarning
                             className="flex flex-wrap items-center gap-1.5"
                           >
                             <input
@@ -278,6 +282,7 @@ export default async function AdminOrdersPage({
                               name="fps_reference"
                               required
                               defaultValue={row.fps_reference}
+                              suppressHydrationWarning
                               placeholder="FPS Ref #"
                               className="w-32 border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-1 font-mono text-base sm:text-xs"
                             />

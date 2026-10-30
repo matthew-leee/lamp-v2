@@ -1393,17 +1393,22 @@ test("HOME-01: homepage drops the telemetry bar, hero chrome, badges and provena
   assert.match(source, /row-span-5 grid grid-rows-subgrid/);
   assert.match(source, /row-span-4 grid grid-rows-subgrid/);
 
-  // The laptop-only first-fold contract survives: the stage still absorbs the
-  // height difference between 16:9 (1440x740) and 16:10 (1440x900).
+  // The laptop-only first-fold contract survives: the shipped Hero is centred
+  // inside `100dvh - --header-height` at 1440x740 and 1440x900.
   assert.match(
     source,
     /lg:min-h-\[calc\(100dvh-var\(--header-height\)\)\]/,
   );
-  assert.match(
+  assert.match(source, /lg:justify-center/);
+  assert.match(source, /lg:flex-1 lg:min-h-0/);
+  // ADMIN-01: a `lg:max-h` cap turned operator-edited hero copy (hero.lead /
+  // drop.framing are configurable in the Site Copy Studio) into content that
+  // overflowed the hero box onto the galleries. Longer copy must grow the Hero.
+  assert.doesNotMatch(
     source,
     /lg:max-h-\[calc\(100dvh-var\(--header-height\)\)\]/,
+    "the hero must not cap its height: operator copy is unbounded",
   );
-  assert.match(source, /lg:flex-1 lg:min-h-0/);
 });
 
 test("TRUST-03 / VAL-01: PDP and cart drop the provenance block and validate checkout fields", () => {
@@ -1933,7 +1938,10 @@ test("Stage-2 #2: legacy meta.home copy can never leak piece counters or provena
   // The hero/drop copy is sanitized on the SERVER before it is serialized into
   // the client component's props, so even the page source is counter-free.
   const homePage = stripComments(readSource("app/[lang]/page.tsx"));
-  assert.match(homePage, /heroLead: sanitizeFramingCopy\(/);
+  // The HEADLINE has its own gate + fallback (`ui.heroLeadFallback`); routing it
+  // through `sanitizeFramingCopy` would replace an unsafe headline with the
+  // PARAGRAPH default. The paragraph keeps the framing gate.
+  assert.match(homePage, /heroLead: sanitizeHeroLeadCopy\(/);
   assert.match(homePage, /dropFraming: sanitizeFramingCopy\(/);
 
   // Framing sanitizer behaviour is shared, not duplicated in the component.
@@ -1942,7 +1950,7 @@ test("Stage-2 #2: legacy meta.home copy can never leak piece counters or provena
   assert.match(home, /sanitizeFramingCopy/);
   assert.equal(
     sanitizeFramingCopy("16 numbered pieces of Danish architectural lighting.", "en"),
-    "Sculptural Danish lighting, held in Hong Kong stock with Type G power compliance and direct local delivery.",
+    "Authentic European lighting icons, curated in Hong Kong for direct local delivery.",
   );
   assert.equal(
     sanitizeFramingCopy("Sculptural light, held in Hong Kong.", "en"),

@@ -2870,6 +2870,7 @@ mod tests {
         "0009_clean_parallel_import_copy.sql",
         "0010_seed_configurable_ui_copy.sql",
         "0011_stripe_fee_passthrough.sql",
+        "0012_hero_copy_mohd_aesthetic.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;

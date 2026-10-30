@@ -27,10 +27,38 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  conciseHeroSlogan,
+  heroSloganClauses,
+  sanitizeHeroLeadCopy,
+} from "../lib/format.ts";
+import {
+  buildHeroFilmstripSlots,
+  heroFilmstripSlotCount,
+  heroSlideA11yProps,
+  isHeroSlotAccessible,
+  orderHeroSlides,
+  resolveHeroTrackIndex,
+} from "../lib/hero-order.ts";
+import { t, ui } from "../lib/i18n.ts";
+
 const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function readSource(relativePath) {
   return fs.readFileSync(path.join(webRoot, relativePath), "utf8");
+}
+
+/**
+ * A stand-in catalogue of `count` Hero pieces. Only the identity matters here:
+ * the filmstrip slot maths is pure and never looks at the media fields.
+ */
+function heroCatalogue(count) {
+  return Array.from({ length: count }, (_, index) => ({
+    slug: `piece-${index}`,
+    art_variant: "dome",
+    image_day_url: `/demo-assets/piece-${index}-day.webp`,
+    image_lit_url: `/demo-assets/piece-${index}-lit.webp`,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -313,4 +341,411 @@ test("G-07: the colourway card keeps subgrid + container queries and readable CT
   );
   // Titles still wrap instead of truncating (no magic heights, no truncate).
   assert.doesNotMatch(card, /truncate|min-h-\[/);
+});
+
+// ---------------------------------------------------------------------------
+// G-08…G-10 — demo/mohd-hero Hero (v2 continuous filmstrip)
+//
+// The pixel proof lives in `artifacts/ui-audit/demo-mohd-hero/` (`stage3-v2`
+// plus the `stage5-fix2` re-capture): 320x568 / 390x844 / 768x1024 / 1024x768 /
+// 1440x740 / 1440x900 in `/en` and `/zh-HK`, both atmospheres, plus
+// mid-transition frames proving the track really glides.
+//
+// Per the AGENTS.md anti-handcuff rule these tests assert BEHAVIOUR and DOMAIN
+// invariants — the real output of the pure copy helpers, the accessibility
+// contract of the visible slides, the intrinsic filmstrip maths — not a snapshot
+// of Tailwind utility strings a legitimate redesign would have to preserve.
+// ---------------------------------------------------------------------------
+test("G-08: the headline splits into whole ` · ` clauses, never mid-word", () => {
+  const ZH = "丹麥建築光影 · 香港現貨典藏";
+  const EN = "Sculptural Danish light, in Hong Kong.";
+
+  // Behaviour of the real helper the component renders from.
+  assert.deepEqual(heroSloganClauses(ZH), ["丹麥建築光影", "香港現貨典藏"]);
+
+  for (const [label, slogan] of [
+    ["zh-HK shipped headline", ZH],
+    ["operator override", "丹麥光影 · 香港現貨 · 限量典藏"],
+    ["en shipped headline", EN],
+  ]) {
+    const clauses = heroSloganClauses(slogan);
+    assert.ok(clauses.length > 0, `${label}: never an empty clause list`);
+    for (const clause of clauses) {
+      assert.equal(clause.trim(), clause, `${label}: clauses are trimmed`);
+      assert.notEqual(clause, "", `${label}: no empty clause`);
+      assert.doesNotMatch(
+        clause,
+        /·/,
+        `${label}: the separator must NOT live inside a clause — it rides with ` +
+          "the clause it introduces, so no line can start with a lone middot",
+      );
+    }
+    // Lossless at the seam: re-joining reproduces the normalized headline, so
+    // the split can never drop or duplicate operator copy.
+    assert.equal(clauses.join(" · "), slogan.replace(/\s*·\s*/g, " · ").trim());
+  }
+
+  // EN has no separator, so the shipped English markup stays byte-identical.
+  assert.deepEqual(heroSloganClauses(EN), [EN]);
+
+  // The LIVE zh-HK headline really is two clauses, so the seam is exercised by
+  // the shipped copy and not only by an operator override.
+  assert.equal(heroSloganClauses(t(ui.heroLeadFallback, "zh-HK")).length, 2);
+
+});
+
+test("G-08: conciseHeroSlogan renders operator copy VERBATIM, never a silent length fallback", () => {
+  const enFallback = t(ui.heroLeadFallback, "en");
+  const zhFallback = t(ui.heroLeadFallback, "zh-HK");
+
+  // ADMIN-01: `hero.lead` is configurable in the Site Copy Studio, so a saved
+  // value must reach the storefront EXACTLY as typed. A length gate here made
+  // the studio a dead-end control (the founder saved a slogan and the Hero kept
+  // rendering the shipped line).
+  const eightWords = "Sculptural Danish light held in Hong Kong stock";
+  const nineWords = `${eightWords} today`;
+  const longSlogan =
+    "Sculptural lighting from Copenhagen, held in Hong Kong for you.";
+  assert.equal(conciseHeroSlogan(eightWords, "en"), eightWords);
+  assert.equal(conciseHeroSlogan(nineWords, "en"), nineWords);
+  assert.equal(conciseHeroSlogan(longSlogan, "en"), longSlogan);
+
+  const twentyFourChars = "光".repeat(24);
+  assert.equal(conciseHeroSlogan(twentyFourChars, "zh-HK"), twentyFourChars);
+
+  // A forced editorial line break survives the round trip.
+  const twoLines = "Sculptural Danish\nlight, in Hong Kong.";
+  assert.equal(conciseHeroSlogan(twoLines, "en"), twoLines);
+  assert.deepEqual(heroSloganClauses(twoLines), [
+    "Sculptural Danish",
+    "light, in Hong Kong.",
+  ]);
+
+  // Unsafe copy is still sanitised (TRUST-03 / DROP-01): a piece counter is
+  // stripped, and copy that was ONLY a counter/provenance line falls back.
+  assert.doesNotMatch(conciseHeroSlogan("16 numbered pieces in stock", "en"), /16|numbered/);
+  assert.equal(conciseHeroSlogan("16 numbered pieces", "en"), enFallback);
+  assert.equal(conciseHeroSlogan("16 件編號作品", "zh-HK"), zhFallback);
+  assert.doesNotMatch(
+    conciseHeroSlogan("Parallel import, curated for you", "en"),
+    /parallel[\s-]*import/i,
+  );
+  assert.equal(conciseHeroSlogan("Parallel import", "en"), enFallback);
+
+  // Empty input falls back to the shipped line: the Hero is never blank.
+  for (const locale of ["en", "zh-HK"]) {
+    const fallback = t(ui.heroLeadFallback, locale);
+    assert.equal(conciseHeroSlogan("", locale), fallback);
+    assert.equal(conciseHeroSlogan("   \n\t ", locale), fallback);
+    assert.notEqual(fallback.trim(), "");
+  }
+});
+
+test("G-08: operator Hero copy still passes the shared storefront safety gate", () => {
+  const enFallback = t(ui.heroLeadFallback, "en");
+  const zhFallback = t(ui.heroLeadFallback, "zh-HK");
+
+  // TRUST-02: a competitor / showroom price comparison may never reach the
+  // headline. (Defect found by the reviewer 2026-10-30: the raw-siteContent path
+  // rendered "Save 15% under showroom retail" verbatim on the Hero.)
+  for (const unsafe of [
+    "Save 15% under showroom retail",
+    "Priced under local retail",
+    "低於本地陳列室定價",
+    "15% off list price",
+  ]) {
+    assert.equal(
+      sanitizeHeroLeadCopy(unsafe, /[\u3400-\u9fff]/.test(unsafe) ? "zh-HK" : "en"),
+      /[\u3400-\u9fff]/.test(unsafe) ? zhFallback : enFallback,
+      `competitor comparison must never render in the headline: ${unsafe}`,
+    );
+  }
+
+  // DROP-01: every counter spelling the pattern set knows about is handled —
+  // never left as a visible remnant like "of 16" or "01/16 of".
+  for (const counter of [
+    "Piece 03 of 16",
+    "16 numbered pieces",
+    "16-piece collection",
+    "An edition of 16",
+    "共 16 件",
+    "編號 03",
+  ]) {
+    const out = sanitizeHeroLeadCopy(counter, /[\u3400-\u9fff]/.test(counter) ? "zh-HK" : "en");
+    assert.doesNotMatch(out, /\b16\b|16 件|編號|numbered|edition of/i, `counter remnant: ${counter} -> ${out}`);
+  }
+
+  // A clean operator headline is untouched, and it is NEVER swapped for the
+  // paragraph default (the two keys have different fallbacks).
+  assert.equal(
+    sanitizeHeroLeadCopy("Timeless Danish form, lit for Hong Kong.", "en"),
+    "Timeless Danish form, lit for Hong Kong.",
+  );
+  assert.notEqual(
+    sanitizeHeroLeadCopy("16 numbered pieces", "en"),
+    t(ui.dropFramingFallback, "en"),
+    "the headline must fall back to ui.heroLeadFallback, never the paragraph",
+  );
+
+  // Interpolation happens UPSTREAM (`readSiteCopy`), so a value that still holds
+  // a placeholder is not silently rendered as literal `{brand}` copy: the
+  // server-side gate is what the storefront relies on, and this asserts the
+  // client-side second pass does not reintroduce it.
+  assert.equal(
+    sanitizeHeroLeadCopy("{brand} light, in Hong Kong.", "en"),
+    "{brand} light, in Hong Kong.",
+    "the placeholder is interpolated by readSiteCopy() before this runs",
+  );
+});
+
+test("G-09: buildHeroFilmstripSlots renders one continuous track (real slides + cloned head)", () => {
+  assert.deepEqual(buildHeroFilmstripSlots([]), [], "an empty drop renders no slot at all");
+
+  const single = buildHeroFilmstripSlots(heroCatalogue(1));
+  assert.equal(single.length, heroFilmstripSlotCount(1));
+  assert.equal(single.length, 1, "a single piece has nothing to wrap to");
+  assert.deepEqual(single.map((slot) => slot.isClone), [false]);
+  assert.deepEqual(single.map((slot) => slot.logicalIndex), [0]);
+  assert.equal(single[0].isActive, true, "the only slot is the active one");
+  assert.equal(single[0].isVisible, true, "…and it is reachable");
+
+  for (const count of [2, 3, 8]) {
+    const slides = heroCatalogue(count);
+    const slots = buildHeroFilmstripSlots(slides);
+    assert.equal(slots.length, heroFilmstripSlotCount(count));
+    assert.equal(
+      slots.length,
+      count + 2,
+      `${count} pieces must render ${count + 2} slots: the loop glides onto a cloned head`,
+    );
+    assert.deepEqual(
+      slots.map((slot) => slot.slot),
+      Array.from({ length: slots.length }, (_, index) => index),
+      "slots are numbered in track order",
+    );
+    // Every slot is a real slide or a clone OF one, so the label, the PDP link
+    // and the stage can never diverge from the catalogue the operator published.
+    for (const slot of slots) {
+      assert.equal(slot.product, slides[slot.logicalIndex]);
+    }
+    assert.deepEqual(
+      slots.filter((slot) => slot.isClone).map((slot) => slot.logicalIndex),
+      [0, 1],
+      "the cloned tail repeats the head pieces so the wrap is a pixel-identical state",
+    );
+    assert.deepEqual(
+      slides.map((product) => product.slug),
+      heroCatalogue(count).map((product) => product.slug),
+      "the slot builder never mutates the catalogue",
+    );
+    // Exactly ONE slot is active, for every requested (even absurd) index.
+    for (const requested of [-4, 0, 2, count, count + 1, 37]) {
+      const rendered = buildHeroFilmstripSlots(slides, requested);
+      const activeSlots = rendered.filter((slot) => slot.isActive);
+      assert.equal(activeSlots.length, 1, `${count} pieces @ ${requested}: one active slot`);
+      assert.equal(activeSlots[0].slot, resolveHeroTrackIndex(requested, count));
+    }
+  }
+});
+
+test("G-09: only the active slot and its visible peek are exposed", () => {
+  for (const count of [0, 1, 2, 3, 8]) {
+    const slides = heroCatalogue(count);
+    const slotCount = heroFilmstripSlotCount(count);
+    for (let active = 0; active < Math.max(slotCount, 1); active += 1) {
+      const label = `${count} pieces @ slot ${active}`;
+      const slots = buildHeroFilmstripSlots(slides, active);
+      const expected = [];
+      if (count >= 1) expected.push(active);
+      if (count > 1 && active + 1 < slotCount) expected.push(active + 1);
+      assert.deepEqual(
+        slots.filter((slot) => slot.isVisible).map((slot) => slot.slot),
+        expected,
+        `${label}: the active slide plus the peeking slide, nothing else`,
+      );
+      // The pure predicate the component renders from agrees, slot by slot.
+      for (const slot of slots) {
+        assert.equal(
+          slot.isVisible,
+          isHeroSlotAccessible(slot.slot, active, count),
+          `${label}: slot ${slot.slot} exposure`,
+        );
+      }
+      // While the track still sits inside the real slides, a cloned tail slot is
+      // never exposed on its own: it can only BE the peeking slide of the wrap.
+      if (count > 1 && active < count) {
+        assert.deepEqual(
+          slots.filter((slot) => slot.isClone && slot.isVisible).map((slot) => slot.slot),
+          active + 1 >= count ? [active + 1] : [],
+          `${label}: a clone is only exposed as the peeking slide of the wrap`,
+        );
+      }
+    }
+  }
+  // Nothing outside the track exists, so nothing outside it can be exposed.
+  for (const count of [0, 1, 2, 8]) {
+    const slotCount = heroFilmstripSlotCount(count);
+    for (const slot of [-1, slotCount, slotCount + 5, 1.5, Number.NaN]) {
+      assert.equal(isHeroSlotAccessible(slot, 0, count), false, `slot ${slot} is off-track`);
+    }
+  }
+});
+
+test("G-09: an over-eager swipe folds back onto the track, never past its end", () => {
+  for (const count of [2, 3, 8]) {
+    const lastSlot = heroFilmstripSlotCount(count) - 1;
+    for (let slot = 0; slot <= lastSlot; slot += 1) {
+      assert.equal(resolveHeroTrackIndex(slot, count), slot, "in-range slots are kept as-is");
+    }
+    // Beyond the cloned tail (or before the start) the index wraps, so the track
+    // can never translate onto an empty slot.
+    for (const requested of [lastSlot + 1, lastSlot + 7, -1, -count - 2]) {
+      const resolved = resolveHeroTrackIndex(requested, count);
+      assert.ok(
+        resolved >= 0 && resolved <= lastSlot,
+        `slot ${requested} must fold back onto the track`,
+      );
+      assert.equal(resolved, ((requested % count) + count) % count);
+    }
+  }
+  // A single-piece drop never moves at all.
+  for (const requested of [-3, 0, 1, 9]) {
+    assert.equal(resolveHeroTrackIndex(requested, 1), 0);
+    assert.equal(resolveHeroTrackIndex(requested, 0), 0);
+  }
+});
+
+test("G-09: orderHeroSlides derives the rotation from product data, never hardcoded slugs", () => {
+  // Dual-photo architectural shade pieces lead; single-photo domes follow.
+  const catalogue = [
+    { slug: "dome-single", art_variant: "dome", image_day_url: "/a.webp", image_lit_url: "/a.webp" },
+    { slug: "shade-single", art_variant: "shades", image_day_url: "/b.webp", image_lit_url: "/b.webp" },
+    { slug: "dome-dual", art_variant: "dome", image_day_url: "/c.webp", image_lit_url: "/c-lit.webp" },
+    { slug: "shade-dual", art_variant: "shades", image_day_url: "/d.webp", image_lit_url: "/d-lit.webp" },
+  ];
+  const ordered = orderHeroSlides(catalogue);
+
+  assert.deepEqual(
+    ordered.map((product) => product.slug),
+    ["shade-dual", "dome-dual", "shade-single", "dome-single"],
+  );
+  // Never drops, duplicates or mutates a product; operator order survives
+  // inside each group.
+  assert.equal(ordered.length, catalogue.length);
+  assert.deepEqual(
+    new Set(ordered.map((product) => product.slug)),
+    new Set(catalogue.map((product) => product.slug)),
+  );
+  assert.deepEqual(
+    catalogue.map((product) => product.slug),
+    ["dome-single", "shade-single", "dome-dual", "shade-dual"],
+    "the input catalogue is not mutated",
+  );
+  // When every piece has dual photography and the same silhouette class,
+  // nothing distinguishes the rows, so the operator's order is preserved.
+  const allDual = catalogue.map((product) => ({
+    ...product,
+    art_variant: "shades",
+    image_lit_url: `${product.image_day_url}-lit`,
+  }));
+  assert.deepEqual(
+    orderHeroSlides(allDual).map((product) => product.slug),
+    allDual.map((product) => product.slug),
+  );
+  assert.deepEqual(orderHeroSlides([]), []);
+});
+
+test("G-10: keyboard + screen-reader parity on the two VISIBLE slides", () => {
+  // ONE pure predicate decides exposure for BOTH the accessibility tree and the
+  // tab order: the active slide and the visible peeking slide are exposed, the
+  // off-screen slides and the cloned tail are not. A pointer-clickable peek a
+  // keyboard user cannot reach is a WCAG 2.1.1 failure, so the tab order and the
+  // visible set are asserted to be the SAME set.
+  for (const count of [1, 2, 3, 8]) {
+    const slides = heroCatalogue(count);
+    for (let active = 0; active < heroFilmstripSlotCount(count); active += 1) {
+      const label = `${count} pieces @ slot ${active}`;
+      const slots = buildHeroFilmstripSlots(slides, active);
+      assert.deepEqual(
+        slots
+          .filter((slot) => heroSlideA11yProps(slot).tabIndex === undefined)
+          .map((slot) => slot.slot),
+        slots.filter((slot) => slot.isVisible).map((slot) => slot.slot),
+        `${label}: exactly the visible slides sit in the tab order`,
+      );
+      for (const slot of slots) {
+        const props = heroSlideA11yProps(slot);
+        if (slot.isVisible) {
+          assert.equal(
+            props["aria-hidden"],
+            undefined,
+            `${label}: visible slides stay in the accessibility tree`,
+          );
+          assert.equal(
+            props.tabIndex,
+            undefined,
+            `${label}: visible slides keep the native tab order`,
+          );
+        } else {
+          assert.equal(props["aria-hidden"], true, `${label}: off-screen slides are AT-hidden`);
+          assert.equal(props.tabIndex, -1, `${label}: off-screen slides leave the tab order`);
+        }
+      }
+    }
+  }
+
+  // The contract is a pure function of exposure alone: two slots with the same
+  // exposure produce the same props, whatever their position or clone status.
+  assert.deepEqual(heroSlideA11yProps({ isVisible: true }), {
+    "aria-hidden": undefined,
+    tabIndex: undefined,
+  });
+  assert.deepEqual(heroSlideA11yProps({ isVisible: false }), {
+    "aria-hidden": true,
+    tabIndex: -1,
+  });
+
+  // Tabbing onto the peek slide promotes it instead of yanking the filmstrip
+  // backwards: the slot index is kept, only the logical piece changes.
+  const eight = heroCatalogue(8);
+  for (const start of [0, 3, 9]) {
+    for (const slot of buildHeroFilmstripSlots(eight, start)) {
+      if (!slot.isVisible) continue;
+      const promoted = buildHeroFilmstripSlots(eight, slot.slot).find((entry) => entry.isActive);
+      assert.equal(promoted.slot, slot.slot, "focus keeps the slot the visitor is looking at");
+      assert.equal(promoted.product, eight[slot.logicalIndex], "…and shows that slide's piece");
+      assert.equal(slot.logicalIndex, slot.slot % 8, "a clone maps back onto its head piece");
+    }
+  }
+
+  // Every visible slide is a real product link with a name; only the active one
+  // is at full strength. Both follow from the slot's logical identity.
+  for (const slot of buildHeroFilmstripSlots(eight, 3)) {
+    assert.equal(slot.product, eight[slot.logicalIndex]);
+    assert.equal(slot.isActive, slot.slot === resolveHeroTrackIndex(3, 8));
+  }
+  for (const locale of ["en", "zh-HK"]) {
+    assert.notEqual(t(ui.viewDetails, locale).trim(), "", `${locale}: the link needs a name`);
+  }
+});
+
+test("G-10: heroFilmstripSlotCount keeps the track maths coherent for every catalogue size", () => {
+  // Empty and single-piece drops have no cloned tail to wrap to.
+  assert.equal(heroFilmstripSlotCount(0), 0);
+  assert.equal(heroFilmstripSlotCount(1), 1);
+  // From two pieces up, the two-head clone tail always exists.
+  for (const count of [2, 3, 8, 16]) {
+    assert.equal(heroFilmstripSlotCount(count), count + 2);
+  }
+  // Non-finite / negative / fractional input normalises to a safe count.
+  for (const invalid of [-1, -10, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+    const count = heroFilmstripSlotCount(invalid);
+    assert.ok(Number.isInteger(count) && count >= 0, `${invalid} normalises to a safe count`);
+  }
+  assert.equal(heroFilmstripSlotCount(3.9), 5, "fractional counts truncate before adding clones");
+
+  // The slot count is exactly the length the builder renders, for every size.
+  for (const count of [0, 1, 2, 5, 16]) {
+    assert.equal(buildHeroFilmstripSlots(heroCatalogue(count)).length, heroFilmstripSlotCount(count));
+  }
 });

@@ -16,6 +16,12 @@ interface LampStageProps {
   compact?: boolean;
   priority?: boolean;
   fit?: "cover" | "contain";
+  /**
+   * Frameless stage (Mohd-inspired Hero): drops the hairline frame so the
+   * photograph reads edge-to-edge inside its track. Default `false` keeps the
+   * bordered card look the lineup galleries and the PDP depend on.
+   */
+  borderless?: boolean;
 }
 
 function ArchitecturalSilhouette({
@@ -147,6 +153,7 @@ export default function LampStage({
   compact = false,
   priority = false,
   fit = "cover",
+  borderless = false,
 }: LampStageProps) {
   const [dayImgFailed, setDayImgFailed] = useState(false);
   const [litImgFailed, setLitImgFailed] = useState(false);
@@ -197,16 +204,20 @@ export default function LampStage({
 
   return (
     <div
-      className={`stage-surface relative w-full border border-[var(--border-hairline)] ${aspectClass}`}
+      className={`stage-surface relative w-full ${
+        borderless ? "" : "border border-[var(--border-hairline)]"
+      } ${aspectClass}`}
       style={{ "--art-hue": String(hue) } as CSSProperties}
       role={altText ? "img" : undefined}
       aria-label={altText}
     >
-      {/* Plinth floor line */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%] border-t border-[var(--border-hairline)] opacity-50"
-      />
+      {/* Plinth floor line (card/PDP stages only; frameless Hero slides stay pure) */}
+      {!borderless && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[22%] border-t border-[var(--border-hairline)] opacity-50"
+        />
+      )}
 
       {/* 2700K radial light bloom when lit (only for dual-photo / silhouette items) */}
       <div
@@ -267,7 +278,7 @@ export default function LampStage({
       ) : null}
 
       {/* Top-right live Kelvin state indicator */}
-      {!compact && (!showPhotos || hasLitEffect) && variant !== "none" && (
+      {!compact && !borderless && (!showPhotos || hasLitEffect) && variant !== "none" && (
         <div className="pointer-events-none absolute right-3.5 top-3.5 z-10 flex items-center gap-1.5 px-2 py-1 text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
           <span
             className={`inline-block size-2 rounded-full transition-all duration-500 ${

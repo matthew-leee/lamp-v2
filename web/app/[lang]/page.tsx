@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { loadStorefrontData, readSiteCopy } from "@/lib/api";
-import { sanitizeFramingCopy } from "@/lib/format";
+import { sanitizeFramingCopy, sanitizeHeroLeadCopy } from "@/lib/format";
 import { isLocale, t, ui, type Locale } from "@/lib/i18n";
 import ExhibitionHomeClient from "@/components/exhibition-home-client";
 
@@ -41,7 +41,10 @@ export default async function ExhibitionHomePage({
   // a legacy "16 numbered pieces" or "15% under showroom retail" line cannot
   // be read out of the page source either, not just off the rendered page.
   const copy = {
-    heroLead: sanitizeFramingCopy(
+    // The HEADLINE gets its own gate + its own fallback (`ui.heroLeadFallback`):
+    // routing it through `sanitizeFramingCopy` would replace an unsafe headline
+    // with the PARAGRAPH default.
+    heroLead: sanitizeHeroLeadCopy(
       readSiteCopy(siteContent, "hero.lead", locale, vars),
       locale,
     ),

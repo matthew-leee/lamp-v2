@@ -114,10 +114,19 @@ The full Docker Compose stack (`db`, `api`, `web`, `caddy`, `cloudflared`) runs 
 #  api/migrations/0010_seed_configurable_ui_copy.sql idempotently -> apply
 #  api/migrations/0011_stripe_fee_passthrough.sql idempotently (Stripe commission
 #  pass-through: subtotal/fee columns + CHECK + 5 bilingual breakdown copy keys) ->
+#  apply api/migrations/0012_hero_copy_mohd_aesthetic.sql idempotently (short
+#  Mohd-aesthetic hero.lead / drop.framing defaults; exact-equality guards, so an
+#  operator's edited copy survives the every-deploy replay) ->
 #  migrate any existing container /app/public/uploads into the uploads_data volume
 #  (copy failure FAILS the deploy; files re-owned 1000:1000) -> docker compose up -d --build
 #  -> restart caddy so the bind-mounted ops/Caddyfile reloads)
 node scripts/vps.mjs deploy
+
+# Prove the admin studio raises zero React hydration mismatches while the browser's
+# Chromium autofill agent stamps __gcrremoteframetoken / __gcruniqueid before
+# hydration (8 checks: login, site-content, settings, products, product studio,
+# orders; results -> artifacts/ui-audit/demo-mohd-hero/hydration-injection-results.json)
+node scripts/hydration-injection.mjs
 
 # Inspect container status, health, and active Cloudflare Tunnel URL
 node scripts/vps.mjs status

@@ -184,8 +184,8 @@ export const ui = {
     "zh-HK": "丹麥建築光影 · 香港現貨典藏",
   },
   dropFramingFallback: {
-    en: "Sculptural Danish lighting, held in Hong Kong stock with Type G power compliance and direct local delivery.",
-    "zh-HK": "丹麥建築燈飾，香港現貨供應，配置合規英規三腳插頭，專人預約直送府上。",
+    en: "Authentic European lighting icons, curated in Hong Kong for direct local delivery.",
+    "zh-HK": "精選歐洲經典建築燈飾，香港現貨典藏，專人預約直送府上。",
   },
   enquiryMessageTemplateFallback: {
     en: "Hello {brand}, I would like to enquire about {subject}.",

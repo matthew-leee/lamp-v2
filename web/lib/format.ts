@@ -1,4 +1,4 @@
-import { isCjk, type Locale } from "./i18n.ts";
+import { isCjk, t, ui, type Locale } from "./i18n.ts";
 
 const CURRENCY_PREFIX: Record<string, string> = {
   HKD: "HK$",
@@ -188,6 +188,8 @@ const PIECE_COUNTER_PATTERNS: RegExp[] = [
   /(?:\b(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\s+)?\bnumbered\s+(?:pieces?|units?|items?|edition)\b/gi,
   // EN: "16 pieces", "3 units", "12 pcs"
   /\b\d+\s+(?:pieces?|units?|items?|pcs|count)\b/gi,
+  // EN: "16-piece collection", "12-piece set", "16-pieces" (hyphenated form)
+  /\b\d+-(?:pieces?|units?|items?)\b/gi,
   // EN: "pieces 01-04", "Piece 03", "edition of 16", "no. 7", "number 12"
   /\b(?:pieces?|edition\s+of|set\s+of|drop\s+of)\s*(?:0?\d+)(?:\s*[-–—~]\s*0?\d+)?\b/gi,
   /\b(?:no|number|numbered)\.?\s*0?\d+\b/gi,
@@ -274,16 +276,21 @@ export function sanitizeMetadataCopy(raw: string, fallback: string): string {
  * payload (a page-source grep finds no "16 numbered pieces" / "15% under
  * showroom retail").
  */
+/**
+ * TRUST-02: a public storefront string may never quote a competitor / showroom
+ * price comparison. Single-sourced so the Hero headline and the drop paragraph
+ * cannot disagree about what is unsafe.
+ */
+export function hasCompetitorComparison(raw: string): boolean {
+  return /showroom|15%|\d+\s*%|save\b|saving|off\s+list|under\s+list|dealer|retail|competitor|陳列室|專門店|折|優惠/i.test(
+    raw,
+  );
+}
+
 export function sanitizeFramingCopy(raw: string, locale: Locale): string {
   const trimmed = stripParallelImportMentions(raw.trim());
-  const hasCompetitorComparison =
-    /showroom|15%|\d+\s*%|save\b|saving|off\s+list|under\s+list|dealer|retail|competitor|陳列室|專門店|折|優惠/i.test(
-      trimmed,
-    );
-  if (!trimmed || hasCompetitorComparison || hasPieceCounterMentions(trimmed)) {
-    return locale === "zh-HK"
-      ? "丹麥建築燈飾，香港現貨供應，配置合規英規三腳插頭，專人預約直送府上。"
-      : "Sculptural Danish lighting, held in Hong Kong stock with Type G power compliance and direct local delivery.";
+  if (!trimmed || hasCompetitorComparison(trimmed) || hasPieceCounterMentions(trimmed)) {
+    return t(ui.dropFramingFallback, locale);
   }
   // "Parallel import, inspected in Hong Kong." loses its opening clause above
   // and would otherwise start mid-sentence on a public page.
@@ -377,6 +384,77 @@ export function computeSavingsPercent(
   const minPct = Math.round(((minRefCents - priceCents) / minRefCents) * 100);
   const maxPct = Math.round(((maxRefCents - priceCents) / maxRefCents) * 100);
   return { minPct: Math.max(1, minPct), maxPct: Math.max(minPct, maxPct) };
+}
+
+/**
+ * Single-sourced default (`ui.heroLeadFallback`), so the Site Copy Studio's
+ * preview and the live Hero can never drift apart.
+ *
+ * ADMIN-01 (founder report 2026-10-30): this used to ALSO reject any slogan
+ * over 8 words (EN) / 16 characters (zh-HK) and silently render the shipped
+ * line instead. That made `hero.lead` look configurable in the studio while an
+ * operator's saved copy never reached the storefront — a dead-end control. The
+ * length gate is gone: whatever the operator saves renders VERBATIM (wrapped
+ * or line-broken by the layout), and only UNSAFE copy is replaced:
+ * a blank value, a piece-count/serial-range framing (DROP-01) or a
+ * parallel-import provenance line (TRUST-03).
+ *
+ * Pure and locale-typed, so the behaviour is unit-testable without rendering
+ * React (see `test/stage5-regressions.test.mjs`).
+ */
+export function sanitizeHeroLeadCopy(raw: string, locale: Locale): string {
+  const fallback = t(ui.heroLeadFallback, locale);
+  const trimmed = stripPieceCounterMentions(
+    stripParallelImportMentions(raw),
+  ).trim();
+  if (trimmed === "") return fallback;
+  // Same gates as `sanitizeFramingCopy`, pointed at the HEADLINE fallback:
+  //  - a competitor / showroom price comparison (TRUST-02),
+  //  - a residual piece counter, or provenance wording the surgical strip
+  //    could not resolve (DROP-01 / TRUST-03),
+  //  - a sentence edge left dangling by that strip ("of 16", "and").
+  if (hasCompetitorComparison(trimmed)) return fallback;
+  if (hasPieceCounterMentions(trimmed)) return fallback;
+  if (/parallel[\s-]*import|平行進口/i.test(trimmed)) return fallback;
+  if (DANGLING_EDGE_CONNECTOR.test(trimmed)) return fallback;
+  if (!/[\p{L}\p{N}]/u.test(trimmed)) return fallback;
+  return trimmed;
+}
+
+/**
+ * The Hero headline resolved for rendering.
+ *
+ * ADMIN-01: operator copy renders VERBATIM (no word/character cap — that cap
+ * made the Site Copy Studio a dead-end control), after the shared safety gate
+ * above. `app/[lang]/page.tsx` already sanitises + interpolates the value, so
+ * this is the belt-and-braces second pass for any caller that hands us raw copy.
+ */
+export function conciseHeroSlogan(raw: string, locale: Locale): string {
+  return sanitizeHeroLeadCopy(raw, locale);
+}
+
+/**
+ * zh-HK line-break contract: the shipped headline is two editorial clauses
+ * joined by a middot (`丹麥建築光影 · 香港現貨典藏`). A CJK run offers a
+ * line-break opportunity between EVERY ideograph, so at 390x844 the browser
+ * happily split `現貨` into `現` / `貨典藏` — a broken word, not a wrapped
+ * clause. Splitting on the separator and rendering each clause as its own
+ * `inline-block` makes the clause the smallest breakable unit, so the browser
+ * may only break at the ` · ` seam and each clause stays whole from 320px up
+ * to the laptop fold.
+ *
+ * Returns a single-element array when there is no separator (the EN headline
+ * has none), so the shipped English markup is left byte-identical.
+ */
+export function heroSloganClauses(slogan: string): string[] {
+  const clauses = slogan
+    // An operator can force an editorial line break with a newline in the
+    // studio textarea, and the shipped zh-HK default uses the ` · ` seam.
+    .split(/\r?\n/)
+    .flatMap((line) => line.split(/\s*·\s*/))
+    .map((clause) => clause.trim())
+    .filter(Boolean);
+  return clauses.length > 0 ? clauses : [slogan];
 }
 
 /**
