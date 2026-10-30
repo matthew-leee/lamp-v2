@@ -435,11 +435,13 @@ test("PDP: Mohd-inspired editorial river, sticky right purchase panel, and mobil
   assert.match(source, /href="#product-story"/, "teaser must link to #product-story");
   assert.match(source, /href="#product-specs"/, "teaser must link to #product-specs");
 
-  // Multi-plate gallery: frameless hero stage + desktop 2-up Bento collage +
-  // mobile horizontal filmstrip ready for N photos.
+  // Multi-plate gallery: frameless hero stage + desktop single-row thumbnail
+  // strip aligned with the right purchase panel + mobile infinite-loop
+  // horizontal filmstrip ready for N photos.
   assert.match(source, /const galleryPlates:/, "gallery must be driven by a plate array");
-  assert.match(source, /const secondaryGalleryPlates =/, "desktop Bento collage derives secondary plates");
-  assert.match(source, /hidden lg:grid lg:grid-cols-2 lg:gap-4/, "desktop renders a 2-up Bento collage");
+  assert.match(source, /const secondaryGalleryPlates =/, "desktop gallery derives secondary plates");
+  assert.match(source, /const mobileLoopPlates:/, "mobile gallery wraps plates in an infinite loop");
+  assert.match(source, /reel-x shrink-0 flex-nowrap items-stretch gap-3/, "desktop renders a single-line thumbnail strip");
 
   // Mobile sticky bottom bar docks on `< lg` when the main purchase panel scrolls off.
   assert.match(source, /showMobileStickyBar && canOpenCheckout/);

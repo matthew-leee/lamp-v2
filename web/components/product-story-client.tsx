@@ -97,7 +97,11 @@ export default function ProductStoryClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
   const purchasePanelRef = useRef<HTMLDivElement | null>(null);
+  const buyNowBtnRef = useRef<HTMLButtonElement | null>(null);
+  const desktopGalleryRef = useRef<HTMLDivElement | null>(null);
   const mobileGalleryRef = useRef<HTMLDivElement | null>(null);
+  const mobileLoopTimerRef = useRef<number | null>(null);
+  const mobileLoopWrappingRef = useRef<boolean>(false);
   const lightboxDialogRef = useRef<HTMLDivElement | null>(null);
   const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null);
   const lightboxTriggerRef = useRef<HTMLElement | null>(null);
@@ -253,6 +257,45 @@ export default function ProductStoryClient({
   const secondaryGalleryPlates = galleryPlates.filter(
     (_, idx) => idx !== resolvedActivePhotoIndex,
   );
+  const hasMultipleMobilePlates = galleryPlates.length > 1;
+  // Agentation 1793353537473: phone carousel loops infinitely — swiping right
+  // past the last photo wraps back to the first photo, and swiping left past
+  // the first photo wraps around to the last photo. We bracket the real slides
+  // with head/tail clones `[lastClone, ...realSlides, firstClone]` so native
+  // touch momentum snaps cleanly onto the clone and then teleports invisibly
+  // (`behavior: "instant"`) to the matching canonical slide.
+  const mobileLoopPlates: Array<{
+    key: string;
+    plate: { id: string; url: string };
+    logicalIndex: number;
+    isClone: boolean;
+  }> = hasMultipleMobilePlates
+    ? [
+        {
+          key: `clone-head-${galleryPlates[galleryPlates.length - 1].id}`,
+          plate: galleryPlates[galleryPlates.length - 1],
+          logicalIndex: galleryPlates.length - 1,
+          isClone: true,
+        },
+        ...galleryPlates.map((plate, idx) => ({
+          key: plate.id,
+          plate,
+          logicalIndex: idx,
+          isClone: false,
+        })),
+        {
+          key: `clone-tail-${galleryPlates[0].id}`,
+          plate: galleryPlates[0],
+          logicalIndex: 0,
+          isClone: true,
+        },
+      ]
+    : galleryPlates.map((plate, idx) => ({
+        key: plate.id,
+        plate,
+        logicalIndex: idx,
+        isClone: false,
+      }));
 
   function openLightbox(index: number) {
     if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
@@ -271,12 +314,64 @@ export default function ProductStoryClient({
     setLightboxIndex(null);
     const track = mobileGalleryRef.current;
     if (track && track.clientWidth > 0) {
+      const targetSlot = hasMultipleMobilePlates
+        ? preferredAtmospherePhotoIndex + 1
+        : preferredAtmospherePhotoIndex;
       track.scrollTo({
-        left: preferredAtmospherePhotoIndex * track.clientWidth,
+        left: targetSlot * track.clientWidth,
         behavior: "instant" as ScrollBehavior,
       });
     }
-  }, [product.slug, preferredAtmospherePhotoIndex]);
+  }, [product.slug, preferredAtmospherePhotoIndex, hasMultipleMobilePlates]);
+
+  useEffect(
+    () => () => {
+      if (mobileLoopTimerRef.current !== null) {
+        window.clearTimeout(mobileLoopTimerRef.current);
+      }
+    },
+    [],
+  );
+
+  // Agentation 1793353250780: on desktop (`lg:`), sync the total height of the
+  // left gallery box (main display stage + single-line thumbnail strip) so the
+  // bottom edge of the thumbnail strip aligns cleanly with the bottom edge of
+  // the right-hand "Buy Now" button.
+  useEffect(() => {
+    const galleryEl = desktopGalleryRef.current;
+    const buyBtnEl = buyNowBtnRef.current;
+    const panelEl = purchasePanelRef.current;
+    if (!galleryEl || !buyBtnEl || !panelEl) return;
+
+    let rafId: number | null = null;
+    const syncDesktopGalleryHeight = () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (!window.matchMedia("(min-width: 1024px)").matches) {
+          galleryEl.style.removeProperty("height");
+          return;
+        }
+        const panelTop = panelEl.getBoundingClientRect().top;
+        const buyBottom = buyBtnEl.getBoundingClientRect().bottom;
+        const targetHeight = Math.round(buyBottom - panelTop);
+        if (targetHeight > 280) {
+          galleryEl.style.height = `${targetHeight}px`;
+        }
+      });
+    };
+
+    syncDesktopGalleryHeight();
+    const ro = new ResizeObserver(syncDesktopGalleryHeight);
+    ro.observe(panelEl);
+    ro.observe(buyBtnEl);
+    window.addEventListener("resize", syncDesktopGalleryHeight);
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+      window.removeEventListener("resize", syncDesktopGalleryHeight);
+    };
+  }, [product.slug, siblings.length, isSoldOut]);
 
   const lightboxOpen = lightboxIndex !== null;
 
@@ -340,11 +435,60 @@ export default function ProductStoryClient({
 
   function handleMobileGalleryScroll() {
     const track = mobileGalleryRef.current;
-    if (!track || track.clientWidth <= 0) return;
-    const nextIdx = Math.round(track.scrollLeft / track.clientWidth);
-    const clamped = Math.max(0, Math.min(galleryPlates.length - 1, nextIdx));
-    if (clamped !== mobileSlideIndex) {
-      setMobileSlideIndex(clamped);
+    if (!track || track.clientWidth <= 0 || mobileLoopWrappingRef.current) return;
+    const width = track.clientWidth;
+    const rawSlot = Math.round(track.scrollLeft / width);
+
+    if (!hasMultipleMobilePlates) {
+      if (mobileSlideIndex !== 0) setMobileSlideIndex(0);
+      return;
+    }
+
+    const count = galleryPlates.length;
+    const logicalIdx =
+      rawSlot <= 0
+        ? count - 1
+        : rawSlot >= count + 1
+          ? 0
+          : rawSlot - 1;
+
+    if (logicalIdx !== mobileSlideIndex) {
+      setMobileSlideIndex(logicalIdx);
+    }
+
+    if (mobileLoopTimerRef.current !== null) {
+      window.clearTimeout(mobileLoopTimerRef.current);
+    }
+
+    // When the scroll settles on the head clone (slot 0) or tail clone (slot
+    // count + 1), jump invisibly to the matching real slide so the user can
+    // keep swiping in a continuous loop in either direction.
+    if (rawSlot === 0 || rawSlot === count + 1) {
+      mobileLoopTimerRef.current = window.setTimeout(() => {
+        const currentTrack = mobileGalleryRef.current;
+        if (!currentTrack || currentTrack.clientWidth <= 0) return;
+        const currentWidth = currentTrack.clientWidth;
+        const settledSlot = Math.round(currentTrack.scrollLeft / currentWidth);
+        if (settledSlot === 0) {
+          mobileLoopWrappingRef.current = true;
+          currentTrack.scrollTo({
+            left: count * currentWidth,
+            behavior: "instant" as ScrollBehavior,
+          });
+          window.requestAnimationFrame(() => {
+            mobileLoopWrappingRef.current = false;
+          });
+        } else if (settledSlot === count + 1) {
+          mobileLoopWrappingRef.current = true;
+          currentTrack.scrollTo({
+            left: 1 * currentWidth,
+            behavior: "instant" as ScrollBehavior,
+          });
+          window.requestAnimationFrame(() => {
+            mobileLoopWrappingRef.current = false;
+          });
+        }
+      }, 90);
     }
   }
 
@@ -487,9 +631,9 @@ export default function ProductStoryClient({
             - Left Column (7/12): Scrolling visual & editorial river (Gallery Collage -> Story -> Tech Specs)
             - Right Column (5/12): Sticky Collector Decision & Purchase Panel (`lg:row-span-3 lg:sticky`) */}
       <div className="mt-5 grid grid-cols-1 items-start gap-y-10 sm:mt-8 lg:grid-cols-12 lg:gap-x-14 lg:gap-y-14">
-        {/* 1. Left Column Top: Mohd-Style Frameless Multi-Photo Scrollable Gallery */}
-        <div className="lg:col-span-7 lg:col-start-1">
-          {/* Mobile & Tablet (< lg): Full-bleed horizontal touch-swipeable snap carousel + 2px progress bar */}
+        {/* 1. Left Column Top: Mohd-Style Frameless Multi-Photo Gallery */}
+        <div className="lg:col-span-7 lg:col-start-1 lg:self-stretch">
+          {/* Mobile & Tablet (< lg): Full-bleed infinite-loop horizontal touch-swipeable snap carousel + 2px progress bar */}
           <div className="lg:hidden">
             <div
               ref={mobileGalleryRef}
@@ -497,36 +641,45 @@ export default function ProductStoryClient({
               aria-label={lang === "zh-HK" ? `${title} 作品相集` : `${title} photo gallery`}
               className="reel-x -mx-5 sm:mx-0"
             >
-              {galleryPlates.map((plate, idx) => (
-                <div
-                  key={plate.id}
-                  className="w-full shrink-0 basis-full snap-center"
-                >
-                  <button
-                    type="button"
-                    onClick={() => plate.url && openLightbox(idx)}
-                    aria-label={
-                      lang === "zh-HK"
-                        ? `放大檢視 ${title} 圖片 ${idx + 1} / ${galleryPlates.length}`
-                        : `Zoom ${title} photo ${idx + 1} of ${galleryPlates.length}`
-                    }
-                    className="relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left"
+              {mobileLoopPlates.map((slot) => {
+                const { key, plate, logicalIndex, isClone } = slot;
+                return (
+                  <div
+                    key={key}
+                    aria-hidden={isClone || undefined}
+                    className="w-full shrink-0 basis-full snap-center"
                   >
-                    <LampStage
-                      hue={product.art_hue}
-                      variant={product.art_variant}
-                      lit={plate.url ? false : lit}
-                      imageDayUrl={plate.url}
-                      imageLitUrl=""
-                      aspectClass="aspect-[4/3]"
-                      altText={idx === 0 ? title : `${title} (${idx + 1})`}
-                      fit="contain"
-                      borderless
-                      priority={idx === 0}
-                    />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      tabIndex={isClone ? -1 : undefined}
+                      onClick={() => plate.url && openLightbox(logicalIndex)}
+                      aria-label={
+                        lang === "zh-HK"
+                          ? `放大檢視 ${title} 圖片 ${logicalIndex + 1} / ${galleryPlates.length}`
+                          : `Zoom ${title} photo ${logicalIndex + 1} of ${galleryPlates.length}`
+                      }
+                      className="relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left"
+                    >
+                      <LampStage
+                        hue={product.art_hue}
+                        variant={product.art_variant}
+                        lit={plate.url ? false : lit}
+                        imageDayUrl={plate.url}
+                        imageLitUrl=""
+                        aspectClass="aspect-[4/3]"
+                        altText={
+                          logicalIndex === 0
+                            ? title
+                            : `${title} (${logicalIndex + 1})`
+                        }
+                        fit="contain"
+                        borderless
+                        priority={!isClone && logicalIndex === 0}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
 
             {/* Mohd-signature minimalist 2px horizontal scroll progress bar + quiet counter */}
@@ -550,10 +703,13 @@ export default function ProductStoryClient({
             </div>
           </div>
 
-          {/* Desktop (lg+): Main display stage on top (clicking opens full-page
-              lightbox) + clickable thumbnail Bento grid below (clicking a
-              thumbnail replaces the main display image; Agentation 1793351732222) */}
-          <div className="hidden lg:block">
+          {/* Desktop (lg+): Main display stage on top + single-line horizontal
+              thumbnail strip below whose bottom edge aligns with the right-hand
+              Buy Now button (Agentation 1793351732222 & 1793353250780) */}
+          <div
+            ref={desktopGalleryRef}
+            className="hidden lg:flex lg:flex-col lg:justify-between lg:gap-3"
+          >
             <button
               type="button"
               onClick={() =>
@@ -564,7 +720,7 @@ export default function ProductStoryClient({
                   ? `放大檢視 ${title} 圖片 ${resolvedActivePhotoIndex + 1} / ${galleryPlates.length}`
                   : `Zoom ${title} photo ${resolvedActivePhotoIndex + 1} of ${galleryPlates.length}`
               }
-              className="group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
+              className="group relative block min-h-0 w-full flex-1 overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
             >
               <LampStage
                 hue={product.art_hue}
@@ -572,7 +728,7 @@ export default function ProductStoryClient({
                 lit={activeHeroPlate?.url ? false : lit}
                 imageDayUrl={activeHeroPlate?.url ?? ""}
                 imageLitUrl=""
-                aspectClass="aspect-[4/3]"
+                aspectClass="h-full w-full min-h-[18rem]"
                 altText={title}
                 fit="contain"
                 borderless
@@ -581,7 +737,12 @@ export default function ProductStoryClient({
             </button>
 
             {secondaryGalleryPlates.length > 0 && (
-              <div className="mt-4 hidden lg:grid lg:grid-cols-2 lg:gap-4">
+              <div
+                aria-label={
+                  lang === "zh-HK" ? "作品縮圖預覽列" : "Product thumbnail strip"
+                }
+                className="reel-x shrink-0 flex-nowrap items-stretch gap-3"
+              >
                 {galleryPlates.map((plate, plateIndex) => {
                   const isCurrentDisplay =
                     plateIndex === resolvedActivePhotoIndex;
@@ -596,10 +757,10 @@ export default function ProductStoryClient({
                           ? `切換主圖預覽 ${title} 圖片 ${plateIndex + 1} / ${galleryPlates.length}`
                           : `Preview ${title} photo ${plateIndex + 1} of ${galleryPlates.length}`
                       }
-                      className={`group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left transition-opacity ${
+                      className={`group relative block h-20 w-28 shrink-0 overflow-clip bg-[var(--surface-stage)] text-left transition-opacity xl:h-24 xl:w-32 ${
                         isCurrentDisplay
                           ? "ring-2 ring-[var(--color-glow)] ring-inset opacity-100"
-                          : "opacity-80 hover:opacity-100"
+                          : "opacity-75 hover:opacity-100"
                       }`}
                     >
                       <LampStage
@@ -608,7 +769,7 @@ export default function ProductStoryClient({
                         lit={false}
                         imageDayUrl={plate.url}
                         imageLitUrl=""
-                        aspectClass="aspect-[4/3]"
+                        aspectClass="h-full w-full"
                         fit="contain"
                         compact
                         borderless
@@ -827,6 +988,7 @@ export default function ProductStoryClient({
             )}
 
             <button
+              ref={buyNowBtnRef}
               type="button"
               disabled={!canOpenCheckout}
               onClick={() => setExpressCheckoutOpen((o) => !o)}

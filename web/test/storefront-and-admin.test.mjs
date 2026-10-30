@@ -2756,6 +2756,16 @@ test("Round-3 Agentation: homepage has zero desktop scrollbar overflow and PDP t
     /onClick=\{\(\) =>\s*activeHeroPlate\?\.url && openLightbox\(resolvedActivePhotoIndex\)\s*\}/,
     "clicking the main display photo must open the full-page lightbox at the currently displayed photo",
   );
+  assert.match(
+    pdp,
+    /const syncDesktopGalleryHeight = \(\) =>/,
+    "desktop PDP gallery must align its bottom edge with the right-hand Buy Now button",
+  );
+  assert.match(
+    pdp,
+    /const mobileLoopPlates:/,
+    "mobile PDP gallery must wrap slides in head/tail clones for infinite loop scrolling",
+  );
 });
 
 test("MEDIA-02: Admin Product Studio manages additional_images with upload, reorder, remove, draft & 0013 deploy hooks", () => {
