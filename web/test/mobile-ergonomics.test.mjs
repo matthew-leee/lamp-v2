@@ -376,32 +376,28 @@ test("PDP: the purchase panel measures itself and its controls are 44px targets 
   assertBlockFloor(file, buyNow, 44, "Buy Now");
 });
 
-test("PDP: the light-studio switcher stacks on tiny phones and keeps 44px rows (W1-D/W2-B-01)", () => {
+test("PDP: buttonless Mohd gallery contract + 44px sibling/concierge/lightbox targets (W1-D/W2-B-01)", () => {
   const file = "components/product-story-client.tsx";
   const source = readSource(file);
-  const switcher = source.slice(
-    source.indexOf("Light Studio Switcher"),
-    source.indexOf("{/* Purchase & Instant Checkout Controls */}"),
-  );
 
-  // Both layouts (3-mode / 2-mode) start as ONE column and may only upgrade at
-  // an explicit sub-`sm` pixel breakpoint, so a 320px phone never shows a
-  // squeezed 3-up strip.
-  const branches = [...switcher.matchAll(/"grid-cols-1 ([^"]+)"/g)].map((m) => m[1]);
-  assert.equal(branches.length, 2, "both switcher layouts must start stacked");
-  for (const branch of branches) {
-    assert.match(
-      branch,
-      /^min-\[\d+px\]:grid-cols-[23]$/,
-      `switcher may only upgrade to 2/3 columns at a min-[..px] breakpoint (found: ${branch})`,
-    );
-  }
-
-  const modes = findButtons(switcher, file, "light-studio mode", (b) =>
-    b.body.includes("IntrinsicBilingualSpan"),
+  // Part 1 contract: no separate Daylight / Nocturne / Scale & Blueprint mode
+  // buttons on the PDP — Daylight and Nocturne photos are the first two slides
+  // of `[image_day_url, image_lit_url, ...additional_images]`.
+  assert.doesNotMatch(
+    source,
+    /stageModeScale|1:10 CAD|Light Studio Switcher/,
+    "PDP must not render separate Daylight/Nocturne/Scale mode buttons",
   );
-  assert.equal(modes.length, 3, "all three stage-mode buttons must exist in source");
-  for (const mode of modes) assertBlockFloor(file, mode, 44, "light-studio mode button");
+  assert.match(
+    source,
+    /product\.additional_images/,
+    "PDP gallery must include product.additional_images after image_day_url and image_lit_url",
+  );
+  assert.match(
+    source,
+    /h-\[2px\] flex-1 overflow-clip bg-\[var\(--border-hairline\)\]/,
+    "mobile PDP gallery must render Mohd's minimalist 2px horizontal scroll progress bar",
+  );
 
   // W2-B-01: the sibling colourway/model switcher chips and the WhatsApp
   // concierge CTA are primary PDP targets too — a coarse pointer must always

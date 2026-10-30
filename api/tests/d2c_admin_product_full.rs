@@ -124,6 +124,12 @@ fn full_body(model: &str, price_cents: i64, reference_price: Value) -> String {
         "stock_quarantined": 1,
         "image_day_url": "https://cdn.example.com/new-day.png",
         "image_lit_url": "https://cdn.example.com/new-lit.webp",
+        "additional_images": [
+            " https://cdn.example.com/detail-1.webp ",
+            "",
+            "https://cdn.example.com/detail-2.webp",
+            "https://cdn.example.com/detail-1.webp"
+        ],
         "designer": "Verner Panton",
         "design_year": "1971",
         "dimensions": "Ø 160 × H 238 mm",
@@ -179,6 +185,7 @@ fn get_product_full_returns_the_complete_aggregate() {
         aggregate["image_day_url"],
         "/demo-assets/panthella-160-v3-beige.png"
     );
+    assert_eq!(aggregate["additional_images"], json!([]));
     assert_eq!(aggregate["designer"], "Verner Panton");
     assert_eq!(aggregate["design_year"], "1971");
     assert_eq!(aggregate["dimensions"], "Ø 160 × H 238 mm");
@@ -299,6 +306,14 @@ fn update_product_full_saves_fields_content_and_reference_together() {
         aggregate["image_lit_url"],
         "https://cdn.example.com/new-lit.webp"
     );
+    assert_eq!(
+        aggregate["additional_images"],
+        json!([
+            "https://cdn.example.com/detail-1.webp",
+            "https://cdn.example.com/detail-2.webp"
+        ]),
+        "additional_images are trimmed, deduplicated and blanks dropped on save"
+    );
     assert_eq!(aggregate["content"]["en"]["colourway"], "Beige Prime");
     assert_eq!(aggregate["content"]["zh-HK"]["heritage"], "新版傳承文字。");
     assert_eq!(aggregate["reference_price"]["min_price_cents"], 100_000);
@@ -313,6 +328,13 @@ fn update_product_full_saves_fields_content_and_reference_together() {
     assert_eq!(row["stock_reserved"], 0);
     assert_eq!(row["stock_quarantined"], 1);
     assert_eq!(row["image_day_url"], "https://cdn.example.com/new-day.png");
+    assert_eq!(
+        row["additional_images"],
+        json!([
+            "https://cdn.example.com/detail-1.webp",
+            "https://cdn.example.com/detail-2.webp"
+        ])
+    );
     assert_eq!(row["designer"], "Verner Panton");
     assert_eq!(row["light_source"], "2700K Integrated LED · 2.5W");
     assert_eq!(
@@ -341,6 +363,37 @@ fn update_product_full_saves_fields_content_and_reference_together() {
     assert_eq!(entity_id.as_deref(), Some("1"));
     assert_eq!(detail["model"], "Panthella 160 V3 Portable (Edited)");
     assert_eq!(detail["stock_quarantined"], 1);
+    assert_eq!(
+        detail["additional_images"],
+        json!([
+            "https://cdn.example.com/detail-1.webp",
+            "https://cdn.example.com/detail-2.webp"
+        ])
+    );
+
+    // 1-Click Clone copies `additional_images` onto the new inactive SKU too.
+    let (clone_status, clone_body) = call(
+        &db,
+        &router,
+        &cookie,
+        Method::POST,
+        "/api/admin/products/1/clone",
+        "",
+    );
+    assert_eq!(
+        clone_status,
+        StatusCode::OK,
+        "clone must succeed: {clone_body}"
+    );
+    let cloned: Value = serde_json::from_str(&clone_body).expect("cloned response must be JSON");
+    assert_eq!(
+        cloned["additional_images"],
+        json!([
+            "https://cdn.example.com/detail-1.webp",
+            "https://cdn.example.com/detail-2.webp"
+        ]),
+        "cloned SKU must inherit additional_images"
+    );
 }
 
 #[test]

@@ -35,6 +35,7 @@ export interface CatalogueProduct {
   art_hue: number;
   image_day_url: string;
   image_lit_url: string;
+  additional_images?: string[];
   designer: string;
   design_year: string;
   dimensions: string;
@@ -380,6 +381,7 @@ export function catalogueProductFromOrderItem(
     art_hue: hue,
     image_day_url: item.image_day_url ?? "",
     image_lit_url: item.image_lit_url ?? "",
+    additional_images: [],
     designer: "",
     design_year: "",
     dimensions: item.dimensions ?? "",

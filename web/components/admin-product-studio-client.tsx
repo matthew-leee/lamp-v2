@@ -32,6 +32,7 @@ export interface AdminProductFullData {
   stock_quarantined: number;
   image_day_url: string;
   image_lit_url: string;
+  additional_images?: string[];
   designer: string;
   design_year: string;
   dimensions: string;
@@ -81,6 +82,8 @@ interface StudioDraft {
   stockQuarantinedInput: string;
   imageDayUrl: string;
   imageLitUrl: string;
+  additionalImages: string[];
+  newAdditionalUrl: string;
   artVariant: ArtVariant;
   artHue: number;
   designer: string;
@@ -129,7 +132,9 @@ export default function AdminProductStudioClient({
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [cloning, setCloning] = useState(false);
-  const [uploadingField, setUploadingField] = useState<"day" | "lit" | null>(null);
+  const [uploadingField, setUploadingField] = useState<
+    "day" | "lit" | "additional" | null
+  >(null);
   const [banner, setBanner] = useState<string | null>(initialBanner);
   const [errorMsg, setErrorMsg] = useState<string | null>(initialError);
 
@@ -157,6 +162,10 @@ export default function AdminProductStudioClient({
   // Media & Stage
   const [imageDayUrl, setImageDayUrl] = useState(row.image_day_url);
   const [imageLitUrl, setImageLitUrl] = useState(row.image_lit_url);
+  const [additionalImages, setAdditionalImages] = useState<string[]>(
+    () => row.additional_images ?? [],
+  );
+  const [newAdditionalUrl, setNewAdditionalUrl] = useState("");
   const [artVariant, setArtVariant] = useState<ArtVariant>(row.art_variant);
   const [artHue, setArtHue] = useState<number>(row.art_hue);
 
@@ -241,6 +250,8 @@ export default function AdminProductStudioClient({
       stockQuarantinedInput,
       imageDayUrl,
       imageLitUrl,
+      additionalImages,
+      newAdditionalUrl,
       artVariant,
       artHue,
       designer,
@@ -301,6 +312,12 @@ export default function AdminProductStudioClient({
     applyStr(draft.stockQuarantinedInput, setStockQuarantinedInput);
     applyStr(draft.imageDayUrl, setImageDayUrl);
     applyStr(draft.imageLitUrl, setImageLitUrl);
+    if (Array.isArray(draft.additionalImages)) {
+      setAdditionalImages(
+        draft.additionalImages.filter((u): u is string => typeof u === "string"),
+      );
+    }
+    applyStr(draft.newAdditionalUrl, setNewAdditionalUrl);
     applyStr(draft.designer, setDesigner);
     applyStr(draft.designYear, setDesignYear);
     applyStr(draft.dimensions, setDimensions);
@@ -377,6 +394,83 @@ export default function AdminProductStudioClient({
     }
   }
 
+  async function handleAdditionalFilesUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setUploadingField("additional");
+    setErrorMsg(null);
+    const uploadedUrls: string[] = [];
+    try {
+      for (const file of files) {
+        const formData = new FormData();
+        formData.append("file", file);
+        const res = await fetch("/admin/api/upload", {
+          method: "POST",
+          body: formData,
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          url?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.url) {
+          setErrorMsg(data.error ?? `Upload failed for ${file.name}`);
+          break;
+        }
+        uploadedUrls.push(data.url);
+      }
+      if (uploadedUrls.length > 0) {
+        setAdditionalImages((prev) => {
+          const next = [...prev];
+          for (const u of uploadedUrls) {
+            if (!next.includes(u)) next.push(u);
+          }
+          return next;
+        });
+        markDirty();
+        setBanner(
+          `Uploaded ${uploadedUrls.length} additional gallery photo(s) (click Save All Changes to persist)`,
+        );
+      }
+    } finally {
+      setUploadingField(null);
+      e.target.value = "";
+    }
+  }
+
+  function handleAddAdditionalUrl() {
+    const trimmed = newAdditionalUrl.trim();
+    if (!trimmed) return;
+    setAdditionalImages((prev) =>
+      prev.includes(trimmed) ? prev : [...prev, trimmed],
+    );
+    setNewAdditionalUrl("");
+    markDirty();
+  }
+
+  function handleUpdateAdditionalUrl(index: number, value: string) {
+    setAdditionalImages((prev) =>
+      prev.map((item, idx) => (idx === index ? value : item)),
+    );
+    markDirty();
+  }
+
+  function handleMoveAdditionalPhoto(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    setAdditionalImages((prev) => {
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+    markDirty();
+  }
+
+  function handleRemoveAdditionalPhoto(index: number) {
+    setAdditionalImages((prev) => prev.filter((_, idx) => idx !== index));
+    markDirty();
+  }
+
   async function handleSaveAll(e: FormEvent) {
     e.preventDefault();
     if (saving) return;
@@ -442,6 +536,14 @@ export default function AdminProductStudioClient({
       };
     }
 
+    const pendingAdditional = newAdditionalUrl.trim();
+    const normalizedAdditionalImages = [
+      ...additionalImages,
+      ...(pendingAdditional !== "" ? [pendingAdditional] : []),
+    ]
+      .map((u) => u.trim())
+      .filter((u, idx, arr) => u !== "" && arr.indexOf(u) === idx);
+
     const payload: Record<string, unknown> = {
       slug: slug.trim(),
       brand: brand.trim(),
@@ -453,6 +555,7 @@ export default function AdminProductStudioClient({
       active,
       image_day_url: imageDayUrl.trim(),
       image_lit_url: imageLitUrl.trim(),
+      additional_images: normalizedAdditionalImages,
       designer: designer.trim(),
       design_year: designYear.trim(),
       dimensions: dimensions.trim(),
@@ -510,6 +613,8 @@ export default function AdminProductStudioClient({
         // Nothing was edited while the save was in flight: the whole draft is
         // persisted now and can go. (Newer edits keep the dirty flag AND the
         // draft — they are still unsaved work.)
+        setAdditionalImages(data.additional_images ?? normalizedAdditionalImages);
+        setNewAdditionalUrl("");
         setStockTotalInput("");
         setStockQuarantinedInput("");
         setDirty(false);
@@ -997,6 +1102,136 @@ export default function AdminProductStudioClient({
                 )}
               </div>
             </div>
+          </div>
+
+          {/* Additional Gallery Photos (Mohd-Style Scrollable PDP Gallery) */}
+          <div className="space-y-4 border-t border-[var(--border-hairline)] pt-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base text-[var(--text-primary)]">
+                  Additional Gallery Photos ({additionalImages.length})
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Presented on the Product Details Page directly after the Daylight and
+                  Nocturne photos (Desktop 2-up Bento collage + Mobile swipeable carousel).
+                </p>
+              </div>
+              <label className="inline-flex min-h-11 cursor-pointer items-center border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2 text-xs tracking-[0.12em] uppercase hover:border-[var(--color-glow)]">
+                <span>
+                  {uploadingField === "additional"
+                    ? "Uploading..."
+                    : "↑ Upload Additional Photo(s)"}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleAdditionalFilesUpload}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              <div className="flex-1">
+                <label htmlFor="st-img-additional-new" className="sr-only">
+                  Add Additional Gallery Photo URL
+                </label>
+                <input suppressHydrationWarning
+                  id="st-img-additional-new"
+                  type="text"
+                  placeholder="Paste additional photo URL (https://... or /uploads/... or /demo-assets/...)"
+                  value={newAdditionalUrl}
+                  onChange={(e) => {
+                    setNewAdditionalUrl(e.target.value);
+                    markDirty();
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddAdditionalUrl();
+                    }
+                  }}
+                  className={inputClass}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleAddAdditionalUrl}
+                className="min-h-11 shrink-0 border border-[var(--border-strong)] bg-[var(--text-primary)] px-4 py-2 text-xs tracking-[0.14em] uppercase text-[var(--surface-page)] hover:opacity-90"
+              >
+                + Add Photo URL
+              </button>
+            </div>
+
+            {additionalImages.length > 0 ? (
+              <div className="space-y-2.5">
+                {additionalImages.map((imgUrl, idx) => (
+                  <div
+                    key={`additional-img-${idx}`}
+                    className="flex flex-wrap items-center gap-3 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3 sm:flex-nowrap"
+                  >
+                    <span className="font-mono text-xs text-[var(--text-secondary)]">
+                      #{String(idx + 3).padStart(2, "0")}
+                    </span>
+                    <div className="size-14 shrink-0 overflow-clip border border-[var(--border-hairline)] bg-[var(--surface-stage)]">
+                      {imgUrl.trim() !== "" && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={imgUrl}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-contain p-1"
+                        />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <input suppressHydrationWarning
+                        type="text"
+                        aria-label={`Additional gallery photo ${idx + 1} URL`}
+                        value={imgUrl}
+                        onChange={(e) => handleUpdateAdditionalUrl(idx, e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleMoveAdditionalPhoto(idx, -1)}
+                        aria-label={`Move additional photo ${idx + 1} up`}
+                        className="min-h-9 min-w-9 border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs uppercase hover:border-[var(--color-glow)] disabled:opacity-35"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === additionalImages.length - 1}
+                        onClick={() => handleMoveAdditionalPhoto(idx, 1)}
+                        aria-label={`Move additional photo ${idx + 1} down`}
+                        className="min-h-9 min-w-9 border border-[var(--border-hairline)] px-2.5 py-1.5 text-xs uppercase hover:border-[var(--color-glow)] disabled:opacity-35"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveAdditionalPhoto(idx)}
+                        aria-label={`Remove additional photo ${idx + 1}`}
+                        className="min-h-9 border border-[var(--border-hairline)] px-3 py-1.5 text-xs text-[var(--color-error)] uppercase hover:border-[var(--color-error)]"
+                      >
+                        ✕ Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)]">
+                No additional gallery photos configured yet — the PDP currently displays the
+                Daylight and Nocturne photos above.
+              </p>
+            )}
           </div>
 
           <div className="grid gap-6 pt-2 sm:grid-cols-2">

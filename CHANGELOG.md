@@ -1,5 +1,21 @@
 # Changelog
 
+### Multi-Photo Scrollable PDP Gallery (Mohd-Style) + Admin Additional Photos Upload (`MEDIA-02`, 2026-10-30)
+
+- **Migration `0013_product_additional_images.sql` + Rust API (`api/src/catalogue.rs`, `api/src/admin_crud.rs`, `api/src/csv_sync.rs`, `scripts/vps.mjs`)**:
+  - Adds `additional_images TEXT[] NOT NULL DEFAULT '{}'::TEXT[]` to `products` idempotently (`ADD COLUMN IF NOT EXISTS`) and wires `0013` into `scripts/vps.mjs` (`deploy` and `reset-db`), `api/tests/common/mod.rs`, and `api/src/csv_sync.rs`.
+  - Exposes `additional_images: Vec<String>` on `CatalogueProduct` (`GET /api/catalogue`), `AdminProductFull` (`GET /api/admin/products/{id}`), and `UpdateProductFull` (`PUT /api/admin/products/{id}/full`), rejecting NUL bytes on validation and trimming/deduplicating non-empty URLs on save.
+  - Includes `additional_images` in `ProductVersionState` / `compute_product_version_hash` (preserving the existing fingerprint when empty and moving the hash whenever `additional_images` changes) and copies `additional_images` on `POST /api/admin/products/{id}/clone`.
+- **Mohd-Style Frameless Multi-Photo PDP Gallery (`web/components/product-story-client.tsx`)**:
+  - Removes the `1:10 CAD` (`stageModeScale`) blueprint mode and separate `Daylight / Nocturne` toggle buttons from the client PDP; the Daylight and Nocturne photographs are presented as the first two plates of `[image_day_url, image_lit_url, ...additional_images]` (deduplicated, blanks filtered).
+  - **Desktop (`lg:` `>= 1024px`)**: Vertical scrollable editorial collage in the left `7/12` column — **Photo #1** renders full-width (`aspect-[4/3]`, frameless), **Photos #2..N** render in a frameless **2-up Bento grid** (`grid-cols-2 gap-4`) directly below, scrolling into `#product-story` and `#product-specs` while the right `5/12` Purchase Panel stays `position: sticky`. Clicking any photo opens a full-screen PhotoSwipe-style lightbox (`01 / N` counter, `←`/`→` keyboard & button navigation, `Escape` to close).
+  - **Mobile & Tablet (`< lg:`)**: Full-bleed edge-to-edge (`-mx-5 sm:mx-0`) horizontal touch-swipeable snap carousel (`reel-x`) paired with Mohd's signature minimalist `2px` scroll progress bar and quiet `01 / N` counter badge.
+- **Admin Product Studio Additional Photos Uploader (`web/components/admin-product-studio-client.tsx`)**:
+  - Adds the **"Additional Gallery Photos"** section below the Daylight/Nocturne upload controls in `/admin/products/[id]` supporting multi-file image uploads (`POST /admin/api/upload`), URL entry, thumbnail previews, `↑`/`↓` reordering, per-photo removal, `sessionStorage` draft persistence, and atomic single-save with 0-second storefront revalidation.
+- **Tests & Real-Browser Verification**:
+  - `cargo test` **308/308** green (`177 + 53 + 12 + 28 + 5 + 10 + 9 + 14`), `npm test` **138/138** green, `npm run typecheck` clean.
+  - Real-Chromium Playwright verification (`artifacts/ui-audit/20261030__session-01a18bba-1bb0-709c-ae5c-957454ab4e34/`, 13 `.jpg` screenshots across `1440x900`, `1440x740`, `390x844`, `320x568` in `en` and `zh-HK`, 0 application console/page errors).
+
 ### Mohd-Inspired Hero Copy: Truly Configurable `hero.lead` / `drop.framing` + Browser-Injected Hydration Attributes (2026-10-30)
 
 Founder report: the Site Copy Studio listed the Hero slogan and drop paragraph, but an operator edit never reached the storefront ("the configurable part isn't there"), and `/admin/site-content` logged a React hydration mismatch.

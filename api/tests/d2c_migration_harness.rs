@@ -598,20 +598,27 @@ fn migrations_apply_in_order_on_fresh_db() {
             "site_content ({key}, {locale}) after 0001..0010"
         );
     }
+
+    // 0013 (additional gallery photos): every seeded product starts with an
+    // empty `additional_images` TEXT[] column, and replaying 0013 is a no-op.
+    let additional_lists: Vec<Vec<String>> = db.block_on(async {
+        sqlx::query_scalar("SELECT additional_images FROM products ORDER BY id")
+            .fetch_all(db.pool())
+            .await
+            .expect("additional_images query failed")
+    });
+    assert_eq!(additional_lists.len(), 8);
+    assert!(
+        additional_lists.iter().all(Vec::is_empty),
+        "all seeded products must start with empty additional_images"
+    );
+    db.apply_migration_file("0013_product_additional_images.sql");
 }
 
 /// The 0012 opening values for the two operator-editable Hero keys.
 const HERO_COPY_DEFAULTS: &[(&str, &str, &str)] = &[
-    (
-        "hero.lead",
-        "en",
-        "Sculptural Danish light, in Hong Kong.",
-    ),
-    (
-        "hero.lead",
-        "zh-HK",
-        "丹麥建築光影 · 香港現貨典藏",
-    ),
+    ("hero.lead", "en", "Sculptural Danish light, in Hong Kong."),
+    ("hero.lead", "zh-HK", "丹麥建築光影 · 香港現貨典藏"),
     (
         "drop.framing",
         "en",

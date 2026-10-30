@@ -1187,6 +1187,7 @@ struct DbProduct {
     stock_quarantined: i32,
     image_day_url: String,
     image_lit_url: String,
+    additional_images: Vec<String>,
     designer: String,
     design_year: String,
     dimensions: String,
@@ -1245,14 +1246,14 @@ async fn load_products(conn: &mut PgConnection, lock: bool) -> Result<Vec<DbProd
     let sql = if lock {
         "SELECT id, slug, brand, model, price_cents, family, art_variant, art_hue, \
              active, stock_total, stock_reserved, stock_quarantined, \
-             image_day_url, image_lit_url, designer, design_year, dimensions, \
-             light_source \
+             image_day_url, image_lit_url, additional_images, designer, design_year, \
+             dimensions, light_source \
          FROM products ORDER BY id FOR UPDATE"
     } else {
         "SELECT id, slug, brand, model, price_cents, family, art_variant, art_hue, \
              active, stock_total, stock_reserved, stock_quarantined, \
-             image_day_url, image_lit_url, designer, design_year, dimensions, \
-             light_source \
+             image_day_url, image_lit_url, additional_images, designer, design_year, \
+             dimensions, light_source \
          FROM products ORDER BY id"
     };
     sqlx::query_as::<_, DbProduct>(sql)
@@ -2365,6 +2366,7 @@ pub async fn export_products_csv(State(app): State<AppState>) -> Result<Response
                 active: product.active,
                 image_day_url: product.image_day_url.clone(),
                 image_lit_url: product.image_lit_url.clone(),
+                additional_images: product.additional_images.clone(),
                 designer: product.designer.clone(),
                 design_year: product.design_year.clone(),
                 dimensions: product.dimensions.clone(),
@@ -2871,6 +2873,7 @@ mod tests {
         "0010_seed_configurable_ui_copy.sql",
         "0011_stripe_fee_passthrough.sql",
         "0012_hero_copy_mohd_aesthetic.sql",
+        "0013_product_additional_images.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;

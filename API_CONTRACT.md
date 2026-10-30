@@ -25,6 +25,7 @@ Returns all active products (`WHERE active = TRUE`) with their locale-keyed copy
         "art_hue": 35,
         "image_day_url": "/demo-assets/panthella-160-v3-beige.png",
         "image_lit_url": "/demo-assets/panthella-160-v3-beige.png",
+        "additional_images": [],
         "designer": "Verner Panton",
         "design_year": "1971",
         "dimensions": "Ø 160 × H 238 mm",
@@ -245,10 +246,10 @@ All non-`GET` requests under `/api/admin/*` require header `X-Requested-With: XM
 - `GET /api/admin/whoami` -> `200 OK` `{"username": "..."}`
 - `GET /api/admin/products` -> `200 OK` `AdminProduct[]` (all products, active & inactive)
 - `POST /api/admin/products` -> Create product (`slug`, `brand`, `model`, `price_cents`, `family`, `art_variant`, `art_hue`, `active`)
-- `GET /api/admin/products/{id}` -> `200 OK` `AdminProductFull` (complete product aggregate including `stock_total`, `stock_reserved`, `stock_quarantined`, `image_day_url`, `image_lit_url`, `designer`, `design_year`, `dimensions`, `light_source`, `content`, `reference_price`, `pieces` — works for both active and inactive products)
+- `GET /api/admin/products/{id}` -> `200 OK` `AdminProductFull` (complete product aggregate including `stock_total`, `stock_reserved`, `stock_quarantined`, `image_day_url`, `image_lit_url`, `additional_images`, `designer`, `design_year`, `dimensions`, `light_source`, `content`, `reference_price`, `pieces`, `version_hash` — works for both active and inactive products)
 - `PUT /api/admin/products/{id}` -> Partial product update
-- `PUT /api/admin/products/{id}/full` -> Atomic full-product save (product fields + optional `stock_total`/`stock_quarantined` + `content` map + `reference_price` upsert/null-delete in one transaction)
-- `POST /api/admin/products/{id}/clone` -> 1-click duplicate of product `#id` (copies specs, media URLs, reference price, and bilingual copy into a new inactive SKU) -> `200 OK` `AdminProductFull`
+- `PUT /api/admin/products/{id}/full` -> Atomic full-product save (product fields + `additional_images` + optional `stock_total`/`stock_quarantined` + `content` map + `reference_price` upsert/null-delete in one transaction)
+- `POST /api/admin/products/{id}/clone` -> 1-click duplicate of product `#id` (copies specs, media URLs including `additional_images`, reference price, and bilingual copy into a new inactive SKU) -> `200 OK` `AdminProductFull`
 - `POST /api/admin/products/{id}/inspect-quarantine` -> Body `{"action": "restock" | "write_off", "quantity": 1}` -> resolves quarantined units after physical inspection -> `200 OK` `AdminProductFull`
 - `PUT /api/admin/product-content` -> Upsert `(product_id, locale, field, value)`
 - `PUT / DELETE /api/admin/reference-prices/{product_id}` -> Upsert or delete reference price

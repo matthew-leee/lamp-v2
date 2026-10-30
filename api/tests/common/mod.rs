@@ -112,6 +112,7 @@ const MIGRATIONS: &[&str] = &[
     "0010_seed_configurable_ui_copy.sql",
     "0011_stripe_fee_passthrough.sql",
     "0012_hero_copy_mohd_aesthetic.sql",
+    "0013_product_additional_images.sql",
 ];
 
 /// Where the migration files live on disk, resolved at compile time so the
@@ -821,6 +822,7 @@ pub fn admin_router_with_observer(
             get(admin_crud::get_product_full).put(admin_crud::update_product),
         )
         .route("/products/{id}/full", put(admin_crud::update_product_full))
+        .route("/products/{id}/clone", post(admin_crud::clone_product))
         .route("/product-content", put(admin_crud::upsert_product_content))
         .route(
             "/reference-prices/{product_id}",

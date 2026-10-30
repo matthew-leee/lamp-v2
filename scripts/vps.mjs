@@ -138,21 +138,28 @@ withAskPass((childEnv) => {
       path.join(repoRoot, "api/migrations/0012_hero_copy_mohd_aesthetic.sql"),
       "utf8",
     );
+    // Additional gallery photos column (0013): idempotent `ADD COLUMN IF NOT
+    // EXISTS additional_images TEXT[] NOT NULL DEFAULT '{}'::TEXT[]`.
+    const additionalImagesMigration = fs.readFileSync(
+      path.join(repoRoot, "api/migrations/0013_product_additional_images.sql"),
+      "utf8",
+    );
     const sql = [
       copyCleanupMigration,
       uiCopySeedMigration,
       stripeFeeMigration,
       heroCopyMigration,
+      additionalImagesMigration,
       "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
       "DELETE FROM products WHERE id > 8;",
-      "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-beige';",
-      "UPDATE products SET stock_total = 5, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-white-opal';",
-      "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-opal-beige-chrome';",
-      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-opal-pale-blue';",
-      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'panthella-160-v3-opal-pale-rose';",
-      "UPDATE products SET stock_total = 3, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'ph-2-1-table-chrome';",
-      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'ph-3-2-table-chrome';",
-      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE WHERE slug = 'ph-1-1-piano-table-limited';",
+      "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-beige';",
+      "UPDATE products SET stock_total = 5, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-white-opal';",
+      "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-opal-beige-chrome';",
+      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-opal-pale-blue';",
+      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-opal-pale-rose';",
+      "UPDATE products SET stock_total = 3, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'ph-2-1-table-chrome';",
+      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'ph-3-2-table-chrome';",
+      "UPDATE products SET stock_total = 1, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'ph-1-1-piano-table-limited';",
       "SELECT COUNT(*) AS orders_count FROM orders;",
       "SELECT SUM(stock_total) AS total_units, SUM(stock_reserved) AS reserved_units FROM products WHERE active;",
     ].join("\n");
@@ -214,6 +221,10 @@ withAskPass((childEnv) => {
       //     and an operator's edited copy is never clobbered.
       "echo '[vps-hook] Applying idempotent migration 0012 (hero copy refresh)...'",
       "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0012_hero_copy_mohd_aesthetic.sql",
+      // 2f. Additional PDP gallery photos (0013): adds `additional_images TEXT[]`
+      //     to `products` idempotently (`ADD COLUMN IF NOT EXISTS`).
+      "echo '[vps-hook] Applying idempotent migration 0013 (product additional images)...'",
+      "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0013_product_additional_images.sql",
       // 3. Preserve operator photo uploads (G18): pull whatever the existing
       //    web container has at /app/public/uploads (container filesystem on a
       //    pre-volume deployment, the volume itself otherwise) into a staging

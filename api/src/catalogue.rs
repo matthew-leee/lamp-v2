@@ -113,6 +113,8 @@ pub struct CatalogueProduct {
     /// placeholder art instead of an invented photo.
     pub image_day_url: String,
     pub image_lit_url: String,
+    /// Ordered list of additional PDP gallery photographs (0013).
+    pub additional_images: Vec<String>,
     /// Architectural specs (per-SKU facts, not locale copy — 0005).
     pub designer: String,
     pub design_year: String,
@@ -162,7 +164,8 @@ async fn load(pool: &PgPool) -> Result<CatalogueResponse, sqlx::Error> {
 
     let products = sqlx::query_as::<_, ProductRow>(
         "SELECT id, slug, brand, model, price_cents, family, active, art_variant, art_hue, \
-             image_day_url, image_lit_url, designer, design_year, dimensions, light_source \
+             image_day_url, image_lit_url, additional_images, designer, design_year, \
+             dimensions, light_source \
          FROM products WHERE active ORDER BY id",
     )
     .fetch_all(&mut *tx)
@@ -221,6 +224,7 @@ struct ProductRow {
     art_hue: i32,
     image_day_url: String,
     image_lit_url: String,
+    additional_images: Vec<String>,
     designer: String,
     design_year: String,
     dimensions: String,
@@ -316,6 +320,7 @@ fn assemble(
                 art_hue: row.art_hue,
                 image_day_url: row.image_day_url,
                 image_lit_url: row.image_lit_url,
+                additional_images: row.additional_images,
                 designer: row.designer,
                 design_year: row.design_year,
                 dimensions: row.dimensions,
@@ -353,6 +358,7 @@ mod tests {
             art_hue: 35,
             image_day_url: "https://cdn.example.com/day.png".to_string(),
             image_lit_url: "https://cdn.example.com/lit.webp".to_string(),
+            additional_images: vec!["https://cdn.example.com/detail-1.webp".to_string()],
             designer: "Verner Panton".to_string(),
             design_year: "1971".to_string(),
             dimensions: "Ø 160 × H 238 mm".to_string(),
@@ -414,6 +420,7 @@ mod tests {
             "art_hue",
             "image_day_url",
             "image_lit_url",
+            "additional_images",
             "designer",
             "design_year",
             "dimensions",
@@ -431,6 +438,10 @@ mod tests {
         // them; the response must not reformat or invent any of them).
         assert_eq!(product["image_day_url"], "https://cdn.example.com/day.png");
         assert_eq!(product["image_lit_url"], "https://cdn.example.com/lit.webp");
+        assert_eq!(
+            product["additional_images"],
+            serde_json::json!(["https://cdn.example.com/detail-1.webp"])
+        );
         assert_eq!(product["designer"], "Verner Panton");
         assert_eq!(product["design_year"], "1971");
         assert_eq!(product["dimensions"], "Ø 160 × H 238 mm");

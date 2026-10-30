@@ -2719,3 +2719,32 @@ test("customer surfaces read the fee config from the storefront context and disc
     );
   }
 });
+
+test("MEDIA-02: Admin Product Studio manages additional_images with upload, reorder, remove, draft & 0013 deploy hooks", () => {
+  const studio = stripComments(
+    readSource("components/admin-product-studio-client.tsx"),
+  );
+  assert.match(studio, /additional_images\?: string\[\]/);
+  assert.match(studio, /additionalImages: string\[\]/);
+  assert.match(studio, /newAdditionalUrl: string/);
+  assert.match(studio, /applyStr\(draft\.newAdditionalUrl, setNewAdditionalUrl\)/);
+  assert.match(studio, /handleAdditionalFilesUpload/);
+  assert.match(studio, /handleMoveAdditionalPhoto/);
+  assert.match(studio, /handleRemoveAdditionalPhoto/);
+  assert.match(studio, /additional_images:\s*normalizedAdditionalImages/);
+  assert.match(
+    studio,
+    /if \(editVersionRef\.current === editVersionAtSaveStart\) \{\s*setAdditionalImages\(data\.additional_images \?\? normalizedAdditionalImages\);\s*setNewAdditionalUrl\(""\);/,
+    "in-flight saves must only reset additionalImages and newAdditionalUrl inside the editVersionAtSaveStart guard",
+  );
+
+  const vpsScript = fs.readFileSync(
+    path.join(webRoot, "../scripts/vps.mjs"),
+    "utf8",
+  );
+  assert.match(
+    vpsScript,
+    /0013_product_additional_images\.sql/,
+    "vps.mjs must apply migration 0013 on deploy and reset-db",
+  );
+});

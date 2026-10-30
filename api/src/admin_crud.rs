@@ -195,6 +195,7 @@ pub struct AdminProductFull {
     pub stock_quarantined: i32,
     pub image_day_url: String,
     pub image_lit_url: String,
+    pub additional_images: Vec<String>,
     pub designer: String,
     pub design_year: String,
     pub dimensions: String,
@@ -230,6 +231,7 @@ pub struct ProductVersionState {
     pub active: bool,
     pub image_day_url: String,
     pub image_lit_url: String,
+    pub additional_images: Vec<String>,
     pub designer: String,
     pub design_year: String,
     pub dimensions: String,
@@ -291,6 +293,10 @@ pub fn compute_product_version_hash(state: &ProductVersionState) -> String {
         }
         None => push_field(&mut canonical, "reference_price:none"),
     }
+    for image_url in &state.additional_images {
+        push_field(&mut canonical, "additional_image");
+        push_field(&mut canonical, image_url);
+    }
 
     let digest = Sha256::digest(canonical.as_bytes());
     let mut hex = String::with_capacity(64);
@@ -320,6 +326,7 @@ struct ProductFullRow {
     stock_quarantined: i32,
     image_day_url: String,
     image_lit_url: String,
+    additional_images: Vec<String>,
     designer: String,
     design_year: String,
     dimensions: String,
@@ -349,6 +356,8 @@ pub struct UpdateProductFull {
     pub stock_quarantined: Option<i32>,
     pub image_day_url: String,
     pub image_lit_url: String,
+    #[serde(default)]
+    pub additional_images: Vec<String>,
     pub designer: String,
     pub design_year: String,
     pub dimensions: String,
@@ -748,6 +757,9 @@ fn validate_product_full(
     ] {
         reject_nul(text)?;
     }
+    for url in &input.additional_images {
+        reject_nul(url)?;
+    }
     validate_content_map(&input.content, locales)?;
     if let Some(reference) = &input.reference_price {
         validate_reference_price(reference)?;
@@ -1085,8 +1097,8 @@ async fn load_product_full(
     let Some(product) = sqlx::query_as::<_, ProductFullRow>(
         "SELECT id, slug, brand, model, price_cents, family, art_variant, art_hue, \
              active, stock_total, stock_reserved, stock_quarantined, \
-             image_day_url, image_lit_url, designer, design_year, dimensions, \
-             light_source, created_at \
+             image_day_url, image_lit_url, additional_images, designer, design_year, \
+             dimensions, light_source, created_at \
          FROM products WHERE id = $1",
     )
     .bind(id)
@@ -1138,6 +1150,7 @@ async fn load_product_full(
         active: product.active,
         image_day_url: product.image_day_url.clone(),
         image_lit_url: product.image_lit_url.clone(),
+        additional_images: product.additional_images.clone(),
         designer: product.designer.clone(),
         design_year: product.design_year.clone(),
         dimensions: product.dimensions.clone(),
@@ -1161,6 +1174,7 @@ async fn load_product_full(
         stock_quarantined: product.stock_quarantined,
         image_day_url: product.image_day_url,
         image_lit_url: product.image_lit_url,
+        additional_images: product.additional_images,
         designer: product.designer,
         design_year: product.design_year,
         dimensions: product.dimensions,
@@ -1536,14 +1550,25 @@ pub async fn update_product_full(
     )
     .map_err(bad_request)?;
 
+    // Normalize additional gallery photos: trim whitespace, drop empty strings,
+    // and deduplicate while preserving operator order.
+    let mut normalized_additional_images: Vec<String> = Vec::new();
+    for raw_url in &input.additional_images {
+        let trimmed = raw_url.trim();
+        if !trimmed.is_empty() && !normalized_additional_images.iter().any(|u| u == trimmed) {
+            normalized_additional_images.push(trimmed.to_string());
+        }
+    }
+
     sqlx::query(
         "UPDATE products SET \
              slug = $1, brand = $2, model = $3, price_cents = $4, family = $5, \
              art_variant = $6, art_hue = $7, active = $8, \
              stock_total = $9, stock_quarantined = $10, \
              image_day_url = $11, image_lit_url = $12, designer = $13, \
-             design_year = $14, dimensions = $15, light_source = $16 \
-         WHERE id = $17",
+             design_year = $14, dimensions = $15, light_source = $16, \
+             additional_images = $17 \
+         WHERE id = $18",
     )
     .bind(&input.slug)
     .bind(&input.brand)
@@ -1561,6 +1586,7 @@ pub async fn update_product_full(
     .bind(&input.design_year)
     .bind(&input.dimensions)
     .bind(&input.light_source)
+    .bind(&normalized_additional_images)
     .bind(id)
     .execute(&mut *tx)
     .await
@@ -1682,6 +1708,7 @@ pub async fn update_product_full(
         "stock_quarantined": input.stock_quarantined,
         "image_day_url": input.image_day_url,
         "image_lit_url": input.image_lit_url,
+        "additional_images": normalized_additional_images,
         "designer": input.designer,
         "design_year": input.design_year,
         "dimensions": input.dimensions,
@@ -1765,8 +1792,8 @@ pub async fn clone_product(
         "INSERT INTO products \
              (slug, brand, model, price_cents, family, art_variant, art_hue, active, \
               stock_total, stock_reserved, stock_quarantined, image_day_url, image_lit_url, \
-              designer, design_year, dimensions, light_source) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, 0, 0, 0, $8, $9, $10, $11, $12, $13) \
+              additional_images, designer, design_year, dimensions, light_source) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, FALSE, 0, 0, 0, $8, $9, $10, $11, $12, $13, $14) \
          RETURNING id",
     )
     .bind(&new_slug)
@@ -1778,6 +1805,7 @@ pub async fn clone_product(
     .bind(source.art_hue)
     .bind(&source.image_day_url)
     .bind(&source.image_lit_url)
+    .bind(&source.additional_images)
     .bind(&source.designer)
     .bind(&source.design_year)
     .bind(&source.dimensions)
@@ -2929,6 +2957,7 @@ mod tests {
             stock_quarantined: Some(0),
             image_day_url: "https://cdn.example.com/day.webp".to_string(),
             image_lit_url: "https://cdn.example.com/lit.png".to_string(),
+            additional_images: vec!["https://cdn.example.com/detail-1.webp".to_string()],
             designer: "Poul Henningsen".to_string(),
             design_year: "1931 / 2026 Collector Issue".to_string(),
             dimensions: "Ø 140 × H 350 mm".to_string(),
@@ -3045,6 +3074,17 @@ mod tests {
             );
         }
 
+        let mut bad = full_input();
+        bad.additional_images = vec![
+            "https://cdn.example.com/ok.webp".to_string(),
+            "a\u{0}".to_string(),
+        ];
+        assert_eq!(
+            validate_product_full(&bad, &locales()),
+            Err("value contains a NUL byte"),
+            "additional_images"
+        );
+
         // A bad reference price is a full-request rejection, exactly like the
         // single-row reference endpoint.
         let mut bad = full_input();
@@ -3139,6 +3179,7 @@ mod tests {
             stock_quarantined: 0,
             image_day_url: "https://cdn.example.com/day.webp".to_string(),
             image_lit_url: "https://cdn.example.com/lit.png".to_string(),
+            additional_images: vec![],
             designer: "Poul Henningsen".to_string(),
             design_year: "1931 / 2026 Collector Issue".to_string(),
             dimensions: "Ø 140 × H 350 mm".to_string(),
@@ -3171,6 +3212,7 @@ mod tests {
             "stock_quarantined",
             "image_day_url",
             "image_lit_url",
+            "additional_images",
             "designer",
             "design_year",
             "dimensions",
@@ -3208,6 +3250,7 @@ mod tests {
             active: true,
             image_day_url: "https://cdn.example.com/day.webp".to_string(),
             image_lit_url: "https://cdn.example.com/lit.webp".to_string(),
+            additional_images: vec![],
             designer: "Poul Henningsen".to_string(),
             design_year: "1958".to_string(),
             dimensions: "Ø 500 mm".to_string(),
@@ -3258,6 +3301,7 @@ mod tests {
             |s| s.active = false,
             |s| s.image_day_url = "day2".to_string(),
             |s| s.image_lit_url = "lit2".to_string(),
+            |s| s.additional_images = vec!["https://cdn.example.com/extra.webp".to_string()],
             |s| s.designer = "Other".to_string(),
             |s| s.design_year = "1959".to_string(),
             |s| s.dimensions = "other".to_string(),

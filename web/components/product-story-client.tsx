@@ -74,7 +74,6 @@ export default function ProductStoryClient({
 }: ProductStoryClientProps) {
   const {
     lit,
-    setLit,
     stockMap,
     addToBag,
     refreshStock,
@@ -84,7 +83,8 @@ export default function ProductStoryClient({
   } = useStorefront();
   const router = useRouter();
 
-  const [stageMode, setStageMode] = useState<"photo" | "scale">("photo");
+  const [mobileSlideIndex, setMobileSlideIndex] = useState<number>(0);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [expressCheckoutOpen, setExpressCheckoutOpen] = useState<boolean>(false);
   const [paymentMethod, setPaymentMethod] = useState<"card" | "fps">("card");
@@ -96,6 +96,10 @@ export default function ProductStoryClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
   const purchasePanelRef = useRef<HTMLDivElement | null>(null);
+  const mobileGalleryRef = useRef<HTMLDivElement | null>(null);
+  const lightboxDialogRef = useRef<HTMLDivElement | null>(null);
+  const lightboxCloseBtnRef = useRef<HTMLButtonElement | null>(null);
+  const lightboxTriggerRef = useRef<HTMLElement | null>(null);
 
   // LANG-01: strictly locale-specific copy — a `zh-HK` route must NEVER
   // fall back to English product copy (a missing translation shows the
@@ -191,65 +195,123 @@ export default function ProductStoryClient({
     .filter(Boolean)
     .join(" · ");
 
-  // Multi-plate gallery model (future-proofed for N uploaded product photos):
-  // Builds an ordered array of visual plates so the desktop 2-up Bento collage
-  // and mobile horizontal filmstrip scale seamlessly from 2–3 views today to
-  // an arbitrary N-photo gallery array next session.
-  const hasLitPhoto =
-    product.image_lit_url.trim() !== "" ||
-    (product.image_day_url.trim() === "" && product.art_variant !== "none");
-  const hasScaleTab = product.art_variant !== "none";
+  // Mohd-style multi-photo PDP gallery (`[image_day_url, image_lit_url, ...additional_images]`):
+  // Deduplicates and filters out blanks so the Daylight cutout, 2700K Nocturne
+  // shot, and any operator-uploaded additional gallery photos appear in order
+  // with zero mode-switcher buttons or CAD blueprint clutter.
+  const rawGalleryUrls = [
+    product.image_day_url,
+    product.image_lit_url,
+    ...(product.additional_images ?? []),
+  ];
+  const seenGalleryUrls = new Set<string>();
+  const dedupedPhotoUrls: string[] = [];
+  for (const rawUrl of rawGalleryUrls) {
+    const trimmed = (rawUrl ?? "").trim();
+    if (!trimmed || seenGalleryUrls.has(trimmed)) continue;
+    seenGalleryUrls.add(trimmed);
+    dedupedPhotoUrls.push(trimmed);
+  }
 
   const galleryPlates: Array<{
     id: string;
-    mode: "photo" | "scale";
-    lit: boolean;
-    code: string;
-    label: BilingualText;
-  }> = [
-    {
-      id: "day",
-      mode: "photo",
-      lit: false,
-      code: "5500K",
-      label: ui.stageModeDay,
-    },
-    ...(hasLitPhoto
-      ? [
+    url: string;
+  }> =
+    dedupedPhotoUrls.length > 0
+      ? dedupedPhotoUrls.map((url, idx) => ({
+          id: `photo-${idx}`,
+          url,
+        }))
+      : [
           {
-            id: "night",
-            mode: "photo" as const,
-            lit: true,
-            code: "2700K",
-            label: ui.stageModeNight,
+            id: "fallback-stage",
+            url: "",
           },
-        ]
-      : []),
-    ...(hasScaleTab
-      ? [
-          {
-            id: "scale",
-            mode: "scale" as const,
-            lit,
-            code: "1:10 CAD",
-            label: ui.stageModeScale,
-          },
-        ]
-      : []),
-  ];
+        ];
 
-  const activePlateIndex = Math.max(
-    0,
-    galleryPlates.findIndex((p) =>
-      p.mode === "scale"
-        ? stageMode === "scale"
-        : stageMode === "photo" &&
-          (hasLitPhoto ? p.lit === lit : p.id === "day"),
-    ),
-  );
-  const secondaryGalleryPlates = galleryPlates
-    .map((plate, index) => ({ ...plate, index }))
-    .filter((plate) => plate.index !== activePlateIndex);
+  const secondaryGalleryPlates = galleryPlates.slice(1);
+
+  function openLightbox(index: number) {
+    if (typeof document !== "undefined" && document.activeElement instanceof HTMLElement) {
+      lightboxTriggerRef.current = document.activeElement;
+    }
+    setLightboxIndex(index);
+  }
+
+  useEffect(() => {
+    setMobileSlideIndex(0);
+    setLightboxIndex(null);
+  }, [product.slug]);
+
+  const lightboxOpen = lightboxIndex !== null;
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    lightboxCloseBtnRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setLightboxIndex(null);
+      } else if (event.key === "ArrowRight" && galleryPlates.length > 1) {
+        event.preventDefault();
+        setLightboxIndex((prev) =>
+          prev === null ? 0 : (prev + 1) % galleryPlates.length,
+        );
+      } else if (event.key === "ArrowLeft" && galleryPlates.length > 1) {
+        event.preventDefault();
+        setLightboxIndex((prev) =>
+          prev === null
+            ? 0
+            : (prev - 1 + galleryPlates.length) % galleryPlates.length,
+        );
+      } else if (event.key === "Tab") {
+        const dialog = lightboxDialogRef.current;
+        if (!dialog) return;
+        const focusables = Array.from(
+          dialog.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])',
+          ),
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (event.shiftKey) {
+          if (!active || active === first || !dialog.contains(active)) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (!active || active === last || !dialog.contains(active)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = prevOverflow;
+      const trigger = lightboxTriggerRef.current;
+      lightboxTriggerRef.current = null;
+      if (trigger && typeof trigger.focus === "function") {
+        trigger.focus();
+      }
+    };
+  }, [lightboxOpen, galleryPlates.length]);
+
+  function handleMobileGalleryScroll() {
+    const track = mobileGalleryRef.current;
+    if (!track || track.clientWidth <= 0) return;
+    const nextIdx = Math.round(track.scrollLeft / track.clientWidth);
+    const clamped = Math.max(0, Math.min(galleryPlates.length - 1, nextIdx));
+    if (clamped !== mobileSlideIndex) {
+      setMobileSlideIndex(clamped);
+    }
+  }
 
   // LANG-01: the operator types `design_year` / `light_source` in English; a
   // zh-HK visitor reads them translated (the stored value is untouched).
@@ -363,6 +425,10 @@ export default function ProductStoryClient({
 
   return (
     <div className="mx-auto max-w-7xl px-5 pb-32 pt-4 sm:px-10 sm:pt-8">
+      <div
+        inert={lightboxOpen || undefined}
+        aria-hidden={lightboxOpen || undefined}
+      >
       {/* Compact Breadcrumb Bar */}
       <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3 text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">
         <Link
@@ -386,187 +452,128 @@ export default function ProductStoryClient({
             - Left Column (7/12): Scrolling visual & editorial river (Gallery Collage -> Story -> Tech Specs)
             - Right Column (5/12): Sticky Collector Decision & Purchase Panel (`lg:row-span-3 lg:sticky`) */}
       <div className="mt-5 grid grid-cols-1 items-start gap-y-10 sm:mt-8 lg:grid-cols-12 lg:gap-x-14 lg:gap-y-14">
-        {/* 1. Left Column Top: Frameless Multi-Plate Gallery & Light Studio */}
+        {/* 1. Left Column Top: Mohd-Style Frameless Multi-Photo Scrollable Gallery */}
         <div className="lg:col-span-7 lg:col-start-1">
-          {/* Primary Hero Stage: edge-to-edge on mobile (-mx-5), frameless on all viewports */}
-          <div className="relative -mx-5 sm:mx-0">
-            <LampStage
-              hue={product.art_hue}
-              variant={product.art_variant}
-              lit={lit}
-              imageDayUrl={product.image_day_url}
-              imageLitUrl={product.image_lit_url}
-              dimensionsText={product.dimensions}
-              mode={stageMode}
-              aspectClass="aspect-[4/3]"
-              altText={title}
-              fit="contain"
-              borderless
-              priority
-            />
-
-            {/* Quiet archival plate counter (scales naturally from 2-3 views today to N photos) */}
-            {galleryPlates.length > 1 && (
-              <div className="pointer-events-none absolute bottom-3 left-4 z-10 flex items-center gap-2 bg-[var(--surface-glass)] px-2.5 py-1 text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)] backdrop-blur-md">
-                <span className="tabular-nums font-medium text-[var(--text-primary)]">
-                  {String(activePlateIndex + 1).padStart(2, "0")} /{" "}
-                  {String(galleryPlates.length).padStart(2, "0")}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{t(galleryPlates[activePlateIndex]?.label ?? ui.stageModeDay, lang)}</span>
-              </div>
-            )}
-          </div>
-
-          {/* Light Studio Switcher (hides 2700K when single-photo only, hides Scale when art_variant === "none") */}
-          {(() => {
-            if (!hasLitPhoto && !hasScaleTab) return null;
-            return (
-              <div
-                className={`mt-3 grid gap-2 ${
-                  hasLitPhoto && hasScaleTab
-                    ? "grid-cols-1 min-[380px]:grid-cols-3"
-                    : "grid-cols-1 min-[340px]:grid-cols-2"
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStageMode("photo");
-                    setLit(false);
-                  }}
-                  aria-pressed={stageMode === "photo" && (!lit || !hasLitPhoto)}
-                  className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
-                    stageMode === "photo" && (!lit || !hasLitPhoto)
-                      ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
-                      : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                  }`}
-                >
-                  <IntrinsicBilingualSpan text={ui.stageModeDay} lang={lang} />
-                </button>
-
-                {hasLitPhoto && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStageMode("photo");
-                      setLit(true);
-                    }}
-                    aria-pressed={stageMode === "photo" && lit}
-                    className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
-                      stageMode === "photo" && lit
-                        ? "border-[var(--color-glow)] bg-[var(--color-glow)] font-semibold text-[var(--text-on-glow)]"
-                        : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <IntrinsicBilingualSpan text={ui.stageModeNight} lang={lang} />
-                  </button>
-                )}
-
-                {hasScaleTab && (
-                  <button
-                    type="button"
-                    onClick={() => setStageMode("scale")}
-                    aria-pressed={stageMode === "scale"}
-                    className={`min-h-11 border px-1 py-2 text-[10px] leading-tight tracking-[0.02em] uppercase transition-colors sm:px-2 sm:py-2.5 sm:text-xs sm:tracking-[0.12em] ${
-                      stageMode === "scale"
-                        ? "border-[var(--text-primary)] bg-[var(--text-primary)] font-medium text-[var(--surface-page)]"
-                        : "border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    }`}
-                  >
-                    <IntrinsicBilingualSpan text={ui.stageModeScale} lang={lang} />
-                  </button>
-                )}
-              </div>
-            );
-          })()}
-
-          {/* Multi-Plate Gallery Collage:
-              - Mobile/Tablet (< lg): when extra gallery photos (> 3 plates) exist,
-                renders a horizontal swipeable filmstrip (`.reel-x`) so N photos
-                never push the Purchase Panel down on a 1-column screen.
-              - Desktop (lg+): Mohd-inspired 1 + 2 Bento collage — the main stage
-                displays the active plate full-width above, while the remaining
-                plates sit in a frameless 2-column diptych/mosaic below. */}
-          {galleryPlates.length > 3 && (
+          {/* Mobile & Tablet (< lg): Full-bleed horizontal touch-swipeable snap carousel + 2px progress bar */}
+          <div className="lg:hidden">
             <div
-              className="reel-x mt-3 gap-2.5 lg:hidden"
-              aria-label={lang === "zh-HK" ? "作品影像縮圖" : "Gallery thumbnails"}
+              ref={mobileGalleryRef}
+              onScroll={handleMobileGalleryScroll}
+              aria-label={lang === "zh-HK" ? `${title} 作品相集` : `${title} photo gallery`}
+              className="reel-x -mx-5 sm:mx-0"
             >
-              {galleryPlates.map((plate, idx) => {
-                const isActive = idx === activePlateIndex;
-                return (
+              {galleryPlates.map((plate, idx) => (
+                <div
+                  key={plate.id}
+                  className="w-full shrink-0 basis-full snap-center"
+                >
                   <button
-                    key={plate.id}
                     type="button"
-                    onClick={() => {
-                      setStageMode(plate.mode);
-                      if (plate.mode === "photo") setLit(plate.lit);
-                    }}
-                    aria-pressed={isActive}
-                    className={`group relative min-h-14 min-w-24 overflow-clip border p-1 text-left transition-colors ${
-                      isActive
-                        ? "border-[var(--text-primary)] bg-[var(--surface-card)]"
-                        : "border-[var(--border-hairline)] bg-[var(--surface-page)] opacity-75 hover:opacity-100"
-                    }`}
+                    onClick={() => plate.url && openLightbox(idx)}
+                    aria-label={
+                      lang === "zh-HK"
+                        ? `放大檢視 ${title} 圖片 ${idx + 1} / ${galleryPlates.length}`
+                        : `Zoom ${title} photo ${idx + 1} of ${galleryPlates.length}`
+                    }
+                    className="relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left"
                   >
                     <LampStage
                       hue={product.art_hue}
                       variant={product.art_variant}
-                      lit={plate.lit}
-                      imageDayUrl={product.image_day_url}
-                      imageLitUrl={product.image_lit_url}
-                      dimensionsText={product.dimensions}
-                      mode={plate.mode}
+                      lit={plate.url ? false : lit}
+                      imageDayUrl={plate.url}
+                      imageLitUrl=""
                       aspectClass="aspect-[4/3]"
+                      altText={idx === 0 ? title : `${title} (${idx + 1})`}
                       fit="contain"
-                      compact
                       borderless
+                      priority={idx === 0}
                     />
-                    <span className="tabular-nums mt-1 block text-[10px] tracking-[0.12em] uppercase text-[var(--text-secondary)]">
-                      {String(idx + 1).padStart(2, "0")} · {plate.code}
-                    </span>
                   </button>
-                );
-              })}
-            </div>
-          )}
-
-          {secondaryGalleryPlates.length > 0 && (
-            <div className="mt-4 hidden lg:grid lg:grid-cols-2 lg:gap-4">
-              {secondaryGalleryPlates.map((plate) => (
-                <button
-                  key={plate.id}
-                  type="button"
-                  onClick={() => {
-                    setStageMode(plate.mode);
-                    if (plate.mode === "photo") setLit(plate.lit);
-                  }}
-                  className="group relative min-h-11 overflow-clip text-left opacity-90 transition-opacity hover:opacity-100"
-                >
-                  <LampStage
-                    hue={product.art_hue}
-                    variant={product.art_variant}
-                    lit={plate.lit}
-                    imageDayUrl={product.image_day_url}
-                    imageLitUrl={product.image_lit_url}
-                    dimensionsText={product.dimensions}
-                    mode={plate.mode}
-                    aspectClass="aspect-[4/3]"
-                    fit="contain"
-                    compact
-                    borderless
-                  />
-                  <div className="flex items-center justify-between bg-[var(--surface-card)] px-3.5 py-2.5 text-[11px] tracking-[0.14em] uppercase text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
-                    <span>{t(plate.label, lang)}</span>
-                    <span className="tabular-nums text-[10px]">
-                      {String(plate.index + 1).padStart(2, "0")} · {plate.code}
-                    </span>
-                  </div>
-                </button>
+                </div>
               ))}
             </div>
-          )}
+
+            {/* Mohd-signature minimalist 2px horizontal scroll progress bar + quiet counter */}
+            <div className="mt-3 flex items-center gap-3">
+              <div
+                aria-hidden="true"
+                className="relative h-[2px] flex-1 overflow-clip bg-[var(--border-hairline)]"
+              >
+                <div
+                  className="h-full bg-[var(--text-primary)] transition-transform duration-150 ease-out"
+                  style={{
+                    width: `${100 / galleryPlates.length}%`,
+                    transform: `translateX(${mobileSlideIndex * 100}%)`,
+                  }}
+                />
+              </div>
+              <span className="tabular-nums text-[10px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
+                {String(mobileSlideIndex + 1).padStart(2, "0")} /{" "}
+                {String(galleryPlates.length).padStart(2, "0")}
+              </span>
+            </div>
+          </div>
+
+          {/* Desktop (lg+): Vertical scrollable editorial collage (1 full-width Hero plate + 2-up Bento rows below) */}
+          <div className="hidden lg:block">
+            <button
+              type="button"
+              onClick={() => galleryPlates[0]?.url && openLightbox(0)}
+              aria-label={
+                lang === "zh-HK"
+                  ? `放大檢視 ${title} 圖片 1 / ${galleryPlates.length}`
+                  : `Zoom ${title} photo 1 of ${galleryPlates.length}`
+              }
+              className="group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
+            >
+              <LampStage
+                hue={product.art_hue}
+                variant={product.art_variant}
+                lit={galleryPlates[0]?.url ? false : lit}
+                imageDayUrl={galleryPlates[0]?.url ?? ""}
+                imageLitUrl=""
+                aspectClass="aspect-[4/3]"
+                altText={title}
+                fit="contain"
+                borderless
+                priority
+              />
+            </button>
+
+            {secondaryGalleryPlates.length > 0 && (
+              <div className="mt-4 hidden lg:grid lg:grid-cols-2 lg:gap-4">
+                {secondaryGalleryPlates.map((plate, idx) => {
+                  const plateIndex = idx + 1;
+                  return (
+                    <button
+                      key={plate.id}
+                      type="button"
+                      onClick={() => plate.url && openLightbox(plateIndex)}
+                      aria-label={
+                        lang === "zh-HK"
+                          ? `放大檢視 ${title} 圖片 ${plateIndex + 1} / ${galleryPlates.length}`
+                          : `Zoom ${title} photo ${plateIndex + 1} of ${galleryPlates.length}`
+                      }
+                      className="group relative block min-h-11 w-full overflow-clip bg-[var(--surface-stage)] text-left cursor-zoom-in"
+                    >
+                      <LampStage
+                        hue={product.art_hue}
+                        variant={product.art_variant}
+                        lit={false}
+                        imageDayUrl={plate.url}
+                        imageLitUrl=""
+                        aspectClass="aspect-[4/3]"
+                        fit="contain"
+                        compact
+                        borderless
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 2. Right Column (Sticky on Desktop, Second on Mobile): Collector Decision & Purchase Panel */}
@@ -1158,6 +1165,76 @@ export default function ProductStoryClient({
             >
               {t(ui.buyNow, lang)}
             </button>
+          </div>
+        </div>
+      )}
+      </div>
+
+      {/* Full-Screen PhotoSwipe-Style Lightbox Modal */}
+      {lightboxIndex !== null && galleryPlates[lightboxIndex]?.url && (
+        <div
+          ref={lightboxDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-black/95 p-4 text-white sm:p-8 backdrop-blur-md"
+        >
+          <div className="flex items-center justify-between gap-4">
+            <span className="tabular-nums text-xs tracking-[0.2em] uppercase text-white/80">
+              {String(lightboxIndex + 1).padStart(2, "0")} /{" "}
+              {String(galleryPlates.length).padStart(2, "0")}
+            </span>
+            <button
+              ref={lightboxCloseBtnRef}
+              type="button"
+              onClick={() => setLightboxIndex(null)}
+              aria-label={lang === "zh-HK" ? "關閉放大檢視" : "Close gallery zoom"}
+              className="inline-flex min-h-11 min-w-11 items-center justify-center border border-white/25 px-3.5 py-2 text-xs tracking-[0.16em] uppercase text-white transition-colors hover:border-white"
+            >
+              ✕ {lang === "zh-HK" ? "關閉" : "Close"}
+            </button>
+          </div>
+
+          <div className="relative my-4 flex min-h-0 flex-1 items-center justify-center">
+            {galleryPlates.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex(
+                    (lightboxIndex - 1 + galleryPlates.length) %
+                      galleryPlates.length,
+                  )
+                }
+                aria-label={lang === "zh-HK" ? "上一張圖片" : "Previous photo"}
+                className="absolute left-0 z-10 inline-flex min-h-11 min-w-11 items-center justify-center border border-white/25 bg-black/60 px-3 text-sm text-white transition-colors hover:border-white"
+              >
+                ←
+              </button>
+            )}
+
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={galleryPlates[lightboxIndex].url}
+              alt={`${title} — ${lightboxIndex + 1} / ${galleryPlates.length}`}
+              className="max-h-[78dvh] max-w-full object-contain"
+            />
+
+            {galleryPlates.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setLightboxIndex((lightboxIndex + 1) % galleryPlates.length)
+                }
+                aria-label={lang === "zh-HK" ? "下一張圖片" : "Next photo"}
+                className="absolute right-0 z-10 inline-flex min-h-11 min-w-11 items-center justify-center border border-white/25 bg-black/60 px-3 text-sm text-white transition-colors hover:border-white"
+              >
+                →
+              </button>
+            )}
+          </div>
+
+          <div className="text-center text-xs tracking-[0.16em] uppercase text-white/70">
+            {title}
           </div>
         </div>
       )}
