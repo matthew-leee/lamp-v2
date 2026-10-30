@@ -566,12 +566,7 @@ export default function ExhibitionHomeClient({
     );
   };
 
-  const stageBleedStyle = {
-    "--page-inline-width": "100cqi",
-  } as CSSProperties;
-
   return (
-    <div style={{ containerType: "inline-size" }}>
     <div className="mx-auto max-w-7xl px-5 pb-28 sm:px-10">
       {/* Mohd-inspired Asymmetric Hero (demo/mohd-hero, v2 filmstrip).
 
@@ -662,7 +657,7 @@ export default function ExhibitionHomeClient({
           {activeHeroProduct && (
             <div
               data-hero-region="stage"
-              style={stageBleedStyle}
+              style={{ "--page-inline-width": "100cqi" } as CSSProperties}
               className="order-2 -mx-5 flex min-h-0 flex-col sm:-mx-10 lg:order-none lg:col-span-7 lg:col-start-6 lg:row-span-2 lg:row-start-1 lg:ml-0 lg:mr-[calc(-1*max(2.5rem,(var(--page-inline-width)-80rem)/2+2.5rem))] lg:pt-[clamp(3.75rem,5.4vw,4.85rem)]"
             >
               <div
@@ -853,7 +848,6 @@ export default function ExhibitionHomeClient({
           );
         })}
       </section>
-    </div>
     </div>
   );
 }

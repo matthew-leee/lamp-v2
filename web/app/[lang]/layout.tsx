@@ -160,7 +160,7 @@ export default async function LocaleLayout({
             brandLogoUrl={config.brandLogoUrl}
           />
           <BagDrawer lang={locale} />
-          <main>{children}</main>
+          <main style={{ containerType: "inline-size" }}>{children}</main>
           <footer className="no-print border-t border-[var(--border-hairline)] bg-[var(--surface-card)]">
             <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-5 py-12 sm:px-10 lg:flex-row lg:items-end">
               <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
