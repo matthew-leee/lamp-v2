@@ -99,6 +99,31 @@ test("a bare host:port NEXT_PUBLIC_SITE_URL contributes only its hostname (PRE-0
   assert.ok(!origins.includes("shop.example.test:3003"), "the port must not leak into the allow-list");
 });
 
+test("a comma-separated DEV_SITE_DOMAIN admits every host in the list (OPS-01)", async () => {
+  const origins = await loadOrigins({
+    DEV_SITE_DOMAIN: "dev.example.test, preview.example.test",
+    NEXT_PUBLIC_SITE_URL: null,
+  });
+
+  assert.ok(origins.includes("dev.example.test"), "the first host of the list must be allowed");
+  assert.ok(origins.includes("preview.example.test"), "the second host of the list must be allowed");
+  assert.ok(
+    !origins.some((origin) => origin.includes(",")),
+    "the list must be split, never admitted as one comma-joined origin",
+  );
+  for (const origin of origins) assert.ok(origin.trim() === origin && origin.length > 0);
+  for (const origin of DEFAULT_ORIGINS) assert.ok(origins.includes(origin), `${origin} must stay allowed`);
+
+  // A space-separated site address (also valid Caddy syntax) behaves the same.
+  const spaced = await loadOrigins({
+    DEV_SITE_DOMAIN: "dev.example.test   preview.example.test",
+    NEXT_PUBLIC_SITE_URL: null,
+  });
+  assert.ok(spaced.includes("dev.example.test"));
+  assert.ok(spaced.includes("preview.example.test"));
+  assert.ok(!spaced.some((origin) => /\s/.test(origin)), "whitespace must not leak into an origin");
+});
+
 test("allowedDevOrigins de-duplicates and drops blank or unparsable values instead of failing boot (OPS-01)", async () => {
   const duplicated = await loadOrigins({
     DEV_SITE_DOMAIN: "dev.89-167-15-159.sslip.io",

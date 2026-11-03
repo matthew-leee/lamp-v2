@@ -16,6 +16,20 @@ function hostnameOfSiteUrl(value: string | undefined): string | null {
   }
 }
 
+/**
+ * OPS-01: a Caddy site address accepts several hostnames in one directive
+ * (`dev.example.test, dev.1-2-3-4.sslip.io`), and operators copy that same
+ * string into `DEV_SITE_DOMAIN`. Split on commas and whitespace and reduce each
+ * token to its bare hostname so the multi-host preview admits every host, with
+ * blank tokens simply dropped.
+ */
+function hostnamesOfSiteAddressList(value: string | undefined): string[] {
+  const tokens = value?.split(/[,\s]+/) ?? [];
+  return tokens
+    .map((token) => hostnameOfSiteUrl(token))
+    .filter((hostname): hostname is string => hostname !== null);
+}
+
 // OPS-01: the persistent dev preview is served through Caddy on the sslip.io
 // hostnames below, so Next must accept dev-server requests whose Host/Origin
 // is one of them (otherwise Next 15.5 blocks cross-origin dev requests and
@@ -25,14 +39,12 @@ function hostnameOfSiteUrl(value: string | undefined): string | null {
 // The deployed hostnames are read from the environment (`DEV_SITE_DOMAIN` and
 // the hostname of `NEXT_PUBLIC_SITE_URL`) so a redeploy behind a different
 // domain needs no source edit; the sslip.io defaults stay for the current VPS
-// and for local `next dev`.
+// and for local `next dev`. `DEV_SITE_DOMAIN` mirrors Caddy's site address, so
+// it may hold a comma/space-separated list of hosts — every token is admitted.
 const configuredDevOrigins = [
-  process.env.DEV_SITE_DOMAIN,
-  hostnameOfSiteUrl(process.env.NEXT_PUBLIC_SITE_URL),
-].flatMap((origin) => {
-  const trimmed = origin?.trim();
-  return trimmed ? [trimmed] : [];
-});
+  ...hostnamesOfSiteAddressList(process.env.DEV_SITE_DOMAIN),
+  ...hostnamesOfSiteAddressList(process.env.NEXT_PUBLIC_SITE_URL),
+];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

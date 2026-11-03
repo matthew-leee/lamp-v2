@@ -138,6 +138,11 @@ services:
       - "${BIND_IP:-0.0.0.0}:443:443"
     environment:
       SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+      # OPS-01: the persistent dev preview site address. Caddy accepts a
+      # comma/space-separated list here (e.g. the release host plus the VPS
+      # sslip.io host), and the same value reaches Next via `DEV_SITE_DOMAIN`
+      # in `web/.env` so `allowedDevOrigins` admits every hostname.
+      DEV_SITE_DOMAIN: ${DEV_SITE_DOMAIN:-dev.89-167-15-159.sslip.io}
     volumes:
       - ./ops/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
