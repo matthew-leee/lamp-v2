@@ -88,6 +88,40 @@ export function parseStripeFeeBps(
 }
 
 /**
+ * CARD-TOGGLE-01: whether Credit / Debit Card (Stripe) checkout is offered.
+ *
+ * The shipped default is ON (a white-label install with a Stripe key should
+ * accept cards out of the box). The operator greys Card out from
+ * `/admin/settings` (`payment.card_enabled`) or by setting
+ * `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED=false`.
+ */
+export const DEFAULT_CARD_CHECKOUT_ENABLED = true;
+
+const CARD_ENABLED_TRUE_TOKENS = ["true", "1", "yes", "on"];
+const CARD_ENABLED_FALSE_TOKENS = ["false", "0", "no", "off"];
+
+/**
+ * Parses a card-checkout toggle value with the same layering contract as the
+ * Stripe fee settings:
+ *  - `null` / `undefined` (key absent, env unset) -> the caller's fallback;
+ *  - `""` (explicitly cleared / Turn OFF) -> `false`, i.e. Card greyed out;
+ *  - `true/1/yes/on` (any case) -> `true`;
+ *  - `false/0/no/off` (any case) -> `false`;
+ *  - anything else -> the fallback, never a guessed state.
+ */
+export function parseCardCheckoutEnabled(
+  raw: string | null | undefined,
+  fallback = DEFAULT_CARD_CHECKOUT_ENABLED,
+): boolean {
+  if (raw === null || raw === undefined) return fallback;
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed === "") return false;
+  if (CARD_ENABLED_TRUE_TOKENS.includes(trimmed)) return true;
+  if (CARD_ENABLED_FALSE_TOKENS.includes(trimmed)) return false;
+  return fallback;
+}
+
+/**
  * Parses an operator-entered fixed Stripe fee in dollars (`2.35`, `0`) into
  * integer cents. Same layering contract as {@link parseStripeFeeBps}:
  * `null`/`undefined` -> env fallback, `""` -> `0` (explicitly OFF), and an

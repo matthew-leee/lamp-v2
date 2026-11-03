@@ -9,6 +9,7 @@ This document specifies the HTTP/JSON interface exposed by the Rust (`axum` + `s
 
 ### `GET /api/catalogue`
 Returns all active products (`WHERE active = TRUE`) with their locale-keyed copy, verified reference prices, numbered drop pieces, and total drop piece count (`COUNT(*) FROM pieces`). Contains **zero** stock fields.
+- **`additional_images` (string[], migration `0013_product_additional_images.sql`):** an ordered list of extra gallery photograph URLs per SKU, appended after `image_day_url` and `image_lit_url` on the PDP multi-photo gallery (`MEDIA-02`). Always present as an array (`[]` when the operator has not added extra photos); blank entries are filtered and duplicates removed on save.
 - **Response `200 OK`**:
   ```json
   {
@@ -93,10 +94,15 @@ Locale-keyed company and editorial copy (`site_content` table).
   - Template placeholders `{brand}`, `{pieces}`, and `{subject}` are interpolated by the caller.
 
 ### `GET /api/settings`
-Public runtime overrides (`settings` table), restricted to the 17 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
-`brand.name`, `brand.name_native`, `brand.logo_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
-- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35"}`.
+Public runtime overrides (`settings` table), restricted to the 18 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
+`brand.name`, `brand.name_native`, `brand.logo_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.card_enabled`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
+- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.card_enabled": "true", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35"}`.
 - Resolution order (`CONFIG-01`): `settings` override (where empty string `""` on an optional key means explicitly OFF) -> `NEXT_PUBLIC_*` environment variable -> code default (`currency` defaults to `"HKD"`).
+- **Card (Stripe) checkout master switch (`payment.card_enabled`, boolean):**
+  - The stored value is the string `"true"` or `"false"`; an **empty string `""` is the explicit OFF state** (presence-wins — it is never reinterpreted as "fall back to the env default", so an operator's grey-out survives a restart/redeploy).
+  - Resolution order (`CONFIG-01`): `settings` override -> `CARD_CHECKOUT_ENABLED`, then `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED` -> code default `true` (enabled).
+  - An unset/blank env var yields the code default; a non-boolean override value is warned about once and falls back to the env/code default.
+  - The storefront reads this to render the Card option as a **greyed-out, disabled** control and force FPS-only mode; the API enforces it authoritatively on reservation (see `POST /api/orders/reserve`).
 - **Stripe commission keys (`PAY-FEE-01`, presence wins):**
   - `payment.stripe_fee_percent` — card commission rate as a decimal percentage string (`"3.4"` = `340` bps, `"3.45"` = `345` bps), capped at `50` (`5000` bps); default `3.4`. API env default: `STRIPE_FEE_PERCENT`, then `NEXT_PUBLIC_STRIPE_FEE_PERCENT`.
   - `payment.stripe_fee_fixed` — fixed per-charge commission in the store currency as a decimal amount string (`"2.35"` = `235` cents), capped at `10000.00`; default `2.35`. API env default: `STRIPE_FEE_FIXED`, then `NEXT_PUBLIC_STRIPE_FEE_FIXED`.
@@ -169,7 +175,8 @@ Atomically reserves stock (`30 minutes` for `"card"`, `24 hours` for `"fps"`) us
   }
   ```
   *(`idempotent_replay` is `false` on a fresh insert and `true` when this answer REPLAYS an earlier attempt loaded by `idempotency_key` — the web tier must not dispatch a second reservation email for a replay.)*
-- **Error Responses**: `400` validation error, `404` product not found/inactive, `409` `{"error": "insufficient stock available"}`.
+- **Card checkout disabled (`payment.card_enabled`, CARD-TOGGLE-01)**: when the resolved `payment.card_enabled` value is `false`/`""` and the request's `payment_method` is `"card"`, the reservation is refused with `409 Conflict` and body `{"error":"card checkout is currently disabled — please select FPS"}`. The check runs **inside the reservation transaction, before any product row is locked or stock is held** — a refused card attempt consumes no stock and FPS reservations are unaffected. `idempotency_key` replays of an existing order still return that order unchanged (the switch only gates NEW card reservations).
+- **Error Responses**: `400` validation error, `404` product not found/inactive, `409` `{"error": "insufficient stock available"}`, `409` `{"error":"card checkout is currently disabled — please select FPS"}`.
 
 ### `GET /api/orders/{order_code}`
 Sweeps expired holds and returns public order status (`Cache-Control: no-store`, no PII) including all line items (`items`).
@@ -247,7 +254,8 @@ All non-`GET` requests under `/api/admin/*` require header `X-Requested-With: XM
 - `GET /api/admin/products` -> `200 OK` `AdminProduct[]` (all products, active & inactive)
 - `POST /api/admin/products` -> Create product (`slug`, `brand`, `model`, `price_cents`, `family`, `art_variant`, `art_hue`, `active`)
 - `GET /api/admin/products/{id}` -> `200 OK` `AdminProductFull` (complete product aggregate including `stock_total`, `stock_reserved`, `stock_quarantined`, `image_day_url`, `image_lit_url`, `additional_images`, `designer`, `design_year`, `dimensions`, `light_source`, `content`, `reference_price`, `pieces`, `version_hash` — works for both active and inactive products)
-- `PUT /api/admin/products/{id}` -> Partial product update
+  - `additional_images: string[]` (migration `0013`) is the ordered extra-photo list (`[]` when unset). It participates in `version_hash`, so a stale-tab save that changes it is rejected with `409` like any other field, and `POST /api/admin/products/{id}/clone` copies it.
+- `PUT /api/admin/products/{id}` -> Partial product update (accepts `additional_images` alongside the product scalars; NUL bytes are rejected, blank URLs dropped and duplicates collapsed, preserving the operator's order)
 - `PUT /api/admin/products/{id}/full` -> Atomic full-product save (product fields + `additional_images` + optional `stock_total`/`stock_quarantined` + `content` map + `reference_price` upsert/null-delete in one transaction)
 - `POST /api/admin/products/{id}/clone` -> 1-click duplicate of product `#id` (copies specs, media URLs including `additional_images`, reference price, and bilingual copy into a new inactive SKU) -> `200 OK` `AdminProductFull`
 - `POST /api/admin/products/{id}/inspect-quarantine` -> Body `{"action": "restock" | "write_off", "quantity": 1}` -> resolves quarantined units after physical inspection -> `200 OK` `AdminProductFull`

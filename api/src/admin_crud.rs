@@ -512,6 +512,18 @@ fn validate_currency(value: &str) -> Result<(), &'static str> {
 /// whitelisted key may be written EMPTY — an empty override present is the
 /// explicit OFF state (CONFIG-01 presence-wins).
 ///
+/// `payment.card_enabled` is the card (Stripe) checkout master switch: a
+/// boolean when present, and the EMPTY override is the explicit OFF state
+/// (`""` disables card checkout). CARD-TOGGLE-01 restricts what the STUDIO may
+/// write to exactly `true`/`false` (case-insensitive, surrounding whitespace
+/// ignored) plus the empty OFF override: the shorthand spellings the env
+/// parser also tolerates (`1`/`0`/`yes`/`no`/`on`/`off`) are NOT writable
+/// through the admin API, because a chip/switch UI must have exactly one
+/// canonical on value and one canonical off value. The reservation path keeps
+/// reading rows written by earlier releases through the permissive
+/// `config::parse_card_checkout_enabled`, so tightening the WRITE side never
+/// changes how an existing row is interpreted.
+///
 /// The two Stripe commission keys are shape-checked when present and instead
 /// accept the empty override, which is how the operator turns the fee OFF
 /// (`payment.stripe_fee_percent = ""` -> a 0 bps card fee). Their parsers are
@@ -544,6 +556,15 @@ fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
                     "payment.stripe_fee_fixed must be a non-negative amount with up to 2 decimal places",
                 )
             }
+        }
+        "payment.card_enabled" if value.trim().is_empty() => Ok(()),
+        "payment.card_enabled"
+            if matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "false") =>
+        {
+            Ok(())
+        }
+        "payment.card_enabled" => {
+            Err("payment.card_enabled must be true or false (or empty to disable)")
         }
         _ => Ok(()),
     }
@@ -2675,6 +2696,48 @@ mod tests {
         for key in ["payment.stripe_fee_percent", "payment.stripe_fee_fixed"] {
             assert_eq!(validate_setting(key, ""), Ok(()), "{key}");
             assert_eq!(validate_setting(key, "   "), Ok(()), "{key}");
+        }
+    }
+
+    #[test]
+    fn validate_setting_checks_the_card_checkout_toggle() {
+        // CARD-TOGGLE-01: ONLY the canonical boolean spellings (case-insensitive,
+        // surrounding whitespace ignored) are writable through the studio.
+        for value in ["true", "TRUE", "True", " true "] {
+            assert_eq!(
+                validate_setting("payment.card_enabled", value),
+                Ok(()),
+                "{value:?}"
+            );
+        }
+        for value in ["false", "FALSE", "False", " false "] {
+            assert_eq!(
+                validate_setting("payment.card_enabled", value),
+                Ok(()),
+                "{value:?}"
+            );
+        }
+        // An EMPTY override is the explicit OFF state (the studio switch off),
+        // not a shape error — it persists as a present-and-empty row.
+        for value in ["", "   "] {
+            assert_eq!(
+                validate_setting("payment.card_enabled", value),
+                Ok(()),
+                "{value:?}"
+            );
+        }
+        // Anything else is the exact 400 message (never a guessed boolean).
+        // The env-parser shorthands are explicitly NOT writable: one canonical
+        // ON and one canonical OFF value keeps the studio switch unambiguous.
+        for value in [
+            "1", "0", "yes", "no", "on", "off", "maybe", "2", "-1", "enabled", "disabled", "card",
+            "tru",
+        ] {
+            assert_eq!(
+                validate_setting("payment.card_enabled", value),
+                Err("payment.card_enabled must be true or false (or empty to disable)"),
+                "{value:?}"
+            );
         }
     }
 

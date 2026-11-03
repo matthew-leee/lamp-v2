@@ -39,11 +39,16 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
     siteContent,
     stripeFeeBps,
     stripeFeeFixedCents,
+    cardEnabled,
   } = useStorefront();
 
   const router = useRouter();
   const [checkoutStep, setCheckoutStep] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "fps">("card");
+  // CARD-TOGGLE-01: when the operator greys Card out, the drawer opens on the
+  // only settlement method that is actually offered.
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "fps">(
+    cardEnabled ? "card" : "fps",
+  );
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -62,6 +67,14 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [bagOpen, setBagOpen]);
+
+  // CARD-TOGGLE-01: a Card selection that survives a live grey-out (the
+  // operator flips the switch while the drawer is open, or the persisted state
+  // was hydrated before the flag arrived) must fall back to FPS — the buyer can
+  // never submit a card reservation the gateway would reject.
+  useEffect(() => {
+    if (!cardEnabled && paymentMethod === "card") setPaymentMethod("fps");
+  }, [cardEnabled, paymentMethod]);
 
   if (!bagOpen) return null;
 
@@ -411,11 +424,17 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                 <legend className="px-1 text-[11px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
                   {lang === "zh-HK" ? "選擇付款及交收方式" : "Select Settlement Method"}
                 </legend>
-                <label className="flex cursor-pointer items-center gap-3 text-xs">
+                <label
+                  className={`flex items-center gap-3 text-xs ${
+                    cardEnabled ? "cursor-pointer" : "cursor-not-allowed opacity-65"
+                  }`}
+                >
                   <input
                     type="radio"
                     name="payment_method"
                     checked={paymentMethod === "card"}
+                    disabled={!cardEnabled}
+                    aria-disabled={!cardEnabled}
                     onChange={() => setPaymentMethod("card")}
                   />
                   <span>
@@ -424,6 +443,13 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                       "checkout.method.card",
                       ui.checkoutMethodCard,
                       lang,
+                    )}
+                    {/* CARD-TOGGLE-01: a greyed-out option must say WHY it is
+                        unavailable, not just refuse the click. */}
+                    {!cardEnabled && (
+                      <span className="ml-1.5 inline-block border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-0.5 text-xs font-normal text-[var(--text-primary)]">
+                        {t(ui.checkoutMethodCardDisabledNote, lang)}
+                      </span>
                     )}
                   </span>
                 </label>
@@ -445,9 +471,10 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                 </label>
                 {/* PAY-FEE-01: the commission pass-through is disclosed right
                     next to the method choice, before any payment starts — and
-                    only when the configured card fee is actually non-zero, so
-                    a fee-off studio setting never contradicts the HK$0 row. */}
-                {cardFeePreviewCents > 0 && (
+                    only when Card is actually offered AND the configured card
+                    fee is non-zero, so a fee-off or greyed-out studio setting
+                    never contradicts the HK$0 / FPS-only rows. */}
+                {cardEnabled && cardFeePreviewCents > 0 && (
                   <p className="mt-2 border-t border-[var(--border-hairline)] pt-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                     {resolveLocaleSiteCopy(
                       siteContent,

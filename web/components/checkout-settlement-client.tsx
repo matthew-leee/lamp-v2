@@ -65,6 +65,12 @@ interface CheckoutSettlementClientProps {
   fpsQrUrl?: string | null;
   stripePublishableKey?: string | null;
   stripeRedirectConfigured?: boolean;
+  /**
+   * CARD-TOGGLE-01: `false` means the operator has greyed Card (Stripe) out.
+   * A card hold created BEFORE the switch was flipped must say so plainly and
+   * refuse further card settlement attempts instead of failing at the gateway.
+   */
+  cardEnabled?: boolean;
   returnSessionId?: string | null;
 }
 
@@ -98,6 +104,7 @@ export default function CheckoutSettlementClient({
   fpsQrUrl = null,
   stripePublishableKey = null,
   stripeRedirectConfigured = false,
+  cardEnabled = true,
   returnSessionId = null,
 }: CheckoutSettlementClientProps) {
   const { lit, refreshStock, siteContent } = useStorefront();
@@ -648,6 +655,33 @@ export default function CheckoutSettlementClient({
             {/* CASE 2: RESERVED + CARD -> Hosted Stripe Checkout or Local Test Card Gateway */}
             {isReserved && order.payment_method === "card" && (
               <div className="no-print mt-8 space-y-6">
+                {/* CARD-TOGGLE-01: a card hold that predates the operator
+                    greying Card out stays visible and cancellable — the buyer
+                    is told why the card controls no longer work and pointed at
+                    HK FPS instead of being left with a dead button. */}
+                {!cardEnabled && (
+                  <div
+                    role="alert"
+                    className="border-l-4 border-[var(--color-error)] bg-[var(--surface-elevated)] p-4 text-xs leading-relaxed text-[var(--text-primary)]"
+                  >
+                    <p className="font-medium">
+                      {resolveLocaleSiteCopy(
+                        siteContent,
+                        "checkout.cardDisabled.title",
+                        ui.checkoutCardDisabledBannerTitle,
+                        lang,
+                      )}
+                    </p>
+                    <p className="mt-1 text-[var(--text-secondary)]">
+                      {resolveLocaleSiteCopy(
+                        siteContent,
+                        "checkout.cardDisabled.body",
+                        ui.checkoutCardDisabledBannerBody,
+                        lang,
+                      )}
+                    </p>
+                  </div>
+                )}
                 {/* PAY-FEE-01: while waiting for payment the buyer sees the
                     exact subtotal, Stripe commission and payable total right
                     next to the Pay / Open Stripe Checkout controls. */}
@@ -741,9 +775,10 @@ export default function CheckoutSettlementClient({
                       </div>
                       <button
                         type="button"
-                        disabled={paying}
+                        disabled={paying || !cardEnabled}
+                        aria-disabled={paying || !cardEnabled}
                         onClick={handleHostedStripeCheckout}
-                        className="min-h-11 bg-[var(--color-glow)] px-5 py-3 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--text-on-glow)] hover:opacity-90 disabled:opacity-50"
+                        className="min-h-11 bg-[var(--color-glow)] px-5 py-3 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--text-on-glow)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {lang === "zh-HK"
                           ? "前往 Stripe 付款 →"
@@ -861,8 +896,9 @@ export default function CheckoutSettlementClient({
 
                   <button
                     type="submit"
-                    disabled={paying}
-                    className="min-h-11 w-full bg-[var(--color-glow)] py-4 text-xs font-semibold tracking-[0.22em] uppercase text-[var(--text-on-glow)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                    disabled={paying || !cardEnabled}
+                    aria-disabled={paying || !cardEnabled}
+                    className="min-h-11 w-full bg-[var(--color-glow)] py-4 text-xs font-semibold tracking-[0.22em] uppercase text-[var(--text-on-glow)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {paying
                       ? lang === "zh-HK"

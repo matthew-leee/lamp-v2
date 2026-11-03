@@ -57,6 +57,7 @@ static FPS_TTL_WARN: Once = Once::new();
 static WEBHOOK_SECRET_WARN: Once = Once::new();
 static CURRENCY_WARN: Once = Once::new();
 static STRIPE_FEE_WARN: Once = Once::new();
+static CARD_ENABLED_WARN: Once = Once::new();
 
 /// Resolves `CORS_ORIGIN`, the single allowed browser origin for the API.
 /// Invalid values warn and fall back to [`DEFAULT_CORS_ORIGIN`].
@@ -487,6 +488,53 @@ pub fn default_stripe_fee_fixed_cents() -> i64 {
     DEFAULT_STRIPE_FEE_FIXED_CENTS
 }
 
+/// Shipped default for the card (Stripe) checkout master switch: ON. A
+/// whitelabel storefront starts able to take card payments, and the operator
+/// turns the gateway OFF (an empty or `false` `payment.card_enabled` override)
+/// when the Stripe account is not ready — never the other way round, which
+/// would silently ship a storefront that cannot take cards.
+pub const DEFAULT_CARD_CHECKOUT_ENABLED: bool = true;
+
+/// Resolves the fallback card-checkout toggle: the `CARD_CHECKOUT_ENABLED` env
+/// knob first, then the web tier's `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED`, then
+/// [`DEFAULT_CARD_CHECKOUT_ENABLED`]. This is only the DEFAULT layer of
+/// CONFIG-01 — a `payment.card_enabled` row in `settings` (admin-editable, and
+/// an empty value = explicit OFF) always wins. Blank/whitespace-only env
+/// values are treated as UNSET (they carry no decision, and cannot be parsed);
+/// a malformed value warns once and falls through to the next layer, so a typo
+/// in an env file can never silently change whether the storefront takes card
+/// payments.
+pub fn default_card_checkout_enabled() -> bool {
+    for knob in ["CARD_CHECKOUT_ENABLED", "NEXT_PUBLIC_CARD_CHECKOUT_ENABLED"] {
+        if let Ok(raw) = std::env::var(knob) {
+            if raw.trim().is_empty() {
+                continue;
+            }
+            match parse_card_checkout_enabled(&raw) {
+                Some(enabled) => return enabled,
+                None => CARD_ENABLED_WARN.call_once(|| {
+                    warn!(
+                        knob,
+                        value = %raw,
+                        "card checkout env knob is not a boolean; using the next layer"
+                    )
+                }),
+            }
+        }
+    }
+    DEFAULT_CARD_CHECKOUT_ENABLED
+}
+
+/// Pure parse for [`default_card_checkout_enabled`] and the admin
+/// `payment.card_enabled` setting: the same boolean spellings every other
+/// switch accepts (case-insensitive `true`/`1`/`yes`/`on` and
+/// `false`/`0`/`no`/`off`). Anything else — including an EMPTY value — is
+/// `None`, because "no value" is the caller's OFF/absent decision, never a
+/// guessed boolean.
+pub fn parse_card_checkout_enabled(raw: &str) -> Option<bool> {
+    parse_bool(raw)
+}
+
 /// Pure parse for [`default_stripe_fee_bps`] and the admin
 /// `payment.stripe_fee_percent` setting: a plain decimal percentage
 /// (`^\d+(\.\d{1,2})?$`) converted to integer basis points WITHOUT floating
@@ -762,6 +810,55 @@ mod tests {
         assert_eq!(parse_bool(""), None);
         assert_eq!(parse_bool("maybe"), None);
         assert_eq!(parse_bool("2"), None);
+    }
+
+    #[test]
+    fn parse_card_checkout_enabled_accepts_the_boolean_spellings() {
+        // ON spellings (case-insensitive, trimmed) — the same set both the
+        // admin setting and the env default layer accept.
+        for raw in [
+            "true", "TRUE", "True", "1", "yes", "YES", "on", "ON", " on ",
+        ] {
+            assert_eq!(parse_card_checkout_enabled(raw), Some(true), "{raw:?}");
+        }
+        // OFF spellings.
+        for raw in [
+            "false", "FALSE", "False", "0", "no", "NO", "off", "OFF", " 0 ",
+        ] {
+            assert_eq!(parse_card_checkout_enabled(raw), Some(false), "{raw:?}");
+        }
+        // Anything else is NO decision — including the empty override, which is
+        // the caller's explicit-OFF state rather than a parsed boolean.
+        for raw in ["", "   ", "maybe", "2", "-1", "enabled", "disabled", "card"] {
+            assert_eq!(parse_card_checkout_enabled(raw), None, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn default_card_checkout_enabled_is_on_when_nothing_is_configured() {
+        // The shipped default is ON: a whitelabel storefront starts able to
+        // take card payments, and only an explicit OFF turns it off.
+        const { assert!(DEFAULT_CARD_CHECKOUT_ENABLED) };
+    }
+
+    #[test]
+    fn default_card_checkout_enabled_resolves_the_ambient_layers() {
+        // Read-only on the ambient environment (mutating it here would race the
+        // parallel test threads): when a well-formed knob IS set, the resolver
+        // must return exactly that value; when none is (or only malformed /
+        // blank ones are), it must fall back to the shipped default. The pure
+        // parser above pins the value spellings themselves.
+        let parsed = ["CARD_CHECKOUT_ENABLED", "NEXT_PUBLIC_CARD_CHECKOUT_ENABLED"]
+            .iter()
+            .filter_map(|knob| std::env::var(knob).ok())
+            .find_map(|raw| parse_card_checkout_enabled(&raw));
+        match parsed {
+            Some(expected) => assert_eq!(default_card_checkout_enabled(), expected),
+            None => assert_eq!(
+                default_card_checkout_enabled(),
+                DEFAULT_CARD_CHECKOUT_ENABLED
+            ),
+        }
     }
 
     #[test]

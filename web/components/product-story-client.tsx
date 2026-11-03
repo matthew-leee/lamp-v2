@@ -80,6 +80,7 @@ export default function ProductStoryClient({
     siteContent,
     stripeFeeBps,
     stripeFeeFixedCents,
+    cardEnabled,
   } = useStorefront();
   const router = useRouter();
 
@@ -88,7 +89,10 @@ export default function ProductStoryClient({
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [quantity, setQuantity] = useState<number>(1);
   const [expressCheckoutOpen, setExpressCheckoutOpen] = useState<boolean>(false);
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "fps">("card");
+  // CARD-TOGGLE-01: the express panel opens on the method the operator offers.
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "fps">(
+    cardEnabled ? "card" : "fps",
+  );
   const [customerName, setCustomerName] = useState("");
   const [customerEmail, setCustomerEmail] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -158,6 +162,12 @@ export default function ProductStoryClient({
   useEffect(() => {
     setHasPendingAttempt(hasPendingAttemptForSlug(product.slug));
   }, [product.slug]);
+
+  // CARD-TOGGLE-01: never leave the express panel holding a Card selection the
+  // operator has just greyed out — fall back to the only offered method.
+  useEffect(() => {
+    if (!cardEnabled && paymentMethod === "card") setPaymentMethod("fps");
+  }, [cardEnabled, paymentMethod]);
 
   // Observe when the primary purchase panel scrolls above the mobile viewport
   // so a compact sticky bottom bar keeps the buy action reachable while the
@@ -1036,14 +1046,20 @@ export default function ProductStoryClient({
                 </div>
               )}
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2.5">
+                {/* CARD-TOGGLE-01: a greyed-out Card stays visible (never a
+                    mystery missing option) with the reason attached. */}
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("card")}
-                  className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.12em] uppercase ${
-                    paymentMethod === "card"
-                      ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)]"
-                      : "border-[var(--border-hairline)] text-[var(--text-secondary)]"
+                  disabled={!cardEnabled}
+                  aria-disabled={!cardEnabled}
+                  className={`min-h-11 w-full border px-3 py-2.5 text-xs tracking-[0.12em] uppercase ${
+                    !cardEnabled
+                      ? "cursor-not-allowed border-[var(--border-hairline)] text-[var(--text-secondary)] opacity-65"
+                      : paymentMethod === "card"
+                        ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)]"
+                        : "border-[var(--border-hairline)] text-[var(--text-secondary)]"
                   }`}
                 >
                   {resolveLocaleSiteCopy(
@@ -1052,11 +1068,16 @@ export default function ProductStoryClient({
                     ui.checkoutMethodCard,
                     lang,
                   )}
+                  {!cardEnabled && (
+                    <span className="mt-1 block text-xs font-normal tracking-normal normal-case text-[var(--text-secondary)]">
+                      {t(ui.checkoutMethodCardDisabledNote, lang)}
+                    </span>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={() => setPaymentMethod("fps")}
-                  className={`min-h-11 border px-2 py-2.5 text-xs tracking-[0.12em] uppercase ${
+                  className={`min-h-11 w-full border px-3 py-2.5 text-xs tracking-[0.12em] uppercase ${
                     paymentMethod === "fps"
                       ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)]"
                       : "border-[var(--border-hairline)] text-[var(--text-secondary)]"
@@ -1071,7 +1092,7 @@ export default function ProductStoryClient({
                 </button>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-3">
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-name" className="text-xs text-[var(--text-secondary)]">
                     {resolveLocaleSiteCopy(
@@ -1108,9 +1129,6 @@ export default function ProductStoryClient({
                     className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 py-2 text-base sm:text-sm"
                   />
                 </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
                 <div className="flex flex-col gap-1">
                   <label htmlFor="pdp-cust-phone" className="text-xs text-[var(--text-secondary)]">
                     {resolveLocaleSiteCopy(
@@ -1148,9 +1166,10 @@ export default function ProductStoryClient({
                 </div>
               </div>
 
-              {/* PAY-FEE-01: disclosed only when the configured card fee is
-                  non-zero, so the notice can never contradict an HK$0 row. */}
-              {cardFeePreviewCents > 0 && (
+              {/* PAY-FEE-01: disclosed only when Card is offered AND the
+                  configured card fee is non-zero, so the notice can never
+                  contradict an HK$0 row or a greyed-out FPS-only checkout. */}
+              {cardEnabled && cardFeePreviewCents > 0 && (
                 <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                   {resolveLocaleSiteCopy(
                     siteContent,

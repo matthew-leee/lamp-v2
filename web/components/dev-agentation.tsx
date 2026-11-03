@@ -83,6 +83,10 @@ export default function DevAgentation() {
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
+    // Never mount inside an automated Playwright/Chromium run: the floating
+    // annotation button would sit on top of mobile checkout CTAs in the
+    // Stage 3/5 screenshot archive and mask real layout defects.
+    if (typeof navigator !== "undefined" && navigator.webdriver) return;
 
     let cancelled = false;
     let frame: number | null = null;

@@ -88,6 +88,10 @@ const INVALID_SIGNATURE_401: &str = r#"{"error":"invalid stripe signature"}"#;
 const FPS_REFERENCE_REQUIRED_400: &str = r#"{"error":"fps_reference is required"}"#;
 const NOT_RESERVED_409: &str = r#"{"error":"order is not reserved"}"#;
 const NOT_SOLD_409: &str = r#"{"error":"order is not paid or fulfilled"}"#;
+/// The exact buyer-facing body when the operator has switched card (Stripe)
+/// checkout OFF (`payment.card_enabled` = `"false"` or the empty override).
+const CARD_DISABLED_409: &str =
+    r#"{"error":"card checkout is currently disabled — please select FPS"}"#;
 const EMAIL_SHAPE_400: &str = r#"{"error":"customer_email must be a valid email address"}"#;
 const PHONE_SHAPE_400: &str =
     r#"{"error":"customer_phone must be a valid Hong Kong phone number"}"#;
@@ -213,8 +217,32 @@ fn arm_webhook_secret() {
     ONCE.call_once(|| std::env::set_var("STRIPE_WEBHOOK_SECRET", WEBHOOK_SECRET));
 }
 
+/// The ambient card-checkout guard: `config::default_card_checkout_enabled`
+/// reads `CARD_CHECKOUT_ENABLED` / `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED` from the
+/// process environment, and this suite's card reservations depend on the
+/// shipped default (ON). A set knob would silently turn every card probe in
+/// this file into a 409, so a set value refuses the run loudly instead —
+/// same pattern (and same hygiene rule: name the variable, never its value) as
+/// `common::assert_no_locales_env`.
+fn assert_no_card_checkout_env() {
+    for name in ["CARD_CHECKOUT_ENABLED", "NEXT_PUBLIC_CARD_CHECKOUT_ENABLED"] {
+        let set = std::env::var(name)
+            .ok()
+            .is_some_and(|value| !value.trim().is_empty());
+        assert!(
+            !set,
+            "ambient {name} is set (value withheld on purpose: ambient \
+             configuration must never reach test output): this suite's card \
+             reservations depend on the shipped default (card checkout ON) \
+             and would become non-deterministic under a custom value; unset it \
+             before running the D2c orders suite"
+        );
+    }
+}
+
 /// Boot + router + admin cookie for one suite test.
 fn boot_orders(db: &ScratchDb) -> (Router, String) {
+    assert_no_card_checkout_env();
     let state = boot_admin(db);
     let cookie = minted_session_cookie(&state);
     (orders_router(state), cookie)
@@ -1568,6 +1596,137 @@ fn stripe_fee_passthrough_splits_the_total_on_every_surface_and_follows_settings
     let replay: Value = serde_json::from_str(&body).expect("replay answer must be JSON");
     assert_eq!(replay["idempotent"], json!(true));
     assert_eq!(payment_event_count(&db), events_before + 1);
+}
+
+// ---------------------------------------------------------------------------
+// 7c. Card (Stripe) checkout master switch — admin-editable runtime setting
+// ---------------------------------------------------------------------------
+
+/// `COUNT(*)` over `orders`: the witness that a refusal created no order at
+/// all (not merely that it released one).
+fn order_count(db: &ScratchDb) -> i64 {
+    db.block_on(async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM orders")
+            .fetch_one(db.pool())
+            .await
+            .expect("orders count failed")
+    })
+}
+
+/// The card-checkout master switch (`payment.card_enabled`, CONFIG-01)
+/// enforced on the money path:
+///
+/// * `""` and `"false"` are the OFF states: a CARD reservation is refused
+///   with the exact 409 body, holds NO stock and creates NO order row, while
+///   the same cart as FPS still succeeds (the fallback method must never be
+///   collateral damage).
+/// * `"true"` and a DELETED override let card through again, with the normal
+///   grossed-up fee.
+/// * The switch is resolved BEFORE locking stock: even a stale
+///   `expected_total_cents` probe (which would otherwise be the 409
+///   price-changed answer) reports the card-disabled refusal.
+#[test]
+fn card_checkout_toggle_refuses_card_reservations_without_holding_stock() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_card_checkout_toggle");
+    db.apply_migrations();
+    let (router, cookie) = boot_orders(&db);
+
+    // Seed state (0003): 2 units of RESERVE_SLUG, none reserved.
+    assert_eq!(stock(&db, RESERVE_SLUG), (2, 0, 0));
+
+    // -- (a) The OFF states refuse card and hold nothing -------------------
+    for off in ["", "false", "  "] {
+        set_setting(&db, "payment.card_enabled", off);
+        // The order-row witness is taken per probe: the FPS fallback below
+        // legitimately adds rows of its own.
+        let orders_before = order_count(&db);
+
+        let (status, body) =
+            reserve_raw(&db, &router, &reserve_body(RESERVE_SLUG, 1, "card"), None);
+        assert_eq!(status, StatusCode::CONFLICT, "card with {off:?}: {body}");
+        assert_eq!(body, CARD_DISABLED_409, "the exact 409 body for {off:?}");
+        assert_eq!(
+            stock(&db, RESERVE_SLUG),
+            (2, 0, 0),
+            "a refused card reservation must hold NO stock ({off:?})"
+        );
+        assert_eq!(
+            order_count(&db),
+            orders_before,
+            "a refused card reservation must create no order ({off:?})"
+        );
+
+        // The switch is decided BEFORE any pricing/lock work: a stale
+        // expected total (which would otherwise be the price-changed 409)
+        // still answers with the card-disabled body.
+        let mut stale: Value =
+            serde_json::from_str(&reserve_body(RESERVE_SLUG, 1, "card")).expect("reserve body");
+        stale["expected_total_cents"] = json!(1);
+        let (status, body) = reserve_raw(&db, &router, &stale.to_string(), None);
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body, CARD_DISABLED_409, "{off:?}: {body}");
+
+        // FPS is unaffected: the same cart succeeds with no gateway fee.
+        let fps = reserve(&db, &router, RESERVE_SLUG, 1, "fps");
+        assert_money_split(&fps, 161_500, 0);
+        assert_eq!(stock(&db, RESERVE_SLUG), (2, 1, 0));
+        let fps_id = fps["id"].as_i64().expect("id");
+        let (status, body) = admin_call(
+            &db,
+            &router,
+            &cookie,
+            Method::POST,
+            &format!("/api/admin/orders/{fps_id}/release"),
+            "",
+        );
+        assert_eq!(status, StatusCode::OK, "release of order {fps_id}: {body}");
+        assert_eq!(stock(&db, RESERVE_SLUG), (2, 0, 0));
+    }
+
+    // -- (b) The ON state lets card through again --------------------------
+    set_setting(&db, "payment.card_enabled", "true");
+    reserve_check_and_release(
+        &db,
+        &router,
+        &cookie,
+        RESERVE_SLUG,
+        "card",
+        161_500,
+        card_fee_cents(161_500),
+    );
+
+    // -- (c) A deleted override returns to the shipped default (card ON) ---
+    clear_setting(&db, "payment.card_enabled");
+    reserve_check_and_release(
+        &db,
+        &router,
+        &cookie,
+        RESERVE_SLUG,
+        "card",
+        161_500,
+        card_fee_cents(161_500),
+    );
+
+    // -- (d) A malformed row (only reachable by direct DB/backup write; the
+    // studio refuses it) warns and falls back to the default instead of
+    // bricking checkout.
+    set_setting(&db, "payment.card_enabled", "maybe");
+    reserve_check_and_release(
+        &db,
+        &router,
+        &cookie,
+        RESERVE_SLUG,
+        "card",
+        161_500,
+        card_fee_cents(161_500),
+    );
+    clear_setting(&db, "payment.card_enabled");
+
+    // Every probe released its hold: the seeded stock is intact.
+    assert_eq!(stock(&db, RESERVE_SLUG), (2, 0, 0));
 }
 
 // ---------------------------------------------------------------------------

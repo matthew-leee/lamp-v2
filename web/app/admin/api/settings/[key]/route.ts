@@ -49,7 +49,11 @@ export async function POST(
     });
   }
 
-  const effectiveVal = action === "off" ? "" : value;
+  // CARD-TOGGLE-01: the settings UI exposes an explicit boolean toggle. `on`
+  // writes a real `true` override (rather than relying on an env default),
+  // `off` clears the override so the storefront reads the disabled state.
+  const effectiveVal =
+    action === "off" ? "" : action === "on" ? "true" : value;
 
   // G23: save-time format validation — a malformed GA Measurement ID,
   // WhatsApp number or site URL is rejected with an actionable error instead

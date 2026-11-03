@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
 import { adminFetch, requireAdmin } from "@/lib/admin-auth";
+import {
+  DEFAULT_CARD_CHECKOUT_ENABLED,
+  parseCardCheckoutEnabled,
+} from "@/lib/format";
 
 export const metadata: Metadata = { title: "Company Settings" };
 export const dynamic = "force-dynamic";
@@ -97,6 +101,16 @@ const SETTING_DEFS: readonly SettingDef[] = [
     hint: "Optional FPS QR Code image URL (or /uploads/... path) rendered on FPS checkout instructions.",
     envVar: "NEXT_PUBLIC_FPS_QR_URL",
   },
+  // CARD-TOGGLE-01: the operator-facing on/off switch for Credit / Debit Card
+  // (Stripe). "Turn OFF" stores an EMPTY override, which the storefront reads
+  // as "grey Card out and enforce FPS-only" — not as "fall back to the env
+  // default", so a grey-out can never be undone by a restart.
+  {
+    key: "payment.card_enabled",
+    label: "Card (Stripe) Checkout Enabled",
+    hint: "Controls whether Credit / Debit Card (Stripe) is selectable at checkout (true = enabled, false or Turn OFF = greyed out / FPS-only).",
+    envVar: "NEXT_PUBLIC_CARD_CHECKOUT_ENABLED",
+  },
   {
     key: "payment.stripe_fee_percent",
     label: "Stripe Card Commission (%)",
@@ -174,11 +188,24 @@ export default async function AdminSettingsPage({
           const overrideVal = overrides[def.key] ?? "";
           const envVal = process.env[def.envVar]?.trim() ?? "";
           const isExplicitOff = hasOverride && overrideVal === "" && !def.noOff;
-          const currentEffective = hasOverride
-            ? isExplicitOff
-              ? "OFF (Explicitly Disabled)"
-              : overrideVal
-            : envVal || (def.key === "currency" ? "HKD" : "(unset)");
+          const isCardToggle = def.key === "payment.card_enabled";
+          // CARD-TOGGLE-01: the card switch is a boolean, so the effective
+          // column speaks plainly ("true (Card Enabled)" / "OFF (Greyed Out —
+          // FPS Only)") instead of echoing a raw `1`/`yes`/empty override.
+          // An unset key means "shipped default" = enabled.
+          const cardEnabledEffective = parseCardCheckoutEnabled(
+            hasOverride ? overrideVal : envVal === "" ? null : envVal,
+            DEFAULT_CARD_CHECKOUT_ENABLED,
+          );
+          const currentEffective = isCardToggle
+            ? cardEnabledEffective
+              ? "true (Card Enabled)"
+              : "OFF (Greyed Out — FPS Only)"
+            : hasOverride
+              ? isExplicitOff
+                ? "OFF (Explicitly Disabled)"
+                : overrideVal
+              : envVal || (def.key === "currency" ? "HKD" : "(unset)");
 
           return (
             <form
@@ -200,9 +227,20 @@ export default async function AdminSettingsPage({
                     ({def.key})
                   </code>
                 </label>
-                <span className="font-mono text-xs text-[var(--color-glow)]">
-                  Effective: {currentEffective}
-                </span>
+                {isCardToggle ? (
+                  <span
+                    className="inline-flex items-center border border-[var(--color-error)] bg-[var(--surface-elevated)] px-3 py-1 font-mono text-xs font-semibold text-[var(--text-primary)]"
+                    role="status"
+                  >
+                    {cardEnabledEffective
+                      ? "STATUS: ON (Card & FPS Enabled)"
+                      : "STATUS: OFF (FPS-Only Mode — Card Greyed Out)"}
+                  </span>
+                ) : (
+                  <span className="font-mono text-xs text-[var(--color-glow)]">
+                    Effective: {currentEffective}
+                  </span>
+                )}
               </div>
 
               <p className="text-xs text-[var(--text-secondary)]">{def.hint}</p>
@@ -215,7 +253,12 @@ export default async function AdminSettingsPage({
                 defaultValue={
                   hasOverride
                     ? overrideVal
-                    : envVal || (def.key === "currency" ? "HKD" : "")
+                    : envVal ||
+                      (def.key === "currency"
+                        ? "HKD"
+                        : isCardToggle
+                          ? "true"
+                          : "")
                 }
                 className="w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2 text-base sm:text-sm"
               />
@@ -229,15 +272,37 @@ export default async function AdminSettingsPage({
                 >
                   Save Live Override
                 </button>
-                {!def.noOff && (
-                  <button
-                    type="submit"
-                    name="action"
-                    value="off"
-                    className="min-h-11 border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] hover:border-[var(--color-error)]"
-                  >
-                    Turn OFF
-                  </button>
+                {isCardToggle ? (
+                  cardEnabledEffective ? (
+                    <button
+                      type="submit"
+                      name="action"
+                      value="off"
+                      className="min-h-11 border border-[var(--color-error)] bg-[var(--surface-elevated)] px-5 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--text-primary)]"
+                    >
+                      Turn OFF (FPS-Only Mode)
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      name="action"
+                      value="on"
+                      className="min-h-11 bg-[var(--color-glow)] px-5 py-2 text-xs font-semibold tracking-[0.16em] uppercase text-[var(--text-on-glow)]"
+                    >
+                      Turn ON (Enable Card Checkout)
+                    </button>
+                  )
+                ) : (
+                  !def.noOff && (
+                    <button
+                      type="submit"
+                      name="action"
+                      value="off"
+                      className="min-h-11 border border-[var(--border-hairline)] px-4 py-2 text-xs uppercase tracking-[0.14em] hover:border-[var(--color-error)]"
+                    >
+                      Turn OFF
+                    </button>
+                  )
                 )}
                 {hasOverride && (
                   <button

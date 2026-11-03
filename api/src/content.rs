@@ -47,6 +47,12 @@ pub const PUBLIC_SETTING_KEYS: &[&str] = &[
     "payment.fps_id",
     "payment.fps_account_name",
     "payment.fps_qr_url",
+    // Card (Stripe) checkout master switch (payments toggle spec): the
+    // operator turns the card gateway on/off from the studio without a
+    // redeploy, and the storefront reads the served value to decide whether
+    // to offer card at all. `"true"`/`"false"` are the explicit states and an
+    // EMPTY value is the explicit OFF state (`""` disables card checkout).
+    "payment.card_enabled",
     // Stripe commission pass-through (Option A true gross-up): the card fee
     // the buyer absorbs is operator-configurable (percent as a decimal string
     // and the fixed per-charge amount in the store currency), never hardcoded
@@ -173,6 +179,7 @@ mod tests {
                 "payment.fps_id",
                 "payment.fps_account_name",
                 "payment.fps_qr_url",
+                "payment.card_enabled",
                 "payment.stripe_fee_percent",
                 "payment.stripe_fee_fixed",
             ]

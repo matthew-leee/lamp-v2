@@ -123,6 +123,18 @@ export async function POST(
   const isZh = locale === "zh-HK";
   const apiBase = getApiBaseUrl();
 
+  // CARD-TOGGLE-01: `verify_session` is deliberately EXEMPT from the operator
+  // toggle. The buyer has already been through the hosted Stripe page and may
+  // already have been charged, so settlement verification must always be able
+  // to run; every other card path is refused while Card is greyed out.
+  // Fail CLOSED: if the storefront config cannot be loaded we cannot prove the
+  // operator has Card enabled, so every non-verification path is refused with
+  // 503 instead of silently falling back to "Card allowed".
+  const storefrontPromise =
+    body.mode === "verify_session"
+      ? null
+      : loadStorefrontData().catch(() => null);
+
   // 1. Fetch authoritative order amount, currency, and line items from the Rust API
   const orderRes = await fetch(
     `${apiBase}/api/orders/${encodeURIComponent(code)}`,
@@ -157,6 +169,31 @@ export async function POST(
     order.subtotal_cents ?? order.total_cents - paymentFeeCents,
   );
 
+  // CARD-TOGGLE-01: the server-side half of the grey-out. The storefront can
+  // hide/disable every Card control, but a stale tab or a direct POST must be
+  // refused here too, or the toggle would only be cosmetic.
+  const storefront = storefrontPromise ? await storefrontPromise : null;
+  if (body.mode !== "verify_session" && !storefront) {
+    return Response.json(
+      {
+        error: isZh
+          ? "暫時無法讀取付款設定，請稍後再試。"
+          : "Payment configuration temporarily unavailable. Please try again.",
+      },
+      { status: 503 },
+    );
+  }
+  if (storefront && !storefront.config.cardEnabled) {
+    return Response.json(
+      {
+        error: isZh
+          ? "信用卡結帳暫未開放，請改用轉數快 (FPS) 付款。"
+          : "Card checkout is currently disabled — please select FPS.",
+      },
+      { status: 409 },
+    );
+  }
+
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY?.trim() ?? "";
 
   // MODE A: Create a real Stripe Sandbox/Live Checkout Session when STRIPE_SECRET_KEY is configured
@@ -173,7 +210,10 @@ export async function POST(
     }
 
     try {
-      const { catalogue, config, siteContent } = await loadStorefrontData();
+      // Reuse the config already loaded for the CARD-TOGGLE-01 guard instead of
+      // paying for a second round-trip. The guard above already failed closed,
+      // so `storefront` is guaranteed non-null on this path.
+      const { catalogue, config, siteContent } = storefront!;
       const rawItems =
         order.items && order.items.length > 0
           ? order.items

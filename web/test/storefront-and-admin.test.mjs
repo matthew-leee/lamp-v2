@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  DEFAULT_CARD_CHECKOUT_ENABLED,
   DEFAULT_STRIPE_FEE_BPS,
   DEFAULT_STRIPE_FEE_FIXED_CENTS,
   buildSocialProfileUrl,
@@ -16,6 +17,7 @@ import {
   formatProductTitle,
   interpolateCopy,
   hasPieceCounterMentions,
+  parseCardCheckoutEnabled,
   parseDollarsToCents,
   parseStripeFeeBps,
   parseStripeFeeFixedCents,
@@ -70,6 +72,7 @@ import {
   locales,
   resolveBilingualSiteCopy,
   resolveLocaleSiteCopy,
+  t,
   ui,
 } from "../lib/i18n.ts";
 
@@ -2603,8 +2606,8 @@ test("cart/PDP/checkout disclose the commission only when one is configured (PAY
     );
     assert.match(
       source,
-      /\{cardFeePreviewCents > 0 && \(/,
-      `${file} must render checkout.fee.notice only when a fee exists`,
+      /\{cardEnabled && cardFeePreviewCents > 0 && \(/,
+      `${file} must render checkout.fee.notice only when Card is offered and a fee exists`,
     );
     // FPS is the only method that may claim the fee is waived.
     assert.match(
@@ -2794,5 +2797,503 @@ test("MEDIA-02: Admin Product Studio manages additional_images with upload, reor
     vpsScript,
     /0013_product_additional_images\.sql/,
     "vps.mjs must apply migration 0013 on deploy and reset-db",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// CARD-TOGGLE-01 — operator-switchable Card (Stripe) checkout
+// ---------------------------------------------------------------------------
+
+test("parseCardCheckoutEnabled: absent -> fallback, empty -> OFF, tokens -> boolean (CARD-TOGGLE-01)", () => {
+  // Absent key / unset env: the caller's fallback, which ships as ON.
+  assert.equal(parseCardCheckoutEnabled(null), DEFAULT_CARD_CHECKOUT_ENABLED);
+  assert.equal(parseCardCheckoutEnabled(undefined), DEFAULT_CARD_CHECKOUT_ENABLED);
+  assert.equal(parseCardCheckoutEnabled(null, false), false);
+  assert.equal(parseCardCheckoutEnabled(undefined, false), false);
+
+  // Explicitly cleared / Turn OFF is an explicit grey-out, never a fallback.
+  assert.equal(parseCardCheckoutEnabled(""), false);
+  assert.equal(parseCardCheckoutEnabled("   "), false);
+  assert.equal(parseCardCheckoutEnabled("", true), false);
+
+  // Every documented truthy spelling, in any case and with padding.
+  for (const raw of ["true", "TRUE", "True", "1", "yes", "YES", "on", "ON", "  true  "]) {
+    assert.equal(
+      parseCardCheckoutEnabled(raw, false),
+      true,
+      `${JSON.stringify(raw)} must enable card checkout`,
+    );
+  }
+  // Every documented falsy spelling.
+  for (const raw of ["false", "FALSE", "False", "0", "no", "NO", "off", "OFF", " off "]) {
+    assert.equal(
+      parseCardCheckoutEnabled(raw, true),
+      false,
+      `${JSON.stringify(raw)} must grey card checkout out`,
+    );
+  }
+
+  // Anything unrecognised falls back instead of guessing a state.
+  for (const raw of ["maybe", "2", "enabled", "disabled", "y", "n"]) {
+    assert.equal(
+      parseCardCheckoutEnabled(raw, true),
+      true,
+      `${JSON.stringify(raw)} must fall back to the enabled default`,
+    );
+    assert.equal(
+      parseCardCheckoutEnabled(raw, false),
+      false,
+      `${JSON.stringify(raw)} must fall back to the disabled default`,
+    );
+  }
+});
+
+test("resolveSiteConfig: cardEnabled layers override > env > shipped default (CARD-TOGGLE-01)", () => {
+  // No env, no override -> the shipped default is ON.
+  withEnv("NEXT_PUBLIC_CARD_CHECKOUT_ENABLED", undefined, () => {
+    assert.equal(
+      resolveSiteConfig({}).cardEnabled,
+      DEFAULT_CARD_CHECKOUT_ENABLED,
+      "an unconfigured storefront offers Card",
+    );
+    // An EMPTY override is an explicit grey-out, never an env fallback.
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "" }).cardEnabled,
+      false,
+      "Turn OFF must grey Card out even with no env default",
+    );
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "false" }).cardEnabled,
+      false,
+    );
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "TRUE" }).cardEnabled,
+      true,
+    );
+    // A malformed override keeps the (default) fallback.
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "maybe" }).cardEnabled,
+      true,
+    );
+  });
+
+  // The env var supplies the default when the admin key is absent…
+  withEnv("NEXT_PUBLIC_CARD_CHECKOUT_ENABLED", "off", () => {
+    assert.equal(resolveSiteConfig({}).cardEnabled, false);
+    // …an admin override still wins over it…
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "on" }).cardEnabled,
+      true,
+    );
+    // …and an empty override stays OFF rather than resuming the env value.
+    assert.equal(
+      resolveSiteConfig({ "payment.card_enabled": "" }).cardEnabled,
+      false,
+    );
+  });
+
+  // An env value that is not a recognised token falls back to the default (ON).
+  withEnv("NEXT_PUBLIC_CARD_CHECKOUT_ENABLED", "sometimes", () => {
+    assert.equal(
+      resolveSiteConfig({}).cardEnabled,
+      DEFAULT_CARD_CHECKOUT_ENABLED,
+    );
+  });
+
+  // A blank env var is "unset", not "OFF" — a stray `NEXT_PUBLIC_…=` in a
+  // docker-compose template must not silently disable card payments.
+  withEnv("NEXT_PUBLIC_CARD_CHECKOUT_ENABLED", "  ", () => {
+    assert.equal(
+      resolveSiteConfig({}).cardEnabled,
+      DEFAULT_CARD_CHECKOUT_ENABLED,
+    );
+  });
+});
+
+test("validateSettingValue: payment.card_enabled accepts the documented boolean tokens (CARD-TOGGLE-01)", () => {
+  assert.ok(SETTING_VALUE_RULES["payment.card_enabled"], "the rule must be registered");
+  assert.equal(
+    SETTING_VALUE_RULES["payment.card_enabled"].hint,
+    "must be true or false (or empty to disable)",
+  );
+  // Strict boolean only: the Rust config parser has no documented mapping
+  // for 1/0/yes/no/on/off, so accepting them could silently re-enable Card.
+  for (const good of ["true", "false", "TRUE", "FALSE", " true ", " False "]) {
+    assert.equal(
+      validateSettingValue("payment.card_enabled", good).ok,
+      true,
+      `payment.card_enabled must accept ${JSON.stringify(good)}`,
+    );
+  }
+  for (const bad of [
+    "1",
+    "0",
+    "yes",
+    "no",
+    "on",
+    "off",
+    "maybe",
+    "2",
+    "-1",
+    "enabled",
+    "disabled",
+    "y",
+    "n",
+    "true false",
+  ]) {
+    assert.equal(
+      validateSettingValue("payment.card_enabled", bad).ok,
+      false,
+      `payment.card_enabled must reject ${JSON.stringify(bad)}`,
+    );
+  }
+  // Empty / whitespace = the documented "Turn OFF" path and always passes.
+  assert.equal(validateSettingValue("payment.card_enabled", "").ok, true);
+  assert.equal(validateSettingValue("payment.card_enabled", "   ").ok, true);
+});
+
+test("ui.checkoutMethodCardDisabledNote: bilingual, non-empty, and never an English-only string (CARD-TOGGLE-01)", () => {
+  const note = ui.checkoutMethodCardDisabledNote;
+  assert.ok(note, "the greyed-out Card note must exist in ui");
+  assert.equal(note.en, "Temporarily unavailable — use FPS");
+  assert.equal(note["zh-HK"], "暫未開放 — 請選用轉數快");
+  for (const locale of locales) {
+    assert.ok(
+      t(note, locale).trim().length > 0,
+      `ui.checkoutMethodCardDisabledNote.${locale} must not be empty`,
+    );
+  }
+});
+
+test("ui.checkoutCardDisabledBanner{Title,Body}: bilingual hold banner copy (CARD-TOGGLE-01)", () => {
+  const title = ui.checkoutCardDisabledBannerTitle;
+  const body = ui.checkoutCardDisabledBannerBody;
+  assert.ok(title, "the card-disabled banner title must exist in ui");
+  assert.ok(body, "the card-disabled banner body must exist in ui");
+  assert.equal(title.en, "Card checkout is currently unavailable");
+  assert.equal(title["zh-HK"], "信用卡結帳暫未開放");
+  assert.equal(
+    body.en,
+    "Card settlement is temporarily turned off. Please cancel this hold below and place your order via HK FPS (0% fee).",
+  );
+  assert.equal(
+    body["zh-HK"],
+    "信用卡付款功能暫時關閉。請於下方取消此留貨訂單，並改用香港轉數快 (FPS，HK$0 手續費) 重新下單。",
+  );
+  for (const locale of locales) {
+    assert.ok(t(title, locale).trim().length > 0);
+    assert.ok(t(body, locale).trim().length > 0);
+  }
+});
+
+test("StorefrontProvider/LocaleLayout plumb cardEnabled from the resolved config (CARD-TOGGLE-01)", () => {
+  const context = stripComments(readSource("components/storefront-context.tsx"));
+  assert.match(context, /cardEnabled: boolean;/, "the context value must expose cardEnabled");
+  assert.match(
+    context,
+    /cardEnabled = true,/,
+    "the provider must default cardEnabled to true so an unconfigured install keeps Card",
+  );
+  assert.match(context, /cardEnabled\?: boolean;/, "the provider prop is optional");
+  assert.match(context, /cardEnabled,\n\s*\}\}/, "the provider must publish cardEnabled");
+
+  const layout = stripComments(readSource("app/[lang]/layout.tsx"));
+  assert.match(
+    layout,
+    /cardEnabled=\{config\.cardEnabled\}/,
+    "LocaleLayout must pass the resolved config.cardEnabled into the provider",
+  );
+});
+
+test("BagDrawer greys Card out, defaults to FPS, and hides the card fee notice (CARD-TOGGLE-01)", () => {
+  const source = stripComments(readSource("components/bag-drawer.tsx"));
+  assert.match(source, /cardEnabled,/, "the drawer must read cardEnabled from the context");
+  assert.match(
+    source,
+    /useState<"card" \| "fps">\(\s*cardEnabled \? "card" : "fps",?\s*\)/,
+    "the drawer must open on FPS when Card is greyed out",
+  );
+  assert.match(
+    source,
+    /useEffect\(\(\) => \{\s*if \(!cardEnabled && paymentMethod === "card"\) setPaymentMethod\("fps"\);\s*\}, \[cardEnabled, paymentMethod\]\);/,
+    "a Card selection must be downgraded to FPS when the operator greys Card out",
+  );
+  // The radio input is genuinely disabled, not just styled as such.
+  assert.match(
+    source,
+    /disabled=\{!cardEnabled\}\s*\n\s*aria-disabled=\{!cardEnabled\}/,
+    "the Card radio must be disabled + aria-disabled",
+  );
+  assert.match(
+    source,
+    /cardEnabled \? "cursor-pointer" : "cursor-not-allowed opacity-65"/,
+    "the Card label must look disabled (but legible) when Card is off",
+  );
+  assert.match(
+    source,
+    /\{!cardEnabled && \(\s*\n\s*<span className="ml-1\.5 inline-block border border-\[var\(--border-hairline\)\] bg-\[var\(--surface-elevated\)\] px-2 py-0\.5 text-xs font-normal text-\[var\(--text-primary\)\]">\s*\n\s*\{t\(ui\.checkoutMethodCardDisabledNote, lang\)\}/,
+    "the drawer must explain why Card is unavailable in a legible pill",
+  );
+  // No card commission notice while Card is not offered at all.
+  assert.match(
+    source,
+    /\{cardEnabled && cardFeePreviewCents > 0 && \(/,
+    "the drawer fee notice must require Card to be offered",
+  );
+});
+
+test("PDP express checkout greys Card out, defaults to FPS, and hides the card fee notice (CARD-TOGGLE-01)", () => {
+  const source = stripComments(readSource("components/product-story-client.tsx"));
+  assert.match(source, /cardEnabled,/, "the PDP must read cardEnabled from the context");
+  assert.match(
+    source,
+    /useState<"card" \| "fps">\(\s*cardEnabled \? "card" : "fps",?\s*\)/,
+    "the express panel must open on FPS when Card is greyed out",
+  );
+  assert.match(
+    source,
+    /useEffect\(\(\) => \{\s*if \(!cardEnabled && paymentMethod === "card"\) setPaymentMethod\("fps"\);\s*\}, \[cardEnabled, paymentMethod\]\);/,
+    "a Card selection must be downgraded to FPS when the operator greys Card out",
+  );
+  // The Card method button is a real disabled control with the greyed-out look.
+  const cardButton = (source.match(/<button\b(?:(?!<\/button>)[\s\S])*?<\/button>/g) ?? []).find(
+    (block) =>
+      block.includes('"checkout.method.card"') &&
+      block.includes("disabled={!cardEnabled}"),
+  );
+  assert.ok(cardButton, "the PDP Card method button must be disabled when Card is off");
+  const buttonClass = cardButton.match(/className=\{`([^`]*)`\}/);
+  assert.ok(buttonClass, "the Card method button must keep its template class");
+  for (const token of [
+    "cursor-not-allowed",
+    "opacity-65",
+    "border-[var(--border-hairline)]",
+    "text-[var(--text-secondary)]",
+  ]) {
+    assert.ok(
+      buttonClass[1].includes(token),
+      `the greyed-out Card button must carry ${token}`,
+    );
+  }
+  assert.match(
+    cardButton,
+    /aria-disabled=\{!cardEnabled\}/,
+    "the Card method button must expose aria-disabled",
+  );
+  assert.match(
+    cardButton,
+    /\{!cardEnabled && \([\s\S]*?checkoutMethodCardDisabledNote/,
+    "the PDP must explain why Card is unavailable",
+  );
+  assert.match(
+    cardButton,
+    /className="mt-1 block text-xs font-normal tracking-normal normal-case text-\[var\(--text-secondary\)\]"/,
+    "the PDP unavailable note must be legible, not 10px micro-copy",
+  );
+  // CARD-02: one-column stack so the bilingual method label never crams into
+  // a two-up box at 390x844.
+  assert.match(
+    source,
+    /<div className="grid grid-cols-1 gap-2\.5">/,
+    "the PDP payment methods must stack in a single clean column",
+  );
+  // CARD-04: all four customer fields share one vertical stack.
+  assert.match(
+    source,
+    /<div className="flex flex-col gap-3">[\s\S]*?pdp-cust-addr/,
+    "the PDP customer fields must stack vertically at full panel width",
+  );
+  assert.match(
+    source,
+    /\{cardEnabled && cardFeePreviewCents > 0 && \(/,
+    "the PDP fee notice must require Card to be offered",
+  );
+});
+
+test("admin settings: payment.card_enabled is editable, effective-labelled and defaults to true (CARD-TOGGLE-01)", () => {
+  const settings = stripComments(readSource("app/admin/(authed)/settings/page.tsx"));
+  assert.match(settings, /key: "payment\.card_enabled"/);
+  assert.match(settings, /label: "Card \(Stripe\) Checkout Enabled"/);
+  assert.match(
+    settings,
+    /hint: "Controls whether Credit \/ Debit Card \(Stripe\) is selectable at checkout/,
+  );
+  assert.match(settings, /envVar: "NEXT_PUBLIC_CARD_CHECKOUT_ENABLED"/);
+  // The effective column states the boolean plainly in both directions.
+  assert.match(settings, /"OFF \(Greyed Out — FPS Only\)"/);
+  assert.match(settings, /"true \(Card Enabled\)"/);
+  // The input is pre-filled with "true" when nothing is configured, so the
+  // operator can Save Live Override (enable) or Turn OFF (grey out) directly.
+  assert.match(
+    settings,
+    /isCardToggle\s*\n?\s*\? "true"/,
+    "the card input must default to \"true\" when unset",
+  );
+  assert.match(
+    settings,
+    /parseCardCheckoutEnabled\(\s*hasOverride \? overrideVal : envVal === "" \? null : envVal,\s*DEFAULT_CARD_CHECKOUT_ENABLED,?\s*\)/,
+    "the effective value must run through parseCardCheckoutEnabled",
+  );
+  // CARD-01: a prominent status badge and an explicit, single-purpose toggle.
+  assert.match(
+    settings,
+    /inline-flex items-center border border-\[var\(--color-error\)\] bg-\[var\(--surface-elevated\)\] px-3 py-1 font-mono text-xs font-semibold text-\[var\(--text-primary\)\]/,
+    "the card toggle must render a high-contrast status pill",
+  );
+  assert.match(settings, /STATUS: OFF \(FPS-Only Mode — Card Greyed Out\)/);
+  assert.match(settings, /STATUS: ON \(Card & FPS Enabled\)/);
+  assert.match(
+    settings,
+    /<button[\s\S]*?name="action"[\s\S]*?value="on"[\s\S]*?Turn ON \(Enable Card Checkout\)/,
+    "the card toggle must offer an explicit Turn ON submit",
+  );
+  assert.match(
+    settings,
+    /<button[\s\S]*?name="action"[\s\S]*?value="off"[\s\S]*?Turn OFF \(FPS-Only Mode\)/,
+    "the card toggle must offer an explicit Turn OFF submit",
+  );
+  assert.match(
+    settings,
+    /min-h-11 bg-\[var\(--color-glow\)\] px-5 py-2 text-xs font-semibold tracking-\[0\.16em\] uppercase text-\[var\(--text-on-glow\)\]/,
+    "the Turn ON control must be the primary action",
+  );
+});
+
+test("admin settings route: the explicit on/off card actions write real overrides (CARD-01)", () => {
+  const route = stripComments(
+    readSource("app/admin/api/settings/[key]/route.ts"),
+  );
+  assert.match(
+    route,
+    /action === "off" \? "" : action === "on" \? "true" : value/,
+    "action=on must persist `true` and action=off must clear the override",
+  );
+});
+
+test("checkout settlement: cardEnabled reaches the client and a pre-existing card hold is explained (CARD-TOGGLE-01)", () => {
+  const page = stripComments(readSource("app/[lang]/checkout/[code]/page.tsx"));
+  assert.match(page, /cardEnabled=\{config\.cardEnabled\}/);
+
+  const client = stripComments(
+    readSource("components/checkout-settlement-client.tsx"),
+  );
+  assert.match(client, /cardEnabled\?: boolean;/);
+  assert.match(client, /cardEnabled = true,/, "the prop must default to true");
+  // The banner only speaks for a RESERVED card order while Card is off.
+  assert.match(
+    client,
+    /\{isReserved && order\.payment_method === "card" && \([\s\S]*?\{!cardEnabled && \(/,
+    "the disabled-card alert must live inside the reserved-card block",
+  );
+  assert.match(client, /role="alert"/);
+  // The banner copy must come from the studio-editable site-copy keys (not
+  // inline strings), falling back to the shipped ui defaults.
+  assert.match(
+    client,
+    /resolveLocaleSiteCopy\(\s*siteContent,\s*"checkout\.cardDisabled\.title",\s*ui\.checkoutCardDisabledBannerTitle,\s*lang,?\s*\)/,
+    "the banner title must resolve through the site-copy key",
+  );
+  assert.match(
+    client,
+    /resolveLocaleSiteCopy\(\s*siteContent,\s*"checkout\.cardDisabled\.body",\s*ui\.checkoutCardDisabledBannerBody,\s*lang,?\s*\)/,
+    "the banner body must resolve through the site-copy key",
+  );
+  assert.doesNotMatch(client, /Card checkout is currently disabled/);
+  assert.doesNotMatch(client, /信用卡結帳暫未開放/);
+  // Both card payment controls are disabled, not merely styled.
+  const disabledCardButtons =
+    client.match(/(?<!aria-)disabled=\{paying \|\| !cardEnabled\}/g) ?? [];
+  assert.equal(
+    disabledCardButtons.length,
+    2,
+    "both the hosted Stripe button and the local Pay button must be disabled",
+  );
+});
+
+test("pay-card route: every non-verify card path is refused with 409 while Card is off (CARD-TOGGLE-01)", () => {
+  const payCard = stripComments(
+    readSource("app/api/orders/[code]/pay-card/route.ts"),
+  );
+  assert.match(
+    payCard,
+    /const storefrontPromise =\s*\n?\s*body\.mode === "verify_session"\s*\n?\s*\? null/,
+    "verify_session must be exempt from the toggle (money may already be captured)",
+  );
+  assert.match(
+    payCard,
+    /if \(storefront && !storefront\.config\.cardEnabled\) \{/,
+    "the route must refuse card settlement while Card is off",
+  );
+  // Fail CLOSED: a config fetch failure must return 503, never assume Card on.
+  assert.match(
+    payCard,
+    /if \(body\.mode !== "verify_session" && !storefront\) \{/,
+    "the route must fail closed when the storefront config cannot be loaded",
+  );
+  assert.match(
+    payCard,
+    /"Payment configuration temporarily unavailable\. Please try again\."/,
+  );
+  assert.match(payCard, /"暫時無法讀取付款設定，請稍後再試。"/);
+  assert.match(payCard, /\{ status: 503 \}/, "the fail-closed guard must be HTTP 503");
+  assert.match(
+    payCard,
+    /"Card checkout is currently disabled — please select FPS\."/,
+    "the refusal must be the documented EN copy",
+  );
+  assert.match(
+    payCard,
+    /"信用卡結帳暫未開放，請改用轉數快 \(FPS\) 付款。"/,
+    "the refusal must be the documented zh-HK copy",
+  );
+  assert.match(payCard, /\{ status: 409 \}/, "the refusal must be HTTP 409");
+  // The Stripe session branch reuses the config it already loaded instead of
+  // issuing a second round-trip (the fail-closed guard above guarantees it).
+  assert.doesNotMatch(
+    payCard,
+    /storefront \?\? \(await loadStorefrontData\(\)\)/,
+    "the Stripe checkout branch must not re-fetch the storefront config",
+  );
+  assert.match(
+    payCard,
+    /const \{ catalogue, config, siteContent \} = storefront!/,
+    "the Stripe checkout branch must reuse the already-loaded storefront",
+  );
+});
+
+test("Bucket A2 polish: Nocturne secondary ink clears 7:1 and the home hero reuses ui.defaultExhibitionTitle", () => {
+  const css = fs.readFileSync(path.join(webRoot, "app/globals.css"), "utf8");
+  const nightBlock = css.match(/html\[data-atmosphere="night"\]\s*\{[\s\S]*?\n\}/);
+  assert.ok(nightBlock, "the Nocturne palette block must exist");
+  assert.match(
+    nightBlock[0],
+    /--color-ink-soft:\s*#b8afa0;/,
+    "Nocturne --color-ink-soft must use the AAA-contrast #b8afa0",
+  );
+  assert.match(
+    nightBlock[0],
+    /--text-secondary:\s*#b8afa0;/,
+    "Nocturne --text-secondary must use the AAA-contrast #b8afa0",
+  );
+  assert.doesNotMatch(
+    nightBlock[0],
+    /#a89f91/,
+    "the old #a89f91 (≈6.4:1) must be gone from the Nocturne block",
+  );
+  // The Daylight palette is untouched — this was a dark-surface fix only.
+  const rootBlock = css.match(/^:root\s*\{[\s\S]*?\n\}/m);
+  assert.ok(rootBlock, "the Daylight palette block must exist");
+  assert.match(rootBlock[0], /--text-secondary:\s*#5a534a;/);
+
+  const home = stripComments(readSource("components/exhibition-home-client.tsx"));
+  assert.doesNotMatch(
+    home,
+    /const FALLBACK_BRAND_WORDMARK/,
+    "the duplicated fallback wordmark constant must be gone",
+  );
+  assert.match(
+    home,
+    /if \(primary === "" && native === ""\) return t\(ui\.defaultExhibitionTitle, lang\);/,
+    "resolveBrandWordmark must reuse ui.defaultExhibitionTitle",
   );
 });

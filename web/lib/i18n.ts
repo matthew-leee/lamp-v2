@@ -120,6 +120,23 @@ export const ui = {
     en: "Hong Kong FPS Faster Payment (24h Hold · Zero Fee)",
     "zh-HK": "香港轉數快 FPS（24 小時留貨 · 免手續費）",
   },
+  // CARD-TOGGLE-01: the operator can grey Card out; the method stays visible
+  // (never a mystery third option) and points the buyer at HK FPS instead.
+  checkoutMethodCardDisabledNote: {
+    en: "Temporarily unavailable — use FPS",
+    "zh-HK": "暫未開放 — 請選用轉數快",
+  },
+  // CARD-TOGGLE-01 banner shown on a pre-existing card hold while the operator
+  // has turned Card checkout off.
+  checkoutCardDisabledBannerTitle: {
+    en: "Card checkout is currently unavailable",
+    "zh-HK": "信用卡結帳暫未開放",
+  },
+  checkoutCardDisabledBannerBody: {
+    en: "Card settlement is temporarily turned off. Please cancel this hold below and place your order via HK FPS (0% fee).",
+    "zh-HK":
+      "信用卡付款功能暫時關閉。請於下方取消此留貨訂單，並改用香港轉數快 (FPS，HK$0 手續費) 重新下單。",
+  },
   checkoutFieldName: { en: "Collector Full Name *", "zh-HK": "藏家姓名 *" },
   checkoutFieldEmail: {
     en: "Email Address (for Order Pass & Receipt) *",

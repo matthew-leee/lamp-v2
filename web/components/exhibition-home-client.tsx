@@ -55,24 +55,19 @@ interface ExhibitionHomeClientProps {
 }
 
 /**
- * NAME-01 / ENV-01 presentational fallback (identical rule to the header).
- *
- * `brand.name` / `brand.name_native` are strictly env/settings-supplied, so a
- * fresh install can hand us two empty strings. The hero no longer prints the
- * boxed `LIGHTING EXHIBITION` card (the header directly above already carries
- * the brand slot), but an operator-configured `brand.logo_url` still needs a
- * localized `alt`, so the exhibition label is reused here as presentational
- * text only. Mirrors `ui.defaultExhibitionTitle`.
- */
-const FALLBACK_BRAND_WORDMARK: BilingualText = {
-  en: "LIGHTING EXHIBITION",
-  "zh-HK": "建築燈飾典藏展",
-};
-
-/**
  * Resolves the locale-appropriate wordmark with the presentational fallback
  * applied — used as the `alt` of an operator-supplied Hero logo and never
  * persisted back into settings.
+ *
+ * NAME-01 / ENV-01: `brand.name` / `brand.name_native` are strictly
+ * env/settings-supplied, so a fresh install can hand us two empty strings. The
+ * hero no longer prints the boxed `LIGHTING EXHIBITION` card (the header
+ * directly above already carries the brand slot), but an operator-configured
+ * `brand.logo_url` still needs a localized `alt`, so the exhibition label is
+ * reused here as presentational text only. It comes straight from
+ * `ui.defaultExhibitionTitle` — the single source of truth shared with the
+ * header, the metadata and the checkout eyebrow — instead of a duplicated
+ * constant that could silently drift out of sync.
  */
 function resolveBrandWordmark(
   brandName: string,
@@ -82,7 +77,7 @@ function resolveBrandWordmark(
   const primary = (brandName ?? "").trim();
   const native = (brandNameNative ?? "").trim();
 
-  if (primary === "" && native === "") return FALLBACK_BRAND_WORDMARK[lang];
+  if (primary === "" && native === "") return t(ui.defaultExhibitionTitle, lang);
 
   return lang === "zh-HK" ? native || primary : primary || native;
 }

@@ -47,6 +47,11 @@ interface StorefrontContextValue {
   siteContent: SiteContentMap;
   stripeFeeBps: number;
   stripeFeeFixedCents: number;
+  /**
+   * CARD-TOGGLE-01: operator-switchable Card (Stripe) availability. `false`
+   * greys Card out everywhere and forces the FPS-only path.
+   */
+  cardEnabled: boolean;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
@@ -62,6 +67,7 @@ export function StorefrontProvider({
   siteContent = {},
   stripeFeeBps = DEFAULT_STRIPE_FEE_BPS,
   stripeFeeFixedCents = DEFAULT_STRIPE_FEE_FIXED_CENTS,
+  cardEnabled = true,
 }: {
   children: ReactNode;
   catalogueProducts: CatalogueProduct[];
@@ -70,6 +76,7 @@ export function StorefrontProvider({
   siteContent?: SiteContentMap;
   stripeFeeBps?: number;
   stripeFeeFixedCents?: number;
+  cardEnabled?: boolean;
 }) {
   const [lit, setLitState] = useState<boolean>(true);
   const [stockMap, setStockMap] = useState<Record<string, StockInfo> | null>(null);
@@ -263,6 +270,7 @@ export function StorefrontProvider({
         siteContent,
         stripeFeeBps,
         stripeFeeFixedCents,
+        cardEnabled,
       }}
     >
       {children}

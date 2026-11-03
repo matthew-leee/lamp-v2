@@ -1,7 +1,9 @@
 import {
+  DEFAULT_CARD_CHECKOUT_ENABLED,
   DEFAULT_STRIPE_FEE_BPS,
   DEFAULT_STRIPE_FEE_FIXED_CENTS,
   interpolateCopy,
+  parseCardCheckoutEnabled,
   parseStripeFeeBps,
   parseStripeFeeFixedCents,
 } from "./format.ts";
@@ -88,6 +90,13 @@ export interface SiteConfig {
   stripeFeeBps: number;
   /** Stripe fixed per-charge fee in integer cents (235 = HK$2.35). */
   stripeFeeFixedCents: number;
+  /**
+   * CARD-TOGGLE-01: whether Credit / Debit Card (Stripe) is selectable at
+   * checkout. When `false` every Card surface is greyed out and FPS is the only
+   * settlement method — the storefront, the cart drawer, the PDP express panel
+   * and the `pay-card` route all read this one flag.
+   */
+  cardEnabled: boolean;
 }
 
 export function getApiBaseUrl(): string {
@@ -214,6 +223,22 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
         )
       : envDefaultFixed;
 
+  // CARD-TOGGLE-01: presence-wins layering with the same "empty means OFF"
+  // semantics as the fee keys — an absent env var falls back to the shipped
+  // default (ON), while an EMPTY admin override is an explicit grey-out.
+  const rawEnvCard = process.env.NEXT_PUBLIC_CARD_CHECKOUT_ENABLED?.trim() ?? "";
+  const envDefaultCardEnabled =
+    rawEnvCard === ""
+      ? DEFAULT_CARD_CHECKOUT_ENABLED
+      : parseCardCheckoutEnabled(rawEnvCard, DEFAULT_CARD_CHECKOUT_ENABLED);
+  const cardEnabled =
+    "payment.card_enabled" in overrides
+      ? parseCardCheckoutEnabled(
+          overrides["payment.card_enabled"],
+          envDefaultCardEnabled,
+        )
+      : envDefaultCardEnabled;
+
   return {
     brandName,
     brandNameNative,
@@ -232,6 +257,7 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     fpsQrUrl,
     stripeFeeBps,
     stripeFeeFixedCents,
+    cardEnabled,
   };
 }
 

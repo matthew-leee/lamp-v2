@@ -148,6 +148,7 @@ export default async function CheckoutSettlementPage({
       fpsQrUrl={config.fpsQrUrl}
       stripePublishableKey={stripePublishableKey}
       stripeRedirectConfigured={stripeRedirectConfigured}
+      cardEnabled={config.cardEnabled}
       returnSessionId={sessionId ?? null}
     />
   );

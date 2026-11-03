@@ -208,6 +208,15 @@ export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
     hint: "must be a non-negative amount between 0 and 10000 with at most two decimal places (e.g. 2.35)",
     isValid: isValidStripeFeeFixed,
   },
+  // CARD-TOGGLE-01: the operator-facing Card (Stripe) on/off switch. An EMPTY
+  // value is the documented "Turn OFF" state (Card greyed out, FPS only), so
+  // only a non-empty value is format-checked here. Strict boolean only: `1`,
+  // `0`, `yes`, `no`, `on`, `off` would otherwise be ambiguous to the Rust
+  // config parser and could silently re-enable Card checkout.
+  "payment.card_enabled": {
+    hint: "must be true or false (or empty to disable)",
+    isValid: (value) => /^(true|false)$/i.test(value),
+  },
 };
 
 export type SettingValueVerdict = { ok: true } | { ok: false; error: string };

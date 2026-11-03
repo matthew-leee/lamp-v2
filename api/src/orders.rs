@@ -1396,6 +1396,40 @@ async fn order_currency(
     })
 }
 
+/// Resolves the card (Stripe) checkout master switch for THIS reservation,
+/// inside the same transaction that is about to lock stock.
+///
+/// CONFIG-01 resolution (override -> env -> code default) with
+/// presence-wins semantics for the admin-editable setting:
+///
+/// * `payment.card_enabled` row MISSING -> [`config::default_card_checkout_enabled`]
+///   (env `CARD_CHECKOUT_ENABLED` / `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED`, else ON).
+/// * row PRESENT and EMPTY -> the operator's explicit OFF state (`""` disables
+///   card checkout, so the storefront can turn the gateway off without a
+///   redeploy).
+/// * row PRESENT and well-formed -> that boolean.
+/// * row PRESENT but malformed -> warn and fall back to the env/code default
+///   rather than silently refusing (or accepting) card payments.
+async fn order_card_checkout_enabled(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<bool, sqlx::Error> {
+    let override_value: Option<String> =
+        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'payment.card_enabled'")
+            .fetch_optional(&mut **tx)
+            .await?;
+    Ok(match override_value {
+        None => config::default_card_checkout_enabled(),
+        Some(value) if value.trim().is_empty() => false,
+        Some(value) => config::parse_card_checkout_enabled(&value).unwrap_or_else(|| {
+            warn!(
+                value = %value,
+                "settings payment.card_enabled is not a boolean; using the default"
+            );
+            config::default_card_checkout_enabled()
+        }),
+    })
+}
+
 /// Resolves the Stripe commission configuration new orders are priced with:
 /// `(fee_bps, fee_fixed_cents)`.
 ///
@@ -1498,6 +1532,11 @@ pub async fn create_reservation(
             Ok(Err(ReserveRejection::InsufficientStock)) => {
                 return Err(conflict("insufficient stock available"));
             }
+            Ok(Err(ReserveRejection::CardDisabled)) => {
+                return Err(conflict(
+                    "card checkout is currently disabled — please select FPS",
+                ))
+            }
             Ok(Err(ReserveRejection::PriceChanged {
                 current_total_cents,
             })) => {
@@ -1539,6 +1578,12 @@ enum ReserveRejection {
     PriceChanged {
         current_total_cents: i64,
     },
+    /// Card (Stripe) checkout is switched OFF by the operator
+    /// (`payment.card_enabled` = `"false"`/`""`): the request itself is valid,
+    /// the storefront simply must not take a card payment right now, so the
+    /// handler answers 409 and the buyer is pointed at FPS. Decided BEFORE any
+    /// product row is locked, so a refused card attempt holds no stock.
+    CardDisabled,
 }
 
 enum ReserveFailure {
@@ -1576,6 +1621,19 @@ async fn reserve_once(
     expire_stale_reservations(&mut tx)
         .await
         .map_err(ReserveFailure::Db)?;
+
+    // Card (Stripe) checkout master switch (CONFIG-01): refused BEFORE any
+    // product row is locked or reserved, so a disabled gateway can never hold
+    // stock the operator cannot sell. Resolved INSIDE this transaction so the
+    // answer is the settings value at reservation time. FPS is unaffected —
+    // the fallback payment method must keep working when card is off.
+    if req.payment_method == "card"
+        && !order_card_checkout_enabled(&mut tx)
+            .await
+            .map_err(ReserveFailure::Db)?
+    {
+        return Ok(Err(ReserveRejection::CardDisabled));
+    }
 
     // Lock product rows in ascending slug order to prevent deadlocks when two
     // multi-SKU carts check out concurrently.

@@ -950,6 +950,132 @@ fn stripe_fee_settings_are_admin_writable_validated_and_publicly_served() {
     );
 }
 
+/// The card (Stripe) checkout master switch (`payment.card_enabled`): the
+/// operator toggle the storefront reads to decide whether to offer card at
+/// all. It is admin-writable in BOTH explicit states (`"true"`, `"false"`)
+/// plus the EMPTY override (the explicit OFF state, so the studio switch maps
+/// 1:1 onto a settings row), publicly served through `GET /api/settings`,
+/// SHAPE-CHECKED (a non-boolean is the exact 400 and writes nothing), and
+/// delete-revertible to the pre-write snapshot.
+#[test]
+fn card_checkout_setting_is_admin_writable_validated_and_publicly_served() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "mut_card_checkout_setting");
+    db.apply_migrations();
+    let state = boot_mutations(&db);
+    let cookie = minted_session_cookie(&state);
+    let router = admin_router(state);
+
+    // DETERMINISM: capture the pre-write serving state, never an absolute.
+    let before = served_settings(&db, &router, &cookie);
+    let key = "payment.card_enabled";
+    let uri = format!("/api/admin/settings/{key}");
+
+    // (1) Both explicit states land in the row and are served publicly.
+    for value in ["true", "false"] {
+        let (status, body) = call(
+            &db,
+            &router,
+            &cookie,
+            Method::PUT,
+            &uri,
+            &setting_json(value),
+        );
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "writing {key} = {value:?} must be accepted: {body}"
+        );
+        assert_setting_upsert_response(&db, &body, key, value);
+        assert_eq!(
+            settings_row(&db, key),
+            Some((key.to_string(), value.to_string())),
+            "the settings row must carry exactly the written value for {key}"
+        );
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!(value)),
+            "GET /api/settings must serve {key} = {value:?}"
+        );
+    }
+
+    // (2) The EMPTY override IS the explicit OFF state (presence-wins): the
+    // row persists EMPTY (not deleted), and the reservation path reads that
+    // as "card checkout disabled".
+    let (status, body) = call(&db, &router, &cookie, Method::PUT, &uri, &setting_json(""));
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "the empty override of {key} must be accepted: {body}"
+    );
+    assert_setting_upsert_response(&db, &body, key, "");
+    assert_eq!(
+        settings_row(&db, key),
+        Some((key.to_string(), String::new())),
+        "the OFF override of {key} must persist EMPTY, not be deleted"
+    );
+    assert_eq!(
+        served_settings(&db, &router, &cookie).get(key),
+        Some(&json!("")),
+        "the OFF state of {key} must be served as present-and-empty"
+    );
+
+    // (3) A non-boolean is the exact 400 and never touches the row: the
+    // storefront must never be handed a value the money path has to guess at.
+    // CARD-TOGGLE-01: the env-parser shorthands (`1`, `0`, `yes`, `no`, `on`,
+    // `off`) are NOT writable through the studio — only `true`/`false` (any
+    // case) and the empty OFF override are accepted, so the operator switch
+    // has exactly one canonical ON value.
+    for bad in [
+        "1", "0", "yes", "no", "on", "off", "maybe", "2", "enabled", "tru",
+    ] {
+        let (status, body) = call(&db, &router, &cookie, Method::PUT, &uri, &setting_json(bad));
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{key} = {bad:?}: {body}");
+        assert_eq!(
+            body,
+            json!({ "error": "payment.card_enabled must be true or false (or empty to disable)" })
+                .to_string(),
+            "the rejection body for {key} = {bad:?} must be the exact 400"
+        );
+        assert_eq!(
+            settings_row(&db, key),
+            Some((key.to_string(), String::new())),
+            "a rejected write must leave the OFF override untouched ({bad:?})"
+        );
+    }
+
+    // (4) Delete reverts to EXACTLY the pre-write snapshot.
+    let (status, body) = call(&db, &router, &cookie, Method::DELETE, &uri, "");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "deleting {key} must succeed: {body}"
+    );
+    assert_eq!(body, OK_BODY);
+    assert_eq!(
+        settings_row(&db, key),
+        None,
+        "the {key} override row must be gone after the delete"
+    );
+    assert_eq!(
+        served_settings(&db, &router, &cookie),
+        before,
+        "after deleting the {key} override the endpoint must serve the \
+         pre-write state again"
+    );
+
+    // Three accepted writes (true, false, empty) + one delete, each audited
+    // once; the rejected writes wrote no audit row at all.
+    assert_eq!(
+        audit_rows(&db).len(),
+        4,
+        "each ACCEPTED {key} write must write exactly one audit row \
+         (rejected writes none)"
+    );
+}
+
 /// The second company key with a value SHAPE (`currency`: `^[A-Z]{3}$`, the
 /// only validated value form in `validate_setting`): snapshot -> the valid
 /// form lands and serves -> the invalid form is rejected with the exact body
