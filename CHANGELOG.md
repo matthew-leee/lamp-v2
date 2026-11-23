@@ -1,5 +1,15 @@
 # Changelog
 
+### OpenCode v2 Harness Migration (`2026-11-23`)
+
+- **Project instructions migrated from Pi to OpenCode v2 (`AGENTS.md`)**:
+  - Replaced Pi-specific role/tool references (`~/.pi/agent/AGENTS.md`, `implementer`, `browse.exe`, `PI_SESSION_ID`, `codemode`) with OpenCode v2 multi-agent routing: `build` handles Vision alignment, planning, small/ordinary edits, Git commits, and reporting (`plan` stays read-only), replacing Pi's strict "architect never edits any file / no inline takeover" separation to match `/root/.config/opencode/AGENTS.md`; bounded implementation, tests, docs, and Playwright browser captures route to default `worker` (`openrouter/deepseek/deepseek-v4.1-flash-1017`); `escalate-opus` / `escalate-fable` handle repeated failures or high-blast-radius changes; and mandatory cross-vendor `reviewer` (`anthropic/claude-sonnet-5.5`) / `alt-reviewer` (`openai/gpt-6.2-sol`) audit every diff and visual screenshot (`GPT-6.1 Terra` banned).
+  - Kept `/root/Knowledge/Projects/lamp/Vision.md` as the primary Vision reference (with local gitignored `Vision.md` when present) so fresh clones and worktrees never miss it.
+  - Inlined the Frontend/CSS intrinsic-layout rules, Mobile-First (`320px` → `1440px+`) WCAG Reflow + `@container`/coarse-pointer rules, and 5-Stage Playwright Chromium UI/UX verification pipeline into `AGENTS.md` (without re-introducing Pi's superseded `1fr auto 1fr` header track rule) so no guardrails are lost now that `~/.pi/agent/AGENTS.md` is not loaded, while preserving all 9 `lamp`-specific storefront and operator-studio rules verbatim.
+  - Added `npm run build` to the web verification command and the non-login shell `PATH="$HOME/.cargo/bin:$PATH"` note for `api/` Rust commands.
+- **Documentation (`README.md`)**: updated the active real-browser UI audit archive path convention to `artifacts/ui-audit/<YYYYMMDD>__session-<OPENCODE_SESSION_ID>/` while preserving historical session archive paths untouched.
+- **Verification**: `web/` `npm run lint`, `npm run typecheck`, `npm run build`, and `npm test` (**153/153** pass); `api/` `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and full `cargo test` (**181** lib + **53** bin + **80** integration targets ok; DB-backed `csv_sync` and `d2c` tests skipped because `STOREFRONT_TEST_DATABASE_URL` was unset); `/usr/bin/google-chrome` (`156.0.8078.47`) confirmed available for Playwright.
+
 ### Card / FPS Launch-Mode Switch, Nocturne AAA Contrast & Exercised-Restore Ops CLI (`CARD-TOGGLE-01`, `OPS-01`, 2026-10-30)
 
 - **Card (Stripe) checkout master switch (`payment.card_enabled`, `CARD-TOGGLE-01`)**: new public runtime setting (`PUBLIC_SETTING_KEYS` is now **18** keys) editable in `/admin/settings` as **Card (Stripe) Checkout Enabled**. Turning it OFF greys the Card option out in the cart drawer, PDP express checkout and settlement page, forces FPS, and propagates to the storefront in **0 seconds** (`revalidatePath("/", "layout")`) — an FPS-only launch is one operator click with no redeploy.
