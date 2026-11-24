@@ -21,7 +21,7 @@
 //!   absolute `http://` URL (the webhook client has no TLS); unset = webhook
 //!   off (the 60s ISR window is the fallback).
 //! - `CARD_RESERVATION_TTL_MINS` — how long a card reservation is held before
-//!   it lapses (default 30, clamped to 1..=1440 minutes).
+//!   it lapses (default 35, clamped to 1..=1440 minutes).
 //! - `FPS_RESERVATION_TTL_HOURS` — how long an FPS reservation is held before
 //!   it lapses (default 24, clamped to 1..=168 hours).
 //! - `STRIPE_WEBHOOK_SECRET` — HMAC key for `Stripe-Signature` verification
@@ -75,10 +75,18 @@ struct Product {
 #[derive(Debug, Serialize)]
 struct HealthBody {
     status: &'static str,
+    /// Whether this API can verify Stripe webhooks at all (a usable
+    /// `STRIPE_WEBHOOK_SECRET`). A non-secret boolean: the web tier refuses to
+    /// open hosted Stripe Checkout in production unless it is `true`, so a
+    /// buyer is never sent to pay where settlement cannot be verified.
+    stripe_webhook_configured: bool,
 }
 
 async fn health() -> Json<HealthBody> {
-    Json(HealthBody { status: "ok" })
+    Json(HealthBody {
+        status: "ok",
+        stripe_webhook_configured: config::stripe_webhook_secret().is_some(),
+    })
 }
 
 async fn list_products(
@@ -222,6 +230,31 @@ fn app(state: AppState) -> Router {
             "/api/orders/{order_code}/email-delivery",
             post(orders::record_email_delivery),
         )
+        // One hosted Stripe Checkout Session per card order (STRIPE-01):
+        // server-side only, like email-delivery — the web tier binds the
+        // session it created and reuses it on every later click.
+        .route(
+            "/api/orders/{order_code}/stripe-session",
+            get(orders::get_stripe_session).post(orders::bind_stripe_session),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/prepare",
+            post(orders::prepare_stripe_session),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/lock-cancel",
+            post(orders::lock_stripe_session_for_cancel),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/mark-closed",
+            post(orders::mark_stripe_gateway_closed),
+        )
+        // Cross-tier webhook-secret check (server-side only): 200 only when
+        // the web tier signed the probe with this API's own secret.
+        .route(
+            "/api/orders/stripe-readiness",
+            post(orders::stripe_readiness),
+        )
         .route("/api/webhooks/stripe", post(orders::stripe_webhook))
         .route("/api/admin/login", post(admin::login))
         .nest("/api/admin", admin_protected)
@@ -359,6 +392,10 @@ mod tests {
         let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
         let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body["status"], "ok");
+        assert!(
+            body["stripe_webhook_configured"].is_boolean(),
+            "health must report webhook readiness as a boolean: {body}"
+        );
     }
 
     #[tokio::test]

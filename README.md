@@ -113,7 +113,9 @@ The full Docker Compose stack (`db`, `api`, `web`, `caddy`, `cloudflared`) runs 
 
 ```bash
 # Push current Git HEAD to /opt/storefront-v2.git on VPS & auto-rebuild via post-receive hook
-# (hook order: start db -> wait for pg_isready -> apply
+# (hook order: start db -> wait for pg_isready -> pre-build the api + web images
+#  (old stack still serving) -> docker compose stop web api (no writer may create a
+#  card hold during the 0014 legacy-hold snapshot) -> apply
 #  api/migrations/0008_payment_email_session_hardening.sql idempotently -> apply
 #  api/migrations/0009_clean_parallel_import_copy.sql idempotently -> apply
 #  api/migrations/0010_seed_configurable_ui_copy.sql idempotently -> apply
@@ -124,8 +126,10 @@ The full Docker Compose stack (`db`, `api`, `web`, `caddy`, `cloudflared`) runs 
 #  operator's edited copy survives the every-deploy replay) ->
 #  apply api/migrations/0013_product_additional_images.sql idempotently
 #  (adds products.additional_images TEXT[] NOT NULL DEFAULT '{}'::TEXT[]) ->
+#  apply api/migrations/0014_stripe_checkout_session.sql idempotently (Stripe session
+#  binding columns; first run flags already-reserved card holds as legacy) ->
 #  migrate any existing container /app/public/uploads into the uploads_data volume
-#  (copy failure FAILS the deploy; files re-owned 1000:1000) -> docker compose up -d --build
+#  (copy failure FAILS the deploy; files re-owned 1000:1000) -> docker compose up -d
 #  -> restart caddy so the bind-mounted ops/Caddyfile reloads)
 node scripts/vps.mjs deploy
 

@@ -338,47 +338,138 @@ pub fn is_settled_stripe_event_type(event_type: &str) -> bool {
     )
 }
 
-/// Parse either a flat [`StripeWebhookPayload`] or a real Stripe Event
-/// envelope (`id`, `type`, `data.object`).
-fn decode_stripe_payload(raw_body: &[u8]) -> Option<StripeWebhookPayload> {
-    if let Ok(flat) = serde_json::from_slice::<StripeWebhookPayload>(raw_body) {
-        return Some(flat);
-    }
+/// A signature-verified webhook body, classified BEFORE any database work:
+/// only a confirmed payment success may settle an order (PAY-01); every other
+/// verified event (failed payment, refund, dispute, expired or still-unpaid
+/// session, unknown types) is acknowledged without touching the ledger so
+/// Stripe stops redelivering it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum VerifiedStripeEvent {
+    Settle(StripeWebhookPayload),
+    Ignored {
+        event_id: String,
+        event_type: String,
+    },
+}
+
+/// Parse a signature-verified webhook body. `None` = not a usable event
+/// (invalid JSON, no event id/type, or a SETTLEMENT event without the
+/// event-specific payment proof / order code / amount / currency it needs) —
+/// the handler answers 400 for it, so a malformed "success" is never
+/// silently acknowledged.
+///
+/// Real Stripe Event envelopes (`id`, `type`, `data.object`) must carry
+/// event-specific proof that money was actually TAKEN, and settle on the
+/// taken amount only (never the intended `amount`):
+///
+/// * `checkout.session.completed` / `checkout.session.async_payment_succeeded`:
+///   `payment_status` must be a string; `"paid"` settles on `amount_total`,
+///   any other status (`"unpaid"`, `"no_payment_required"`) is ignored —
+///   delayed methods complete the session unpaid and settle later.
+/// * `payment_intent.succeeded`: `status` must be a string; `"succeeded"`
+///   settles on `amount_received`, anything else is ignored.
+/// * `charge.succeeded`: `paid` and `captured` must be booleans; only
+///   `paid && captured` settles (an authorization is not a capture), on
+///   `amount_captured`.
+///
+/// Every other verified type (refunds, disputes, failures, expiry) is
+/// [`VerifiedStripeEvent::Ignored`]. The flat form (`event_id`,
+/// `event_type`, `order_code`, `amount_cents`, `currency`) is a signed
+/// local/CI test fixture: accepted ONLY when `allow_flat_test_payload`
+/// ([`config::allow_test_stripe_webhook`], OFF by default) and settling on
+/// `amount_cents`; otherwise any body without a `data.object` envelope is
+/// `None` (400).
+fn decode_stripe_event(
+    raw_body: &[u8],
+    allow_flat_test_payload: bool,
+) -> Option<VerifiedStripeEvent> {
     let v: serde_json::Value = serde_json::from_slice(raw_body).ok()?;
-    let event_id = v.get("id")?.as_str()?.to_string();
-    let mut event_type = v.get("type")?.as_str()?.to_string();
-    let obj = v.get("data")?.get("object")?;
-    if event_type == "checkout.session.completed" {
-        if let Some(payment_status) = obj.get("payment_status").and_then(|s| s.as_str()) {
-            if !payment_status.eq_ignore_ascii_case("paid") {
-                event_type = "checkout.session.unpaid".to_string();
-            }
-        }
+    let top_str = |key: &str| v.get(key).and_then(|s| s.as_str());
+    let envelope = v.get("data").and_then(|d| d.get("object"));
+    let (event_id, event_type) = match envelope {
+        Some(_) => (top_str("id")?, top_str("type")?),
+        None if allow_flat_test_payload => (top_str("event_id")?, top_str("event_type")?),
+        None => return None,
+    };
+    if event_id.trim().is_empty() || event_type.trim().is_empty() {
+        return None;
     }
+    let ignored = || {
+        Some(VerifiedStripeEvent::Ignored {
+            event_id: event_id.to_string(),
+            event_type: event_type.to_string(),
+        })
+    };
+    let kind = event_type.trim();
+    if !is_settled_stripe_event_type(kind) {
+        return ignored();
+    }
+    let obj = envelope.unwrap_or(&v);
+    let obj_str = |key: &str| obj.get(key).and_then(|s| s.as_str());
+    let obj_i64 = |key: &str| obj.get(key).and_then(|a| a.as_i64());
+
+    let amount_cents = match envelope {
+        None => {
+            // Flat harness form: an explicit non-paid session status still
+            // never settles.
+            if kind.starts_with("checkout.session.")
+                && obj_str("payment_status")
+                    .is_some_and(|status| !status.trim().eq_ignore_ascii_case("paid"))
+            {
+                return ignored();
+            }
+            obj_i64("amount_cents")?
+        }
+        Some(_) => match kind {
+            "checkout.session.completed" | "checkout.session.async_payment_succeeded" => {
+                if obj_str("payment_status")? != "paid" {
+                    return ignored();
+                }
+                obj_i64("amount_total")?
+            }
+            "payment_intent.succeeded" => {
+                if obj_str("status")? != "succeeded" {
+                    return ignored();
+                }
+                obj_i64("amount_received")?
+            }
+            "charge.succeeded" => {
+                let paid = obj.get("paid")?.as_bool()?;
+                let captured = obj.get("captured")?.as_bool()?;
+                if !(paid && captured) {
+                    return ignored();
+                }
+                obj_i64("amount_captured")?
+            }
+            _ => return ignored(),
+        },
+    };
+
     let order_code = obj
         .get("metadata")
         .and_then(|m| m.get("order_code"))
         .and_then(|c| c.as_str())
-        .or_else(|| obj.get("client_reference_id").and_then(|c| c.as_str()))
-        .or_else(|| obj.get("order_code").and_then(|c| c.as_str()))?
-        .to_string();
-    let amount_cents = obj
-        .get("amount_total")
-        .and_then(|a| a.as_i64())
-        .or_else(|| obj.get("amount_received").and_then(|a| a.as_i64()))
-        .or_else(|| obj.get("amount").and_then(|a| a.as_i64()))?;
-    let currency = obj.get("currency")?.as_str()?.to_string();
-    Some(StripeWebhookPayload {
-        event_id,
-        event_type,
-        order_code,
+        .or_else(|| obj_str("client_reference_id"))
+        .or_else(|| obj_str("order_code"))?;
+    if order_code.trim().is_empty() {
+        return None;
+    }
+    let currency = obj_str("currency")?;
+    if currency.trim().is_empty() {
+        return None;
+    }
+    Some(VerifiedStripeEvent::Settle(StripeWebhookPayload {
+        event_id: event_id.to_string(),
+        event_type: event_type.to_string(),
+        order_code: order_code.to_string(),
         amount_cents,
-        currency,
-    })
+        currency: currency.to_string(),
+    }))
 }
 
 /// `POST /api/webhooks/stripe` response. `idempotent: true` means the event
-/// was already processed (PAY-01 replay) and NOTHING changed this time.
+/// was already processed (PAY-01 replay) and NOTHING changed this time;
+/// `ignored: true` means the verified event was not a settlement at all.
 /// The order metadata (`order_code`, `customer_*`, `locale`,
 /// `paid_email_sent`) tells the web tier whether the paid-confirmation email
 /// still needs to go out — `paid_email_sent` is `paid_email_sent_at IS NOT
@@ -387,6 +478,12 @@ fn decode_stripe_payload(raw_body: &[u8]) -> Option<StripeWebhookPayload> {
 pub struct WebhookResponse {
     pub ok: bool,
     pub idempotent: bool,
+    /// `true` only for a verified event that is NOT a payment settlement
+    /// (refund, dispute, failed/expired/unpaid session, ...): acknowledged
+    /// with 200 so Stripe stops retrying, and nothing was changed. Omitted
+    /// from settlement responses so their JSON shape is unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ignored: bool,
     pub status: String,
     pub order_code: String,
     pub customer_name: String,
@@ -869,17 +966,44 @@ fn hex_digit(b: u8) -> Option<u8> {
     }
 }
 
-/// Verifies a `Stripe-Signature` header: `t=<unix-seconds>,v1=<hex>` where
-/// each `v1` is `HMAC-SHA256(secret, "{t}.{raw_body}")` in hex. The body is
-/// the EXACT received bytes (that is why the handler takes `Bytes`, not a
-/// parsed value). The timestamp is covered by the signature, so tampering
-/// with it invalidates the header; the comparison itself is constant-time
-/// (`hmac::Mac::verify_slice`). Any failure returns a reason (logged by the
-/// handler) — the HTTP layer maps every reason to the same 401.
+/// Replay window for a signed webhook: Stripe's own libraries default to
+/// five minutes. A captured (validly signed) event older — or further in the
+/// future — than this is refused, so it cannot be replayed indefinitely.
+pub const STRIPE_SIGNATURE_TOLERANCE_SECS: i64 = 300;
+
+/// Verifies a `Stripe-Signature` header against the server clock with the
+/// default [`STRIPE_SIGNATURE_TOLERANCE_SECS`] replay window.
 pub fn verify_stripe_signature(
     secret: &[u8],
     signature_header: &str,
     raw_body: &[u8],
+) -> Result<(), &'static str> {
+    verify_stripe_signature_at(
+        secret,
+        signature_header,
+        raw_body,
+        Utc::now().timestamp(),
+        STRIPE_SIGNATURE_TOLERANCE_SECS,
+    )
+}
+
+/// Verifies a `Stripe-Signature` header: `t=<unix-seconds>,v1=<hex>` where
+/// each `v1` is `HMAC-SHA256(secret, "{t}.{raw_body}")` in hex. The body is
+/// the EXACT received bytes (that is why the handler takes `Bytes`, not a
+/// parsed value). `t` must be a plain decimal integer within
+/// `tolerance_secs` of `now_unix` in either direction (replay window); the
+/// timestamp is covered by the signature, so tampering with it invalidates
+/// the header. The comparison itself is constant-time
+/// (`hmac::Mac::verify_slice`), and any `v1` may match (secret rotation).
+/// Any failure returns a reason (logged by the handler) — the HTTP layer
+/// maps every reason to the same 401. Pure over its arguments (explicit
+/// clock) so the window is unit-testable.
+pub fn verify_stripe_signature_at(
+    secret: &[u8],
+    signature_header: &str,
+    raw_body: &[u8],
+    now_unix: i64,
+    tolerance_secs: i64,
 ) -> Result<(), &'static str> {
     let mut timestamp: Option<&str> = None;
     let mut candidates: Vec<&str> = Vec::new();
@@ -887,6 +1011,7 @@ pub fn verify_stripe_signature(
         let Some((key, value)) = part.trim().split_once('=') else {
             return Err("signature header is not t=...,v1=...");
         };
+        let value = value.trim();
         match key.trim() {
             "t" if timestamp.is_none() && !value.is_empty() => timestamp = Some(value),
             "v1" if !value.is_empty() => candidates.push(value),
@@ -898,6 +1023,18 @@ pub fn verify_stripe_signature(
     let timestamp = timestamp.ok_or("signature header carries no t= timestamp")?;
     if candidates.is_empty() {
         return Err("signature header carries no v1= signature");
+    }
+    // Strict: decimal digits only (no sign, no whitespace, no exponent), and
+    // it must fit an i64 — `"+1"`, `"1e9"` or `"abc"` are all refused.
+    if !timestamp.bytes().all(|b| b.is_ascii_digit()) {
+        return Err("signature timestamp is not an integer");
+    }
+    let signed_at: i64 = timestamp
+        .parse()
+        .map_err(|_| "signature timestamp is not an integer")?;
+    let tolerance = u64::try_from(tolerance_secs).unwrap_or(0);
+    if now_unix.abs_diff(signed_at) > tolerance {
+        return Err("signature timestamp is outside the replay tolerance window");
     }
 
     let mut signed = Vec::with_capacity(timestamp.len() + 1 + raw_body.len());
@@ -944,14 +1081,18 @@ fn encode_hex(bytes: &[u8]) -> String {
     out
 }
 
-/// The webhook's pre-DB half: configured secret -> signature -> payload.
-/// Pure over its arguments (no env, no clock, no pool) so every rejection
-/// path is unit-testable without a database or a process environment.
-fn parse_signed_webhook(
+/// The webhook's pre-DB half: configured secret -> signature (+ replay
+/// window at `now_unix`) -> classified payload (flat test fixture only when
+/// `allow_flat_test_payload`). Pure over its arguments (no env, no clock, no
+/// pool) so every rejection path is unit-testable without a database or a
+/// process environment.
+fn parse_signed_webhook_at(
     secret: Option<&[u8]>,
     headers: &HeaderMap,
     raw_body: &[u8],
-) -> Result<StripeWebhookPayload, ApiError> {
+    now_unix: i64,
+    allow_flat_test_payload: bool,
+) -> Result<VerifiedStripeEvent, ApiError> {
     let Some(secret) = secret else {
         return Err(error_body(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -967,22 +1108,21 @@ fn parse_signed_webhook(
             "invalid stripe signature",
         ));
     };
-    if let Err(reason) = verify_stripe_signature(secret, signature, raw_body) {
+    if let Err(reason) = verify_stripe_signature_at(
+        secret,
+        signature,
+        raw_body,
+        now_unix,
+        STRIPE_SIGNATURE_TOLERANCE_SECS,
+    ) {
         warn!(reason, "stripe webhook signature rejected");
         return Err(error_body(
             StatusCode::UNAUTHORIZED,
             "invalid stripe signature",
         ));
     }
-    let payload =
-        decode_stripe_payload(raw_body).ok_or_else(|| bad_request("invalid stripe payload"))?;
-    if payload.event_id.trim().is_empty() || payload.order_code.trim().is_empty() {
-        return Err(bad_request("invalid stripe payload"));
-    }
-    if !is_settled_stripe_event_type(payload.event_type.trim()) {
-        return Err(bad_request("unsupported or non-success stripe event type"));
-    }
-    Ok(payload)
+    decode_stripe_event(raw_body, allow_flat_test_payload)
+        .ok_or_else(|| bad_request("invalid stripe payload"))
 }
 
 // ---------------------------------------------------------------------------
@@ -1086,7 +1226,9 @@ pub async fn expire_stale_reservations(
 ) -> Result<usize, sqlx::Error> {
     let expired: Vec<(i64, i64, String, i32, i64, i64)> = sqlx::query_as(
         "SELECT id, product_id, product_slug, quantity, unit_price_cents, total_cents \
-         FROM orders WHERE status = 'reserved' AND expires_at <= now() FOR UPDATE",
+         FROM orders WHERE status = 'reserved' AND expires_at <= now() \
+           AND (NOT stripe_checkout_legacy_untracked OR stripe_checkout_gateway_closed) \
+         FOR UPDATE",
     )
     .fetch_all(&mut **tx)
     .await?;
@@ -1152,6 +1294,65 @@ struct LockedOrder {
     customer_email: String,
     locale: String,
     paid_email_sent_at: Option<DateTime<Utc>>,
+    stripe_checkout_session_id: String,
+    stripe_checkout_form_body: String,
+    stripe_checkout_cancel_locked: bool,
+    stripe_checkout_gateway_closed: bool,
+    stripe_checkout_legacy_untracked: bool,
+}
+
+/// The exact 409 when a card hold's stock would be released while a Stripe
+/// payment link might still be payable.
+const CARD_RELEASE_GATE_409: &str =
+    "card hold must be locked and confirmed closed at stripe before releasing stock";
+
+/// What the card-hold release gate ([`card_release_allowed`]) decides on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CardReleaseFacts<'a> {
+    pub payment_method: &'a str,
+    pub has_stripe_session: bool,
+    pub has_stripe_form_body: bool,
+    /// A card hold that existed before migration 0014 (its Stripe session,
+    /// if any, was never recorded).
+    pub legacy_untracked: bool,
+    /// `ALLOW_TEST_STRIPE_WEBHOOK=true` (explicit local/CI test mode).
+    pub allow_test_webhook: bool,
+    pub cancel_locked: bool,
+    pub gateway_closed: bool,
+}
+
+/// Stock-release precondition for a CARD hold (enforced at the stock-mutation
+/// boundary — customer cancel AND admin release — not just in the web tier):
+/// every card hold must be locked against new sessions AND confirmed closed
+/// at Stripe (`lock-cancel` + `mark-closed`) before its units are released.
+/// It does NOT depend on whether a webhook secret is configured — a missing
+/// secret never opens the gate. The ONLY bypass is explicit local/CI test
+/// mode (`ALLOW_TEST_STRIPE_WEBHOOK=true`) for a hold that never touched
+/// Stripe (no session, no prepared body, not a pre-0014 legacy hold). FPS
+/// holds are never gated. Pure: `true` = release allowed.
+pub fn card_release_allowed(facts: CardReleaseFacts<'_>) -> bool {
+    if facts.payment_method != "card" {
+        return true;
+    }
+    let touched_stripe =
+        facts.has_stripe_session || facts.has_stripe_form_body || facts.legacy_untracked;
+    if facts.allow_test_webhook && !touched_stripe {
+        return true;
+    }
+    facts.cancel_locked && facts.gateway_closed
+}
+
+/// [`card_release_allowed`] for a locked order under the live configuration.
+fn locked_order_release_allowed(order: &LockedOrder) -> bool {
+    card_release_allowed(CardReleaseFacts {
+        payment_method: &order.payment_method,
+        has_stripe_session: !order.stripe_checkout_session_id.is_empty(),
+        has_stripe_form_body: !order.stripe_checkout_form_body.is_empty(),
+        legacy_untracked: order.stripe_checkout_legacy_untracked,
+        allow_test_webhook: config::allow_test_stripe_webhook(),
+        cancel_locked: order.stripe_checkout_cancel_locked,
+        gateway_closed: order.stripe_checkout_gateway_closed,
+    })
 }
 
 async fn lock_order_by_code(
@@ -1161,7 +1362,10 @@ async fn lock_order_by_code(
     sqlx::query_as::<_, LockedOrder>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
              payment_method, status, subtotal_cents, payment_fee_cents, total_cents, \
-             currency, customer_name, customer_email, locale, paid_email_sent_at \
+             currency, customer_name, customer_email, locale, paid_email_sent_at, \
+             stripe_checkout_session_id, stripe_checkout_form_body, \
+             stripe_checkout_cancel_locked, stripe_checkout_gateway_closed, \
+             stripe_checkout_legacy_untracked \
          FROM orders WHERE order_code = $1 FOR UPDATE",
     )
     .bind(order_code)
@@ -1176,7 +1380,10 @@ async fn lock_order_by_id(
     sqlx::query_as::<_, LockedOrder>(
         "SELECT id, order_code, product_id, product_slug, quantity, unit_price_cents, \
              payment_method, status, subtotal_cents, payment_fee_cents, total_cents, \
-             currency, customer_name, customer_email, locale, paid_email_sent_at \
+             currency, customer_name, customer_email, locale, paid_email_sent_at, \
+             stripe_checkout_session_id, stripe_checkout_form_body, \
+             stripe_checkout_cancel_locked, stripe_checkout_gateway_closed, \
+             stripe_checkout_legacy_untracked \
          FROM orders WHERE id = $1 FOR UPDATE",
     )
     .bind(id)
@@ -1927,8 +2134,35 @@ pub async fn stripe_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Json<WebhookResponse>, ApiError> {
-    let payload =
-        parse_signed_webhook(config::stripe_webhook_secret().as_deref(), &headers, &body)?;
+    let payload = match parse_signed_webhook_at(
+        config::stripe_webhook_secret().as_deref(),
+        &headers,
+        &body,
+        Utc::now().timestamp(),
+        config::allow_test_stripe_webhook(),
+    )? {
+        VerifiedStripeEvent::Settle(payload) => payload,
+        // A verified non-settlement event is acknowledged (200, so Stripe
+        // stops redelivering it) WITHOUT opening a transaction: it never
+        // touches `orders`, `products` or the `payment_events` ledger.
+        VerifiedStripeEvent::Ignored {
+            event_id,
+            event_type,
+        } => {
+            info!(%event_id, %event_type, "stripe webhook ignored (not a settlement event)");
+            return Ok(Json(WebhookResponse {
+                ok: true,
+                idempotent: false,
+                ignored: true,
+                status: "ignored".to_string(),
+                order_code: String::new(),
+                customer_name: String::new(),
+                customer_email: String::new(),
+                locale: String::new(),
+                paid_email_sent: false,
+            }));
+        }
+    };
     let pool = state::require_pool(&app)?;
 
     let mut tx = pool
@@ -1945,6 +2179,13 @@ pub async fn stripe_webhook(
     else {
         return Err(not_found("order not found"));
     };
+
+    // A Stripe payment can only settle a CARD order: an FPS reservation is
+    // settled by the operator's bank-transfer confirmation, never by a
+    // gateway event (refused before the ledger or stock are touched).
+    if order.payment_method != "card" {
+        return Err(bad_request("order does not use card payment"));
+    }
 
     // The gateway event must match the order it claims to pay — a verified
     // signature alone must not settle somebody else's total.
@@ -1976,6 +2217,7 @@ pub async fn stripe_webhook(
         return Ok(Json(WebhookResponse {
             ok: true,
             idempotent: true,
+            ignored: false,
             status: order.status,
             order_code: order.order_code.clone(),
             customer_name: order.customer_name.clone(),
@@ -2050,6 +2292,7 @@ pub async fn stripe_webhook(
     Ok(Json(WebhookResponse {
         ok: true,
         idempotent: false,
+        ignored: false,
         status: new_status.to_string(),
         order_code: order.order_code.clone(),
         customer_name: order.customer_name.clone(),
@@ -2268,6 +2511,9 @@ pub async fn release_order(
     if release_transition(&order.status) == ReleaseTransition::Reject {
         return Err(conflict("order is not reserved"));
     }
+    if !locked_order_release_allowed(&order) {
+        return Err(conflict(CARD_RELEASE_GATE_409));
+    }
 
     let items = load_order_items_tx(
         &mut tx,
@@ -2460,6 +2706,9 @@ pub async fn cancel_customer_order(
     if release_transition(&order.status) == ReleaseTransition::Reject {
         return Err(conflict("order is not reserved"));
     }
+    if !locked_order_release_allowed(&order) {
+        return Err(conflict(CARD_RELEASE_GATE_409));
+    }
 
     let items = load_order_items_tx(
         &mut tx,
@@ -2497,6 +2746,451 @@ pub async fn cancel_customer_order(
         .await
         .map_err(|e| state::database_unavailable("failed to commit order cancellation", &e))?;
     Ok(Json(updated))
+}
+
+/// `GET` / `POST /api/orders/{order_code}/stripe-session` (+ `/prepare`,
+/// `/lock-cancel`) — the at-most-one hosted Stripe Checkout Session of a card
+/// order. SERVER-SIDE ONLY: like `email-delivery`, the caller is the web tier
+/// over the private network (Caddy never routes it), and none of these
+/// columns is part of the public `GET /api/orders/{order_code}` payload.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct StripeSessionBinding {
+    pub order_code: String,
+    /// `""` = no session bound yet.
+    pub session_id: String,
+    pub checkout_url: String,
+    /// `true` only on the `POST` that won the binding; `false` when an
+    /// earlier (or concurrent) request had already bound a session — the
+    /// caller must then use the returned, already-stored session.
+    pub bound: bool,
+    /// A customer cancellation has started: no session may be prepared or
+    /// bound for this order any more.
+    pub cancel_locked: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct BindStripeSessionRequest {
+    pub session_id: String,
+    pub checkout_url: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct PrepareStripeSessionRequest {
+    pub form_body: String,
+}
+
+/// `POST .../stripe-session/prepare` answer: the PERSISTED creation body
+/// (the caller's own on the first call, the earlier one on every retry).
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct PreparedStripeSession {
+    pub order_code: String,
+    pub form_body: String,
+    /// `true` only for the call that persisted `form_body`.
+    pub prepared: bool,
+    /// Already-bound session (a concurrent request finished first), else `""`.
+    pub session_id: String,
+    pub checkout_url: String,
+}
+
+/// `POST .../stripe-session/lock-cancel` answer.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct StripeCancelLock {
+    pub ok: bool,
+    pub order_code: String,
+    pub payment_method: String,
+    pub status: String,
+    /// The session the web tier must confirm expired at Stripe. `""` = none
+    /// bound — and since the web tier only ever hands a buyer the URL of a
+    /// BOUND session (and binding is now refused), nothing payable exists.
+    pub session_id: String,
+    /// When the order was created: the lower bound of the web tier's Stripe
+    /// session search for an unbound (legacy / unrecorded) hold, so no
+    /// session of the order can ever age out of reconciliation.
+    pub created_at: DateTime<Utc>,
+}
+
+const STRIPE_CANCEL_LOCKED_409: &str = "stripe checkout is locked for cancellation";
+const NOT_RESERVED_CARD_ORDER_409: &str = "order is not a reserved card order";
+/// Upper bound on a persisted creation body (100 line items fit easily).
+const MAX_STRIPE_FORM_BODY_BYTES: usize = 64 * 1024;
+
+/// Pure shape check for a session binding: a Stripe Checkout Session id
+/// (`cs_` + `[A-Za-z0-9_]`, at most 255 bytes) and an absolute `https://`
+/// hosted-page URL (at most 2048 bytes, no whitespace / control characters).
+pub fn validate_stripe_session_binding(
+    session_id: &str,
+    checkout_url: &str,
+) -> Result<(), &'static str> {
+    let id_ok = session_id.len() > 3
+        && session_id.len() <= 255
+        && session_id.starts_with("cs_")
+        && session_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !id_ok {
+        return Err("session_id must be a Stripe Checkout Session id");
+    }
+    let url_ok = checkout_url.len() > "https://".len()
+        && checkout_url.len() <= 2048
+        && checkout_url.starts_with("https://")
+        && checkout_url.bytes().all(|b| b.is_ascii_graphic());
+    if !url_ok {
+        return Err("checkout_url must be an https:// URL");
+    }
+    Ok(())
+}
+
+/// Pure shape check for a persisted creation body: a non-empty,
+/// printable-ASCII `application/x-www-form-urlencoded` string (that is what
+/// `URLSearchParams` emits) of at most [`MAX_STRIPE_FORM_BODY_BYTES`].
+pub fn validate_stripe_form_body(form_body: &str) -> Result<(), &'static str> {
+    if form_body.is_empty()
+        || form_body.len() > MAX_STRIPE_FORM_BODY_BYTES
+        || !form_body.bytes().all(|b| b.is_ascii_graphic())
+    {
+        return Err("form_body must be a non-empty urlencoded Stripe form");
+    }
+    Ok(())
+}
+
+#[derive(Debug, FromRow)]
+struct StripeSessionRow {
+    order_code: String,
+    status: String,
+    payment_method: String,
+    live: bool,
+    stripe_checkout_session_id: String,
+    stripe_checkout_url: String,
+    stripe_checkout_form_body: String,
+    stripe_checkout_cancel_locked: bool,
+}
+
+async fn load_stripe_session_row(
+    pool: &PgPool,
+    order_code: &str,
+) -> Result<Option<StripeSessionRow>, ApiError> {
+    sqlx::query_as::<_, StripeSessionRow>(
+        "SELECT order_code, status, payment_method, (expires_at > now()) AS live, \
+             stripe_checkout_session_id, stripe_checkout_url, stripe_checkout_form_body, \
+             stripe_checkout_cancel_locked \
+         FROM orders WHERE order_code = $1",
+    )
+    .bind(order_code)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| state::database_unavailable("failed to load stripe session", &e))
+}
+
+pub async fn get_stripe_session(
+    State(app): State<AppState>,
+    Path(order_code): Path<String>,
+) -> Result<Json<StripeSessionBinding>, ApiError> {
+    let pool = state::require_pool(&app)?;
+    let Some(row) = load_stripe_session_row(pool, &order_code).await? else {
+        return Err(not_found("order not found"));
+    };
+    Ok(Json(StripeSessionBinding {
+        order_code: row.order_code,
+        session_id: row.stripe_checkout_session_id,
+        checkout_url: row.stripe_checkout_url,
+        bound: false,
+        cancel_locked: row.stripe_checkout_cancel_locked,
+    }))
+}
+
+/// Persists the exact Checkout Session creation body BEFORE the web tier
+/// calls Stripe, first writer wins (`stripe_checkout_form_body = ''`), on a
+/// live reserved card order that is not cancel-locked and has no session.
+/// Every later call returns the ALREADY-PERSISTED body, so a retry under the
+/// same `Idempotency-Key` is byte-for-byte identical even after a catalogue,
+/// copy or `site.url` edit.
+pub async fn prepare_stripe_session(
+    State(app): State<AppState>,
+    Path(order_code): Path<String>,
+    body: Result<Json<PrepareStripeSessionRequest>, JsonRejection>,
+) -> Result<Json<PreparedStripeSession>, ApiError> {
+    let body = json_body(body)?;
+    validate_stripe_form_body(&body.form_body).map_err(bad_request)?;
+    let pool = state::require_pool(&app)?;
+
+    let won: Option<(String,)> = sqlx::query_as(
+        "UPDATE orders SET stripe_checkout_form_body = $2, updated_at = now() \
+         WHERE order_code = $1 AND status = 'reserved' AND payment_method = 'card' \
+           AND expires_at > now() AND NOT stripe_checkout_cancel_locked \
+           AND stripe_checkout_form_body = '' AND stripe_checkout_session_id = '' \
+         RETURNING stripe_checkout_form_body",
+    )
+    .bind(&order_code)
+    .bind(&body.form_body)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| state::database_unavailable("failed to prepare stripe session", &e))?;
+    if let Some((form_body,)) = won {
+        return Ok(Json(PreparedStripeSession {
+            order_code,
+            form_body,
+            prepared: true,
+            session_id: String::new(),
+            checkout_url: String::new(),
+        }));
+    }
+
+    let Some(row) = load_stripe_session_row(pool, &order_code).await? else {
+        return Err(not_found("order not found"));
+    };
+    if row.stripe_checkout_cancel_locked {
+        return Err(conflict(STRIPE_CANCEL_LOCKED_409));
+    }
+    if row.status != "reserved" || row.payment_method != "card" || !row.live {
+        return Err(conflict(NOT_RESERVED_CARD_ORDER_409));
+    }
+    Ok(Json(PreparedStripeSession {
+        order_code: row.order_code,
+        form_body: row.stripe_checkout_form_body,
+        prepared: false,
+        session_id: row.stripe_checkout_session_id,
+        checkout_url: row.stripe_checkout_url,
+    }))
+}
+
+/// Binds a freshly created Stripe Checkout Session to a LIVE reserved card
+/// order, first writer wins: the single conditional `UPDATE` only lands
+/// while no session is bound (`stripe_checkout_session_id = ''`) and no
+/// cancellation has started, so two concurrent requests can never both bind.
+/// The loser gets the winner's stored session back (`bound: false`); a
+/// cancel-locked order, or one that is not a live reserved card hold, is `409`.
+pub async fn bind_stripe_session(
+    State(app): State<AppState>,
+    Path(order_code): Path<String>,
+    body: Result<Json<BindStripeSessionRequest>, JsonRejection>,
+) -> Result<Json<StripeSessionBinding>, ApiError> {
+    let body = json_body(body)?;
+    let session_id = body.session_id.trim();
+    let checkout_url = body.checkout_url.trim();
+    validate_stripe_session_binding(session_id, checkout_url).map_err(bad_request)?;
+    let pool = state::require_pool(&app)?;
+
+    let won: Option<(String, String)> = sqlx::query_as(
+        "UPDATE orders SET stripe_checkout_session_id = $2, stripe_checkout_url = $3, \
+             updated_at = now() \
+         WHERE order_code = $1 AND status = 'reserved' AND payment_method = 'card' \
+           AND stripe_checkout_session_id = '' AND expires_at > now() \
+           AND NOT stripe_checkout_cancel_locked \
+         RETURNING stripe_checkout_session_id, stripe_checkout_url",
+    )
+    .bind(&order_code)
+    .bind(session_id)
+    .bind(checkout_url)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| state::database_unavailable("failed to bind stripe session", &e))?;
+    if let Some((session_id, checkout_url)) = won {
+        info!(%order_code, %session_id, "stripe checkout session bound");
+        return Ok(Json(StripeSessionBinding {
+            order_code,
+            session_id,
+            checkout_url,
+            bound: true,
+            cancel_locked: false,
+        }));
+    }
+
+    let Some(row) = load_stripe_session_row(pool, &order_code).await? else {
+        return Err(not_found("order not found"));
+    };
+    if row.stripe_checkout_cancel_locked {
+        return Err(conflict(STRIPE_CANCEL_LOCKED_409));
+    }
+    if !row.stripe_checkout_session_id.is_empty() {
+        return Ok(Json(StripeSessionBinding {
+            order_code: row.order_code,
+            session_id: row.stripe_checkout_session_id,
+            checkout_url: row.stripe_checkout_url,
+            bound: false,
+            cancel_locked: false,
+        }));
+    }
+    Err(conflict(NOT_RESERVED_CARD_ORDER_409))
+}
+
+/// Step 1 of a customer cancellation: lock the order against any further
+/// Stripe session prepare/bind (`stripe_checkout_cancel_locked = TRUE`,
+/// under `FOR UPDATE` after the stale-reservation sweep) and report the
+/// session the web tier must confirm expired at Stripe BEFORE it releases
+/// stock through `/cancel`. Only a `reserved` order may be locked (`409`
+/// otherwise); an FPS order is reported but needs no lock. Idempotent: a
+/// retried cancellation gets the same answer and no session can appear in
+/// between.
+pub async fn lock_stripe_session_for_cancel(
+    State(app): State<AppState>,
+    Path(order_code): Path<String>,
+) -> Result<Json<StripeCancelLock>, ApiError> {
+    let pool = state::require_pool(&app)?;
+    let mut tx = begin_order_tx(pool, "stripe session cancel lock").await?;
+    expire_stale_reservations(&mut tx)
+        .await
+        .map_err(|e| state::database_unavailable("failed to expire stale reservations", &e))?;
+    let row: Option<(String, String, String, DateTime<Utc>)> = sqlx::query_as(
+        "SELECT status, payment_method, stripe_checkout_session_id, created_at \
+         FROM orders WHERE order_code = $1 FOR UPDATE",
+    )
+    .bind(&order_code)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| state::database_unavailable("failed to load order", &e))?;
+    let Some((status, payment_method, session_id, created_at)) = row else {
+        return Err(not_found("order not found"));
+    };
+    if status != "reserved" {
+        return Err(conflict("order is not reserved"));
+    }
+    let session_id = if payment_method == "card" {
+        sqlx::query(
+            "UPDATE orders SET stripe_checkout_cancel_locked = TRUE, updated_at = now() \
+             WHERE order_code = $1",
+        )
+        .bind(&order_code)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| state::database_unavailable("failed to lock stripe session", &e))?;
+        session_id
+    } else {
+        String::new()
+    };
+    tx.commit()
+        .await
+        .map_err(|e| state::database_unavailable("failed to commit cancel lock", &e))?;
+    Ok(Json(StripeCancelLock {
+        ok: true,
+        order_code,
+        payment_method,
+        status,
+        session_id,
+        created_at,
+    }))
+}
+
+/// `POST .../stripe-session/mark-closed` answer.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct StripeGatewayClosed {
+    pub ok: bool,
+}
+
+/// Step 2 of a card-hold release: the web tier confirmed at Stripe that no
+/// session of this order can still be paid. Only a `reserved` CARD order
+/// that is already cancel-locked (so no new session can appear after the
+/// check) can be marked; anything else is `409`. Together with the lock this
+/// satisfies [`card_release_allowed`] for `/cancel` and the admin release.
+pub async fn mark_stripe_gateway_closed(
+    State(app): State<AppState>,
+    Path(order_code): Path<String>,
+) -> Result<Json<StripeGatewayClosed>, ApiError> {
+    let pool = state::require_pool(&app)?;
+    let mut tx = begin_order_tx(pool, "stripe gateway mark closed").await?;
+    let row: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT status, payment_method, stripe_checkout_cancel_locked \
+         FROM orders WHERE order_code = $1 FOR UPDATE",
+    )
+    .bind(&order_code)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| state::database_unavailable("failed to load order", &e))?;
+    let Some((status, payment_method, cancel_locked)) = row else {
+        return Err(not_found("order not found"));
+    };
+    if status != "reserved" || payment_method != "card" || !cancel_locked {
+        return Err(conflict("order is not a cancel-locked reserved card order"));
+    }
+    sqlx::query(
+        "UPDATE orders SET stripe_checkout_gateway_closed = TRUE, updated_at = now() \
+         WHERE order_code = $1",
+    )
+    .bind(&order_code)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| state::database_unavailable("failed to mark stripe gateway closed", &e))?;
+    tx.commit()
+        .await
+        .map_err(|e| state::database_unavailable("failed to commit gateway close", &e))?;
+    Ok(Json(StripeGatewayClosed { ok: true }))
+}
+
+/// The probe body the web tier signs for [`stripe_readiness`].
+pub const STRIPE_READINESS_PROBE: &str = r#"{"probe":"stripe_readiness"}"#;
+
+/// `POST /api/orders/stripe-readiness` answer.
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct StripeReadiness {
+    pub ok: bool,
+    pub stripe_webhook_configured: bool,
+}
+
+/// Pure half of [`stripe_readiness`]: the probe must be signed (current
+/// replay window) with THIS API's usable webhook secret. `503` = no usable
+/// secret here, `401` = the caller signed with a different key, `400` = not
+/// the probe body.
+fn verify_stripe_readiness_probe(
+    secret: Option<&[u8]>,
+    headers: &HeaderMap,
+    raw_body: &[u8],
+    now_unix: i64,
+) -> Result<(), ApiError> {
+    let Some(secret) = secret else {
+        return Err(error_body(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "stripe webhook not configured",
+        ));
+    };
+    let signature = headers
+        .get("stripe-signature")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default();
+    if let Err(reason) = verify_stripe_signature_at(
+        secret,
+        signature,
+        raw_body,
+        now_unix,
+        STRIPE_SIGNATURE_TOLERANCE_SECS,
+    ) {
+        warn!(reason, "stripe readiness probe signature rejected");
+        return Err(error_body(
+            StatusCode::UNAUTHORIZED,
+            "invalid stripe signature",
+        ));
+    }
+    let probe: Option<serde_json::Value> = serde_json::from_slice(raw_body).ok();
+    if probe
+        .as_ref()
+        .and_then(|v| v.get("probe"))
+        .and_then(|p| p.as_str())
+        != Some("stripe_readiness")
+    {
+        return Err(bad_request("invalid readiness probe"));
+    }
+    Ok(())
+}
+
+/// `POST /api/orders/stripe-readiness` — SERVER-SIDE ONLY cross-tier check:
+/// the web tier signs [`STRIPE_READINESS_PROBE`] with ITS webhook secret and
+/// this endpoint verifies it with the exact settlement-path verifier. `200`
+/// proves both tiers hold the same usable (non-dev, unless test mode) secret,
+/// so a self-signed settlement from the web tier — and Stripe's own webhook
+/// — will verify here. The web tier opens hosted Stripe Checkout in
+/// production only after this answers `200`.
+pub async fn stripe_readiness(
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<Json<StripeReadiness>, ApiError> {
+    verify_stripe_readiness_probe(
+        config::stripe_webhook_secret().as_deref(),
+        &headers,
+        &body,
+        Utc::now().timestamp(),
+    )?;
+    Ok(Json(StripeReadiness {
+        ok: true,
+        stripe_webhook_configured: true,
+    }))
 }
 
 /// `POST /api/orders/{order_code}/email-delivery` — the web tier's durable
@@ -3222,12 +3916,15 @@ mod tests {
 
     // -- Stripe signature ------------------------------------------------------
 
+    const TOL: i64 = STRIPE_SIGNATURE_TOLERANCE_SECS;
+
     #[test]
     fn stripe_signature_matches_the_known_answer() {
         // Known-answer vectors computed OUTSIDE this crate (python
         // hmac/sha256 over `"{t}.{body}"`): they pin the exact payload
         // composition and hex encoding — a self-signed round trip alone
-        // could not catch a consistently wrong construction.
+        // could not catch a consistently wrong construction. Verified with
+        // the clock pinned to the signing instant (replay window).
         let secret = b"whsec_test_0123456789abcdef";
         let body = br#"{"event_id":"evt_1"}"#;
         let header = stripe_signature_header(secret, 1_712_345_678, body);
@@ -3235,7 +3932,10 @@ mod tests {
             header,
             "t=1712345678,v1=499d7e645aaa7e326cd1d1988112326acb589e2b132d32421855aed4df4aa236"
         );
-        assert_eq!(verify_stripe_signature(secret, &header, body), Ok(()));
+        assert_eq!(
+            verify_stripe_signature_at(secret, &header, body, 1_712_345_678, TOL),
+            Ok(())
+        );
 
         let secret = b"0123456789abcdef";
         let body = br#"{"hello":"world"}"#;
@@ -3244,7 +3944,127 @@ mod tests {
             header,
             "t=1699999999,v1=f0d05a28453d3eac6c2987aef76a9532117e0ae7106da3a06da1cb0fa7af82fe"
         );
-        assert_eq!(verify_stripe_signature(secret, &header, body), Ok(()));
+        assert_eq!(
+            verify_stripe_signature_at(secret, &header, body, 1_699_999_999, TOL),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn stripe_signature_default_verifier_uses_the_live_clock() {
+        let secret = b"0123456789abcdef";
+        let body = br#"{"hello":"world"}"#;
+        let fresh = stripe_signature_header(secret, Utc::now().timestamp(), body);
+        assert_eq!(verify_stripe_signature(secret, &fresh, body), Ok(()));
+        // The 2023 known-answer header is far outside the live window.
+        let stale = stripe_signature_header(secret, 1_699_999_999, body);
+        assert!(verify_stripe_signature(secret, &stale, body).is_err());
+    }
+
+    #[test]
+    fn stripe_signature_enforces_the_replay_window() {
+        assert_eq!(STRIPE_SIGNATURE_TOLERANCE_SECS, 300);
+        let secret = b"0123456789abcdef";
+        let body = br#"{"amount_cents":100}"#;
+        let now: i64 = 1_800_000_000;
+        let at = |t: i64| stripe_signature_header(secret, t, body);
+
+        // Boundaries are inclusive in both directions.
+        assert_eq!(
+            verify_stripe_signature_at(secret, &at(now - 300), body, now, TOL),
+            Ok(())
+        );
+        assert_eq!(
+            verify_stripe_signature_at(secret, &at(now + 300), body, now, TOL),
+            Ok(())
+        );
+        // One second past either edge is refused with a clear reason, even
+        // though the HMAC itself is valid.
+        for stale in [now - 301, now + 301] {
+            assert_eq!(
+                verify_stripe_signature_at(secret, &at(stale), body, now, TOL),
+                Err("signature timestamp is outside the replay tolerance window"),
+                "t={stale} must be outside the window at now={now}"
+            );
+        }
+        // A negative tolerance never widens the window.
+        assert!(verify_stripe_signature_at(secret, &at(now - 1), body, now, -5).is_err());
+        assert_eq!(
+            verify_stripe_signature_at(secret, &at(now), body, now, -5),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn stripe_signature_window_survives_extreme_clocks_and_timestamps() {
+        let secret = b"0123456789abcdef";
+        let body = br#"{"amount_cents":100}"#;
+        // t=0 verifies only when the clock really is near the epoch ...
+        let epoch = stripe_signature_header(secret, 0, body);
+        assert_eq!(
+            verify_stripe_signature_at(secret, &epoch, body, 0, TOL),
+            Ok(())
+        );
+        assert_eq!(
+            verify_stripe_signature_at(secret, &epoch, body, 300, TOL),
+            Ok(())
+        );
+        assert_eq!(
+            verify_stripe_signature_at(secret, &epoch, body, 301, TOL),
+            Err("signature timestamp is outside the replay tolerance window")
+        );
+        assert!(verify_stripe_signature_at(secret, &epoch, body, 1_800_000_000, TOL).is_err());
+        // ... and a hostile clock or timestamp never overflows the window maths.
+        assert_eq!(
+            verify_stripe_signature_at(secret, &epoch, body, i64::MIN, TOL),
+            Err("signature timestamp is outside the replay tolerance window")
+        );
+        let max = stripe_signature_header(secret, i64::MAX, body);
+        assert_eq!(
+            verify_stripe_signature_at(secret, &max, body, i64::MIN, TOL),
+            Err("signature timestamp is outside the replay tolerance window")
+        );
+        assert_eq!(
+            verify_stripe_signature_at(secret, &max, body, i64::MAX, TOL),
+            Ok(())
+        );
+        // |i64::MIN - i64::MAX| = u64::MAX exceeds even the widest window,
+        // while |0 - i64::MAX| = i64::MAX sits exactly on it — no overflow.
+        assert!(verify_stripe_signature_at(secret, &max, body, i64::MIN, i64::MAX).is_err());
+        assert_eq!(
+            verify_stripe_signature_at(secret, &max, body, 0, i64::MAX),
+            Ok(())
+        );
+        // `t=i64::MIN` is not a digits-only integer and is refused outright.
+        let v1 = epoch.split("v1=").nth(1).unwrap();
+        assert_eq!(
+            verify_stripe_signature_at(secret, &format!("t={},v1={v1}", i64::MIN), body, 0, TOL),
+            Err("signature timestamp is not an integer")
+        );
+    }
+
+    #[test]
+    fn stripe_signature_rejects_a_non_numeric_timestamp() {
+        let secret = b"0123456789abcdef";
+        let body = br#"{"amount_cents":100}"#;
+        let valid = stripe_signature_header(secret, 1_699_999_999, body);
+        let v1 = valid.split("v1=").nth(1).unwrap();
+        for bad_t in [
+            "abc",
+            "+1699999999",
+            "-1",
+            "1699999999.0",
+            "1e9",
+            "0x10",
+            "99999999999999999999",
+        ] {
+            let header = format!("t={bad_t},v1={v1}");
+            assert_eq!(
+                verify_stripe_signature_at(secret, &header, body, 1_699_999_999, TOL),
+                Err("signature timestamp is not an integer"),
+                "t={bad_t:?} must be refused"
+            );
+        }
     }
 
     #[test]
@@ -3252,14 +4072,21 @@ mod tests {
         let secret = b"0123456789abcdef";
         let body = br#"{"amount_cents":100}"#;
         let header = stripe_signature_header(secret, 1_699_999_999, body);
+        let now = 1_699_999_999;
+        let verify = |h: &str, b: &[u8]| verify_stripe_signature_at(secret, h, b, now, TOL);
 
         // Body changed after signing: the signature no longer covers it.
-        assert!(verify_stripe_signature(secret, &header, br#"{"amount_cents":1}"#).is_err());
+        assert!(verify(&header, br#"{"amount_cents":1}"#).is_err());
         // Timestamp changed after signing: t is INSIDE the signed payload.
         let tampered_t = header.replacen("t=1699999999", "t=1699999998", 1);
-        assert!(verify_stripe_signature(secret, &tampered_t, body).is_err());
+        assert_eq!(
+            verify(&tampered_t, body),
+            Err("signature does not match the signed payload")
+        );
         // Wrong key.
-        assert!(verify_stripe_signature(b"other-secret-012345", &header, body).is_err());
+        assert!(
+            verify_stripe_signature_at(b"other-secret-012345", &header, body, now, TOL).is_err()
+        );
 
         for bad_header in [
             "",                    // empty
@@ -3273,7 +4100,7 @@ mod tests {
             "t=1699999999,v1=0000000000000000000000000000000000000000000000000000000000000000",
         ] {
             assert!(
-                verify_stripe_signature(secret, bad_header, body).is_err(),
+                verify(bad_header, body).is_err(),
                 "{bad_header:?} must not verify"
             );
         }
@@ -3285,25 +4112,29 @@ mod tests {
         let body = br#"{"hello":"world"}"#;
         let header = stripe_signature_header(secret, 1_699_999_999, body);
         let signature = header.split("v1=").nth(1).unwrap();
+        let verify = |h: &str| verify_stripe_signature_at(secret, h, body, 1_699_999_999, TOL);
 
         // Uppercase hex is the same signature.
         let upper = format!("t=1699999999,v1={}", signature.to_ascii_uppercase());
-        assert_eq!(verify_stripe_signature(secret, &upper, body), Ok(()));
+        assert_eq!(verify(&upper), Ok(()));
         // Unknown schemes (v0, ...) ride along and are ignored.
         let with_v0 = format!("t=1699999999,v0=deadbeef,v1={signature}");
-        assert_eq!(verify_stripe_signature(secret, &with_v0, body), Ok(()));
+        assert_eq!(verify(&with_v0), Ok(()));
         // Whitespace around the parts is tolerated.
         let spaced = format!(" t=1699999999 , v1={signature} ");
-        assert_eq!(verify_stripe_signature(secret, &spaced, body), Ok(()));
+        assert_eq!(verify(&spaced), Ok(()));
         // Multiple v1 values (key rotation): any match verifies.
         let rotated = format!("t=1699999999,v1={},v1={signature}", "00".repeat(32));
-        assert_eq!(verify_stripe_signature(secret, &rotated, body), Ok(()));
+        assert_eq!(verify(&rotated), Ok(()));
     }
 
     // -- webhook front half ----------------------------------------------------
 
-    const WEBHOOK_BODY: &[u8] = br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":161500,"currency":"HKD"}"#;
+    const WEBHOOK_BODY: &[u8] = br#"{"id":"evt_1","type":"payment_intent.succeeded","data":{"object":{"status":"succeeded","metadata":{"order_code":"ORD-1-2"},"amount_received":161500,"currency":"HKD"}}}"#;
+    /// The flat local/CI test fixture (accepted only with ALLOW_TEST_STRIPE_WEBHOOK).
+    const FLAT_BODY: &[u8] = br#"{"event_id":"evt_flat","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":161500,"currency":"HKD"}"#;
     const WEBHOOK_SECRET: &[u8] = b"0123456789abcdef";
+    const NOW: i64 = 1_699_999_999;
 
     fn headers_with(signature: Option<&str>) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -3316,52 +4147,79 @@ mod tests {
         headers
     }
 
+    /// Signs `body` at [`NOW`] and runs the pure front half at [`NOW`].
+    fn parse_now(body: &[u8]) -> Result<VerifiedStripeEvent, ApiError> {
+        parse_now_with(body, false)
+    }
+
+    /// [`parse_now`] with an explicit flat-test-payload mode.
+    fn parse_now_with(body: &[u8], allow_flat: bool) -> Result<VerifiedStripeEvent, ApiError> {
+        let headers = headers_with(Some(&stripe_signature_header(WEBHOOK_SECRET, NOW, body)));
+        parse_signed_webhook_at(Some(WEBHOOK_SECRET), &headers, body, NOW, allow_flat)
+    }
+
+    fn settled(body: &[u8]) -> StripeWebhookPayload {
+        match parse_now(body).expect("a correctly signed payload must parse") {
+            VerifiedStripeEvent::Settle(payload) => payload,
+            other => panic!("expected a settlement event, got {other:?}"),
+        }
+    }
+
     #[test]
     fn webhook_without_a_configured_secret_is_503() {
         let headers = headers_with(Some(&stripe_signature_header(
             WEBHOOK_SECRET,
-            1,
+            NOW,
             WEBHOOK_BODY,
         )));
         assert_error(
-            parse_signed_webhook(None, &headers, WEBHOOK_BODY).unwrap_err(),
+            parse_signed_webhook_at(None, &headers, WEBHOOK_BODY, NOW, false).unwrap_err(),
             StatusCode::SERVICE_UNAVAILABLE,
             r#"{"error":"stripe webhook not configured"}"#,
         );
     }
 
     #[test]
-    fn webhook_with_a_missing_or_bad_signature_is_401() {
+    fn webhook_with_a_missing_bad_or_stale_signature_is_401() {
+        let parse = |headers: &HeaderMap| {
+            parse_signed_webhook_at(Some(WEBHOOK_SECRET), headers, WEBHOOK_BODY, NOW, false)
+        };
         // Missing header.
         assert_error(
-            parse_signed_webhook(Some(WEBHOOK_SECRET), &headers_with(None), WEBHOOK_BODY)
-                .unwrap_err(),
+            parse(&headers_with(None)).unwrap_err(),
             StatusCode::UNAUTHORIZED,
             r#"{"error":"invalid stripe signature"}"#,
         );
         // Header present but not a signature.
         assert_error(
-            parse_signed_webhook(
-                Some(WEBHOOK_SECRET),
-                &headers_with(Some("nope")),
-                WEBHOOK_BODY,
-            )
-            .unwrap_err(),
+            parse(&headers_with(Some("nope"))).unwrap_err(),
             StatusCode::UNAUTHORIZED,
             r#"{"error":"invalid stripe signature"}"#,
         );
         // Body signed under a DIFFERENT secret.
-        let forged = stripe_signature_header(b"another-secret-01", 1, WEBHOOK_BODY);
+        let forged = stripe_signature_header(b"another-secret-01", NOW, WEBHOOK_BODY);
         assert_error(
-            parse_signed_webhook(
-                Some(WEBHOOK_SECRET),
-                &headers_with(Some(&forged)),
-                WEBHOOK_BODY,
-            )
-            .unwrap_err(),
+            parse(&headers_with(Some(&forged))).unwrap_err(),
             StatusCode::UNAUTHORIZED,
             r#"{"error":"invalid stripe signature"}"#,
         );
+        // Correct secret, but signed outside the replay window (both sides).
+        for t in [NOW - 301, NOW + 301] {
+            let stale = stripe_signature_header(WEBHOOK_SECRET, t, WEBHOOK_BODY);
+            assert_error(
+                parse(&headers_with(Some(&stale))).unwrap_err(),
+                StatusCode::UNAUTHORIZED,
+                r#"{"error":"invalid stripe signature"}"#,
+            );
+        }
+        // ... while the inclusive window edges still verify.
+        for t in [NOW - 300, NOW + 300] {
+            let edge = stripe_signature_header(WEBHOOK_SECRET, t, WEBHOOK_BODY);
+            assert!(matches!(
+                parse(&headers_with(Some(&edge))),
+                Ok(VerifiedStripeEvent::Settle(_))
+            ));
+        }
     }
 
     #[test]
@@ -3369,29 +4227,82 @@ mod tests {
         for body in [
             b"not json".as_slice(),
             b"{}".as_slice(),
-            br#"{"event_id":"","event_type":"t","order_code":"ORD-1-2","amount_cents":1,"currency":"HKD"}"#.as_slice(),
-            br#"{"event_id":"evt_1","event_type":"t","order_code":" ","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","order_code":"ORD-1-2","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":" ","order_code":"ORD-1-2","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            // A SETTLEMENT event must carry a usable order code, amount and currency.
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":" ","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","amount_cents":1,"currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":"1","currency":"HKD"}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":1}"#.as_slice(),
+            br#"{"event_id":"evt_1","event_type":"payment_intent.succeeded","order_code":"ORD-1-2","amount_cents":1,"currency":""}"#.as_slice(),
+            br#"{"id":"evt_2","type":"checkout.session.completed","data":{"object":{"payment_status":"paid","amount_total":1,"currency":"hkd"}}}"#.as_slice(),
+            // Event-specific payment proof is mandatory on real envelopes.
+            br#"{"id":"evt_3","type":"checkout.session.completed","data":{"object":{"metadata":{"order_code":"ORD-1-2"},"amount_total":1,"currency":"hkd"}}}"#.as_slice(),
+            br#"{"id":"evt_4","type":"checkout.session.completed","data":{"object":{"payment_status":null,"metadata":{"order_code":"ORD-1-2"},"amount_total":1,"currency":"hkd"}}}"#.as_slice(),
+            br#"{"id":"evt_5","type":"checkout.session.async_payment_succeeded","data":{"object":{"payment_status":true,"metadata":{"order_code":"ORD-1-2"},"amount_total":1,"currency":"hkd"}}}"#.as_slice(),
+            // A paid session settles on amount_total ONLY.
+            br#"{"id":"evt_6","type":"checkout.session.completed","data":{"object":{"payment_status":"paid","metadata":{"order_code":"ORD-1-2"},"amount":1,"amount_subtotal":1,"currency":"hkd"}}}"#.as_slice(),
+            // A PaymentIntent needs status + amount_received (never `amount`).
+            br#"{"id":"evt_7","type":"payment_intent.succeeded","data":{"object":{"metadata":{"order_code":"ORD-1-2"},"amount_received":1,"currency":"hkd"}}}"#.as_slice(),
+            br#"{"id":"evt_8","type":"payment_intent.succeeded","data":{"object":{"status":"succeeded","metadata":{"order_code":"ORD-1-2"},"amount":1,"currency":"hkd"}}}"#.as_slice(),
+            // A Charge needs paid + captured booleans + amount_captured (never `amount`).
+            br#"{"id":"evt_9","type":"charge.succeeded","data":{"object":{"paid":true,"metadata":{"order_code":"ORD-1-2"},"amount_captured":1,"currency":"hkd"}}}"#.as_slice(),
+            br#"{"id":"evt_10","type":"charge.succeeded","data":{"object":{"paid":"true","captured":true,"metadata":{"order_code":"ORD-1-2"},"amount_captured":1,"currency":"hkd"}}}"#.as_slice(),
+            br#"{"id":"evt_11","type":"charge.succeeded","data":{"object":{"paid":true,"captured":true,"metadata":{"order_code":"ORD-1-2"},"amount":1,"currency":"hkd"}}}"#.as_slice(),
         ] {
-            let headers = headers_with(Some(&stripe_signature_header(
-                WEBHOOK_SECRET, 1, body,
-            )));
-            assert_error(
-                parse_signed_webhook(Some(WEBHOOK_SECRET), &headers, body).unwrap_err(),
-                StatusCode::BAD_REQUEST,
-                r#"{"error":"invalid stripe payload"}"#,
-            );
+            // Malformed in BOTH modes (the flat fixtures above are malformed
+            // even where the flat form is allowed).
+            for allow_flat in [false, true] {
+                assert_error(
+                    parse_now_with(body, allow_flat).unwrap_err(),
+                    StatusCode::BAD_REQUEST,
+                    r#"{"error":"invalid stripe payload"}"#,
+                );
+            }
         }
     }
 
     #[test]
+    fn flat_test_payloads_are_refused_unless_explicitly_allowed() {
+        // Default (ALLOW_TEST_STRIPE_WEBHOOK unset): only real Stripe Event
+        // envelopes exist — a correctly signed flat body is a 400.
+        for body in [
+            FLAT_BODY,
+            br#"{"event_id":"evt_flat_1","event_type":"t"}"#.as_slice(),
+        ] {
+            assert_error(
+                parse_now(body).unwrap_err(),
+                StatusCode::BAD_REQUEST,
+                r#"{"error":"invalid stripe payload"}"#,
+            );
+        }
+        // Explicit local/CI mode: the flat fixture settles on amount_cents ...
+        match parse_now_with(FLAT_BODY, true).expect("flat fixture parses when allowed") {
+            VerifiedStripeEvent::Settle(payload) => {
+                assert_eq!(payload.event_id, "evt_flat");
+                assert_eq!(payload.order_code, "ORD-1-2");
+                assert_eq!(payload.amount_cents, 161_500);
+            }
+            other => panic!("expected a settlement, got {other:?}"),
+        }
+        // ... and an unknown flat event type is ignored like any other.
+        assert!(matches!(
+            parse_now_with(br#"{"event_id":"evt_flat_1","event_type":"t"}"#, true),
+            Ok(VerifiedStripeEvent::Ignored { .. })
+        ));
+        // Envelopes are unaffected by the switch.
+        assert!(matches!(
+            parse_now_with(WEBHOOK_BODY, true),
+            Ok(VerifiedStripeEvent::Settle(_))
+        ));
+    }
+
+    #[test]
     fn webhook_with_a_verified_signature_parses_the_payload() {
-        let headers = headers_with(Some(&stripe_signature_header(
-            WEBHOOK_SECRET,
-            1_699_999_999,
-            WEBHOOK_BODY,
-        )));
-        let payload = parse_signed_webhook(Some(WEBHOOK_SECRET), &headers, WEBHOOK_BODY)
-            .expect("a correctly signed payload must parse");
+        let payload = settled(WEBHOOK_BODY);
         assert_eq!(payload.event_id, "evt_1");
         assert_eq!(payload.event_type, "payment_intent.succeeded");
         assert_eq!(payload.order_code, "ORD-1-2");
@@ -3399,46 +4310,284 @@ mod tests {
         assert_eq!(payload.currency, "HKD");
 
         // Real Stripe Event envelope (nested data.object.metadata.order_code + amount_total).
-        let envelope = br#"{"id":"evt_live_99","type":"checkout.session.completed","data":{"object":{"metadata":{"order_code":"ORD-99-1"},"amount_total":714000,"currency":"hkd"}}}"#;
-        let env_headers = headers_with(Some(&stripe_signature_header(
-            WEBHOOK_SECRET,
-            1_699_999_999,
-            envelope,
-        )));
-        let parsed_env = parse_signed_webhook(Some(WEBHOOK_SECRET), &env_headers, envelope)
-            .expect("real Stripe Event envelope must parse");
+        let parsed_env = settled(
+            br#"{"id":"evt_live_99","type":"checkout.session.completed","data":{"object":{"payment_status":"paid","metadata":{"order_code":"ORD-99-1"},"amount_total":714000,"currency":"hkd"}}}"#,
+        );
         assert_eq!(parsed_env.event_id, "evt_live_99");
         assert_eq!(parsed_env.event_type, "checkout.session.completed");
         assert_eq!(parsed_env.order_code, "ORD-99-1");
         assert_eq!(parsed_env.amount_cents, 714_000);
         assert_eq!(parsed_env.currency, "hkd");
 
-        // Unpaid checkout.session.completed (e.g. delayed async payment method) is rejected 400 (PAY-01 / STRIPE-01).
-        let unpaid_session = br#"{"id":"evt_unpaid_1","type":"checkout.session.completed","data":{"object":{"payment_status":"unpaid","metadata":{"order_code":"ORD-99-1"},"amount_total":714000,"currency":"hkd"}}}"#;
-        let unpaid_headers = headers_with(Some(&stripe_signature_header(
-            WEBHOOK_SECRET,
-            1_699_999_999,
-            unpaid_session,
-        )));
-        assert_error(
-            parse_signed_webhook(Some(WEBHOOK_SECRET), &unpaid_headers, unpaid_session)
-                .unwrap_err(),
-            StatusCode::BAD_REQUEST,
-            r#"{"error":"unsupported or non-success stripe event type"}"#,
+        // Explicitly paid session, and the async-success follow-up.
+        let paid = settled(
+            br#"{"id":"evt_paid_1","type":"checkout.session.completed","data":{"object":{"payment_status":"paid","client_reference_id":"ORD-99-2","amount_total":1000,"currency":"hkd"}}}"#,
+        );
+        assert_eq!(paid.order_code, "ORD-99-2");
+        let async_ok = settled(
+            br#"{"id":"evt_async_1","type":"checkout.session.async_payment_succeeded","data":{"object":{"payment_status":"paid","metadata":{"order_code":"ORD-99-3"},"amount_total":1000,"currency":"hkd"}}}"#,
+        );
+        assert_eq!(
+            async_ok.event_type,
+            "checkout.session.async_payment_succeeded"
         );
 
-        // Non-success event types (e.g. payment_intent.payment_failed) are rejected 400 (PAY-01).
-        let failed_event = br#"{"id":"evt_fail_1","type":"payment_intent.payment_failed","data":{"object":{"metadata":{"order_code":"ORD-99-1"},"amount":714000,"currency":"hkd"}}}"#;
-        let fail_headers = headers_with(Some(&stripe_signature_header(
-            WEBHOOK_SECRET,
-            1_699_999_999,
-            failed_event,
-        )));
-        assert_error(
-            parse_signed_webhook(Some(WEBHOOK_SECRET), &fail_headers, failed_event).unwrap_err(),
-            StatusCode::BAD_REQUEST,
-            r#"{"error":"unsupported or non-success stripe event type"}"#,
+        // PaymentIntent carries the order code through payment_intent_data[metadata].
+        let intent = settled(
+            br#"{"id":"evt_pi_1","type":"payment_intent.succeeded","data":{"object":{"status":"succeeded","metadata":{"order_code":"ORD-99-4"},"amount":9999,"amount_received":2500,"currency":"hkd"}}}"#,
         );
+        assert_eq!(
+            (intent.order_code.as_str(), intent.amount_cents),
+            ("ORD-99-4", 2_500),
+            "a PaymentIntent settles on amount_received, never the intended amount"
+        );
+
+        // A captured Charge settles on amount_captured, never `amount`.
+        let charge = settled(
+            br#"{"id":"evt_ch_1","type":"charge.succeeded","data":{"object":{"paid":true,"captured":true,"metadata":{"order_code":"ORD-99-5"},"amount":9999,"amount_captured":3300,"currency":"hkd"}}}"#,
+        );
+        assert_eq!(
+            (charge.order_code.as_str(), charge.amount_cents),
+            ("ORD-99-5", 3_300)
+        );
+        // A paid session settles on amount_total even when other amounts differ.
+        let session = settled(
+            br#"{"id":"evt_cs_amt","type":"checkout.session.completed","data":{"object":{"payment_status":"paid","client_reference_id":"ORD-99-6","amount":1,"amount_subtotal":2,"amount_total":4400,"currency":"hkd"}}}"#,
+        );
+        assert_eq!(session.amount_cents, 4_400);
+    }
+
+    #[test]
+    fn card_release_requires_lock_and_gateway_close_unless_explicit_test_mode() {
+        let facts = |allow_test_webhook: bool| CardReleaseFacts {
+            payment_method: "card",
+            has_stripe_session: false,
+            has_stripe_form_body: false,
+            legacy_untracked: false,
+            allow_test_webhook,
+            cancel_locked: false,
+            gateway_closed: false,
+        };
+        // FPS is never gated.
+        assert!(card_release_allowed(CardReleaseFacts {
+            payment_method: "fps",
+            has_stripe_session: true,
+            legacy_untracked: true,
+            ..facts(false)
+        }));
+        // The gate takes NO webhook-secret input: an unbound card hold with
+        // no (or an invalid) STRIPE_WEBHOOK_SECRET and test mode off is still
+        // refused until locked AND confirmed closed.
+        assert!(!card_release_allowed(facts(false)));
+        assert!(!card_release_allowed(CardReleaseFacts {
+            cancel_locked: true,
+            ..facts(false)
+        }));
+        assert!(!card_release_allowed(CardReleaseFacts {
+            gateway_closed: true,
+            ..facts(false)
+        }));
+        assert!(card_release_allowed(CardReleaseFacts {
+            cancel_locked: true,
+            gateway_closed: true,
+            ..facts(false)
+        }));
+        // Explicit test mode bypasses ONLY a hold that never touched Stripe.
+        assert!(card_release_allowed(facts(true)));
+        for touched in [
+            CardReleaseFacts {
+                has_stripe_session: true,
+                ..facts(true)
+            },
+            CardReleaseFacts {
+                has_stripe_form_body: true,
+                ..facts(true)
+            },
+            CardReleaseFacts {
+                legacy_untracked: true,
+                ..facts(true)
+            },
+        ] {
+            assert!(!card_release_allowed(touched), "{touched:?}");
+            assert!(!card_release_allowed(CardReleaseFacts {
+                cancel_locked: true,
+                ..touched
+            }));
+            assert!(card_release_allowed(CardReleaseFacts {
+                cancel_locked: true,
+                gateway_closed: true,
+                ..touched
+            }));
+        }
+    }
+
+    #[test]
+    fn stripe_readiness_probe_needs_the_same_secret() {
+        let probe = STRIPE_READINESS_PROBE.as_bytes();
+        let signed =
+            |secret: &[u8], t: i64| headers_with(Some(&stripe_signature_header(secret, t, probe)));
+        assert_eq!(
+            verify_stripe_readiness_probe(
+                Some(WEBHOOK_SECRET),
+                &signed(WEBHOOK_SECRET, NOW),
+                probe,
+                NOW
+            )
+            .map_err(|(status, _)| status),
+            Ok(())
+        );
+        assert_error(
+            verify_stripe_readiness_probe(None, &signed(WEBHOOK_SECRET, NOW), probe, NOW)
+                .unwrap_err(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"error":"stripe webhook not configured"}"#,
+        );
+        // A different secret on the web tier, a stale probe, or no signature: 401.
+        for headers in [
+            signed(b"another-secret-0123456789", NOW),
+            signed(WEBHOOK_SECRET, NOW - 301),
+            headers_with(None),
+        ] {
+            assert_error(
+                verify_stripe_readiness_probe(Some(WEBHOOK_SECRET), &headers, probe, NOW)
+                    .unwrap_err(),
+                StatusCode::UNAUTHORIZED,
+                r#"{"error":"invalid stripe signature"}"#,
+            );
+        }
+        // Correctly signed, but not the probe.
+        let other = br#"{"probe":"other"}"#;
+        assert_error(
+            verify_stripe_readiness_probe(
+                Some(WEBHOOK_SECRET),
+                &headers_with(Some(&stripe_signature_header(WEBHOOK_SECRET, NOW, other))),
+                other,
+                NOW,
+            )
+            .unwrap_err(),
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"invalid readiness probe"}"#,
+        );
+    }
+
+    #[test]
+    fn stripe_form_body_shape_is_validated() {
+        assert_eq!(
+            validate_stripe_form_body("mode=payment&line_items%5B0%5D%5Bquantity%5D=1"),
+            Ok(())
+        );
+        let huge = "a".repeat(64 * 1024 + 1);
+        for bad in [
+            "",
+            "mode=payment&x=a b",
+            "mode=payment\n",
+            "mode=\u{0}",
+            "名=1",
+            huge.as_str(),
+        ] {
+            assert!(
+                validate_stripe_form_body(bad).is_err(),
+                "{bad:?} must be refused"
+            );
+        }
+        assert_eq!(validate_stripe_form_body(&"a".repeat(64 * 1024)), Ok(()));
+    }
+
+    #[test]
+    fn stripe_session_binding_shape_is_validated() {
+        assert_eq!(
+            validate_stripe_session_binding(
+                "cs_test_a1B2c3",
+                "https://checkout.stripe.com/c/pay/cs_test_a1B2c3#frag"
+            ),
+            Ok(())
+        );
+        let long_id = format!("cs_{}", "a".repeat(253));
+        for bad_id in [
+            "",
+            "cs_",
+            "pi_123",
+            "cs_test bad",
+            "cs_test-1",
+            long_id.as_str(),
+        ] {
+            assert!(
+                validate_stripe_session_binding(bad_id, "https://checkout.stripe.com/x").is_err(),
+                "{bad_id:?} must be refused"
+            );
+        }
+        let long_url = format!("https://{}", "a".repeat(2048));
+        for bad_url in [
+            "",
+            "https://",
+            "http://checkout.stripe.com/x",
+            "javascript:alert(1)",
+            "https://checkout.stripe.com/x y",
+            "https://checkout.stripe.com/\nx",
+            long_url.as_str(),
+        ] {
+            assert!(
+                validate_stripe_session_binding("cs_test_1", bad_url).is_err(),
+                "{bad_url:?} must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn webhook_verified_non_settlement_events_are_ignored_not_rejected() {
+        // PAY-01: none of these may settle an order, but they ARE genuine
+        // Stripe events — answering 400 would make Stripe retry them for days.
+        for (body, event_type) in [
+            (
+                br#"{"id":"evt_unpaid_1","type":"checkout.session.completed","data":{"object":{"payment_status":"unpaid","metadata":{"order_code":"ORD-99-1"},"amount_total":714000,"currency":"hkd"}}}"#.as_slice(),
+                "checkout.session.completed",
+            ),
+            (
+                br#"{"id":"evt_nps_1","type":"checkout.session.completed","data":{"object":{"payment_status":"no_payment_required","metadata":{"order_code":"ORD-99-1"},"amount_total":0,"currency":"hkd"}}}"#.as_slice(),
+                "checkout.session.completed",
+            ),
+            (
+                br#"{"id":"evt_async_unpaid","type":"checkout.session.async_payment_succeeded","data":{"object":{"payment_status":"unpaid","metadata":{"order_code":"ORD-99-1"},"amount_total":714000,"currency":"hkd"}}}"#.as_slice(),
+                "checkout.session.async_payment_succeeded",
+            ),
+            // An authorization is not a capture.
+            (
+                br#"{"id":"evt_auth_only","type":"charge.succeeded","data":{"object":{"paid":true,"captured":false,"metadata":{"order_code":"ORD-99-1"},"amount":714000,"amount_captured":0,"currency":"hkd"}}}"#.as_slice(),
+                "charge.succeeded",
+            ),
+            (
+                br#"{"id":"evt_unpaid_charge","type":"charge.succeeded","data":{"object":{"paid":false,"captured":true,"metadata":{"order_code":"ORD-99-1"},"amount_captured":714000,"currency":"hkd"}}}"#.as_slice(),
+                "charge.succeeded",
+            ),
+            (
+                br#"{"id":"evt_pi_processing","type":"payment_intent.succeeded","data":{"object":{"status":"processing","metadata":{"order_code":"ORD-99-1"},"amount_received":0,"currency":"hkd"}}}"#.as_slice(),
+                "payment_intent.succeeded",
+            ),
+            (
+                br#"{"id":"evt_fail_1","type":"payment_intent.payment_failed","data":{"object":{"metadata":{"order_code":"ORD-99-1"},"amount":714000,"currency":"hkd"}}}"#.as_slice(),
+                "payment_intent.payment_failed",
+            ),
+            // Refunds/disputes/expiry need not even name an order.
+            (
+                br#"{"id":"evt_refund_1","type":"charge.refunded","data":{"object":{"amount":714000}}}"#.as_slice(),
+                "charge.refunded",
+            ),
+            (
+                br#"{"id":"evt_dispute_1","type":"charge.dispute.created","data":{"object":{}}}"#.as_slice(),
+                "charge.dispute.created",
+            ),
+            (
+                br#"{"id":"evt_exp_1","type":"checkout.session.expired","data":{"object":{"client_reference_id":"ORD-99-1"}}}"#.as_slice(),
+                "checkout.session.expired",
+            ),
+        ] {
+            match parse_now(body) {
+                Ok(VerifiedStripeEvent::Ignored {
+                    event_type: got, ..
+                }) => assert_eq!(got, event_type),
+                other => panic!("{event_type} must be ignored, got {other:?}"),
+            }
+        }
     }
 
     // -- state rules (PAY-01 / R2-5 / STOCK-01 / R2-11) -------------------------
@@ -3541,6 +4690,7 @@ mod tests {
         let replay = WebhookResponse {
             ok: true,
             idempotent: true,
+            ignored: false,
             status: "paid".to_string(),
             order_code: "ORD-1-2".to_string(),
             customer_name: "Ada Buyer".to_string(),
@@ -3555,6 +4705,7 @@ mod tests {
         let applied = WebhookResponse {
             ok: true,
             idempotent: false,
+            ignored: false,
             status: "late_payment_review".to_string(),
             order_code: "ORD-3-4".to_string(),
             customer_name: "Chan Tai Man".to_string(),
@@ -3565,6 +4716,22 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&applied).unwrap(),
             r#"{"ok":true,"idempotent":false,"status":"late_payment_review","order_code":"ORD-3-4","customer_name":"Chan Tai Man","customer_email":"chan@example.com","locale":"en","paid_email_sent":true}"#
+        );
+        // A verified non-settlement event says so explicitly.
+        let ignored = WebhookResponse {
+            ok: true,
+            idempotent: false,
+            ignored: true,
+            status: "ignored".to_string(),
+            order_code: String::new(),
+            customer_name: String::new(),
+            customer_email: String::new(),
+            locale: String::new(),
+            paid_email_sent: false,
+        };
+        assert_eq!(
+            serde_json::to_string(&ignored).unwrap(),
+            r#"{"ok":true,"idempotent":false,"ignored":true,"status":"ignored","order_code":"","customer_name":"","customer_email":"","locale":"","paid_email_sent":false}"#
         );
     }
 }

@@ -10,6 +10,10 @@ import {
 } from "@/lib/email-receipt";
 import { formatProductTitle } from "@/lib/format";
 import { isLocale, type Locale } from "@/lib/i18n";
+import {
+  allowSimulatedCardCheckout,
+  isHostedStripeCheckoutReadyLive,
+} from "@/lib/stripe-checkout";
 import CheckoutSettlementClient, {
   type PublicOrderData,
 } from "@/components/checkout-settlement-client";
@@ -119,8 +123,14 @@ export default async function CheckoutSettlementPage({
 
   const stripePublishableKey =
     process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim() || null;
-  const stripeRedirectConfigured = Boolean(
-    process.env.STRIPE_SECRET_KEY?.trim(),
+  // STRIPE-01: the hosted Stripe button only appears when a session could
+  // actually be settled and returned from (key + signing secret + canonical
+  // HTTPS site URL, and in production the Rust API confirming it can verify
+  // the webhook) — never a button that ends in a 503.
+  const stripeRedirectConfigured = await isHostedStripeCheckoutReadyLive(
+    process.env,
+    config.siteUrl,
+    getApiBaseUrl(),
   );
 
   // VAL-02 / LANG-01: `delivery_address` is optional end to end. Normalizing it
@@ -148,6 +158,7 @@ export default async function CheckoutSettlementPage({
       fpsQrUrl={config.fpsQrUrl}
       stripePublishableKey={stripePublishableKey}
       stripeRedirectConfigured={stripeRedirectConfigured}
+      allowSimulatedCard={allowSimulatedCardCheckout(process.env)}
       cardEnabled={config.cardEnabled}
       returnSessionId={sessionId ?? null}
     />

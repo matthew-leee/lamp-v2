@@ -283,8 +283,12 @@ pub fn revalidate_url() -> Option<String> {
 
 /// Default reservation window for a card payment: the gateway confirms (or
 /// does not) within minutes, so a reservation held much longer would hide
-/// units from buyers on the strength of a payment nobody completed.
-pub const DEFAULT_CARD_RESERVATION_TTL_MINS: i64 = 30;
+/// units from buyers on the strength of a payment nobody completed. The 35
+/// minutes deliberately outlive the hosted Stripe Checkout Session (which the
+/// web tier expires at ~31 minutes, Stripe's minimum being 30), so a buyer who
+/// pays on the last second of the session still lands on a live hold instead
+/// of a `late_payment_review`.
+pub const DEFAULT_CARD_RESERVATION_TTL_MINS: i64 = 35;
 
 /// Reservation-window bounds for [`card_reservation_ttl_mins`]: 0 (or less)
 /// would expire the reservation before the checkout even completes; past a
@@ -306,6 +310,13 @@ pub const MAX_FPS_RESERVATION_TTL_HOURS: i64 = 168;
 /// anyone mint "payment received" events, so a short secret disables the
 /// endpoint (503) instead of half-authenticating it.
 pub const MIN_STRIPE_WEBHOOK_SECRET_BYTES: usize = 16;
+
+/// The PUBLISHED local/CI signing key the web tier falls back to outside
+/// production (`web/lib/stripe-checkout.ts`). It is in the repository, so it
+/// authenticates nothing: unless test webhooks are explicitly allowed
+/// ([`allow_test_stripe_webhook`], OFF by default) a webhook secret equal to
+/// it is refused like a missing one.
+pub const DEV_STRIPE_WEBHOOK_SECRET: &str = "whsec_test_secret_0123456789abcdef";
 
 /// Default currency when neither the `settings` override nor the env knob
 /// names one (HKD: the storefront's founding market).
@@ -394,21 +405,35 @@ pub fn fps_reservation_ttl_hours() -> i64 {
 /// verification (PAY-01). Trimmed value must be at least
 /// [`MIN_STRIPE_WEBHOOK_SECRET_BYTES`] bytes; missing or weak values return
 /// `None` (the webhook then reports 503) rather than accepting events under a
-/// guessable key. The secret value itself is never logged — only its length.
+/// guessable key. Unless [`allow_test_stripe_webhook`] is explicitly ON, the
+/// published [`DEV_STRIPE_WEBHOOK_SECRET`] is refused as well. The secret
+/// value itself is never logged — only its length.
 pub fn stripe_webhook_secret() -> Option<Vec<u8>> {
     match std::env::var("STRIPE_WEBHOOK_SECRET") {
-        Ok(raw) => match parse_webhook_secret(&raw) {
-            Some(secret) => Some(secret),
-            None => {
-                WEBHOOK_SECRET_WARN.call_once(|| {
-                    warn!(
-                        len = raw.trim().len(),
-                        "STRIPE_WEBHOOK_SECRET is under 16 bytes; stripe webhook disabled"
-                    )
-                });
-                None
+        Ok(raw) => {
+            let require_non_dev_secret = !allow_test_stripe_webhook();
+            match parse_stripe_webhook_secret_for_mode(&raw, require_non_dev_secret) {
+                Some(secret) => Some(secret),
+                None if parse_webhook_secret(&raw).is_some() => {
+                    WEBHOOK_SECRET_WARN.call_once(|| {
+                        warn!(
+                            "STRIPE_WEBHOOK_SECRET is the published development key and \
+                             ALLOW_TEST_STRIPE_WEBHOOK is not \"true\"; stripe webhook disabled"
+                        )
+                    });
+                    None
+                }
+                None => {
+                    WEBHOOK_SECRET_WARN.call_once(|| {
+                        warn!(
+                            len = raw.trim().len(),
+                            "STRIPE_WEBHOOK_SECRET is under 16 bytes; stripe webhook disabled"
+                        )
+                    });
+                    None
+                }
             }
-        },
+        }
         Err(_) => {
             WEBHOOK_SECRET_WARN
                 .call_once(|| warn!("STRIPE_WEBHOOK_SECRET not set; stripe webhook disabled"));
@@ -606,6 +631,37 @@ fn frac_cents(frac: Option<&str>) -> Option<i32> {
 fn parse_webhook_secret(raw: &str) -> Option<Vec<u8>> {
     let raw = raw.trim();
     (raw.len() >= MIN_STRIPE_WEBHOOK_SECRET_BYTES).then(|| raw.as_bytes().to_vec())
+}
+
+/// `ALLOW_TEST_STRIPE_WEBHOOK`: the explicit, default-OFF switch for the
+/// local/CI test webhook surface — the published [`DEV_STRIPE_WEBHOOK_SECRET`]
+/// and the flat `{event_id, event_type, order_code, amount_cents, currency}`
+/// test payload. Deliberately independent of every other knob (notably
+/// `SESSION_COOKIE_SECURE`): production never needs it, so only the exact
+/// value `true` (case-insensitive, trimmed) turns it on.
+pub fn allow_test_stripe_webhook() -> bool {
+    parse_allow_test_stripe_webhook(std::env::var("ALLOW_TEST_STRIPE_WEBHOOK").ok().as_deref())
+}
+
+/// Pure parse for [`allow_test_stripe_webhook`]: only `"true"` enables.
+pub fn parse_allow_test_stripe_webhook(raw: Option<&str>) -> bool {
+    raw.is_some_and(|value| value.trim().eq_ignore_ascii_case("true"))
+}
+
+/// Pure parse for [`stripe_webhook_secret`] in a given mode: the
+/// [`parse_webhook_secret`] length rule, plus — when
+/// `require_non_dev_secret` (secure / production mode) — refusal of the
+/// published [`DEV_STRIPE_WEBHOOK_SECRET`]. [`stripe_webhook_secret`] passes
+/// `!allow_test_stripe_webhook()`.
+pub fn parse_stripe_webhook_secret_for_mode(
+    raw: &str,
+    require_non_dev_secret: bool,
+) -> Option<Vec<u8>> {
+    let secret = parse_webhook_secret(raw)?;
+    if require_non_dev_secret && secret == DEV_STRIPE_WEBHOOK_SECRET.as_bytes() {
+        return None;
+    }
+    Some(secret)
 }
 
 /// Pure parse for [`default_currency`]: exactly three ASCII uppercase letters
@@ -867,7 +923,7 @@ mod tests {
         assert_eq!(clamp_card_reservation_ttl_mins(1), 1);
         assert_eq!(
             clamp_card_reservation_ttl_mins(DEFAULT_CARD_RESERVATION_TTL_MINS),
-            30
+            35
         );
         assert_eq!(clamp_card_reservation_ttl_mins(1440), 1440);
         assert_eq!(clamp_card_reservation_ttl_mins(1441), 1440);
@@ -894,6 +950,53 @@ mod tests {
         assert!(parse_webhook_secret("0123456789abcde").is_none()); // 15 bytes
         assert!(parse_webhook_secret("").is_none());
         assert!(parse_webhook_secret("   ").is_none());
+    }
+
+    #[test]
+    fn allow_test_stripe_webhook_is_off_unless_exactly_true() {
+        assert!(!parse_allow_test_stripe_webhook(None), "OFF by default");
+        for off in ["", " ", "false", "0", "1", "yes", "on", "truthy", "t"] {
+            assert!(
+                !parse_allow_test_stripe_webhook(Some(off)),
+                "{off:?} must stay OFF"
+            );
+        }
+        for on in ["true", "TRUE", " True \n"] {
+            assert!(parse_allow_test_stripe_webhook(Some(on)), "{on:?} enables");
+        }
+    }
+
+    #[test]
+    fn published_dev_webhook_secret_is_refused_unless_test_webhooks_are_allowed() {
+        // Default (ALLOW_TEST_STRIPE_WEBHOOK unset => require_non_dev_secret):
+        // the repository's dev key authenticates nothing.
+        assert_eq!(
+            parse_stripe_webhook_secret_for_mode(DEV_STRIPE_WEBHOOK_SECRET, true),
+            None
+        );
+        assert_eq!(
+            parse_stripe_webhook_secret_for_mode(&format!(" {DEV_STRIPE_WEBHOOK_SECRET}\n"), true),
+            None,
+            "whitespace must not smuggle the dev key past the check"
+        );
+        // ... while a real secret works in either mode.
+        let real = "whsec_live_9f8e7d6c5b4a3210";
+        assert_eq!(
+            parse_stripe_webhook_secret_for_mode(real, true),
+            Some(real.as_bytes().to_vec())
+        );
+        assert_eq!(
+            parse_stripe_webhook_secret_for_mode(real, false),
+            Some(real.as_bytes().to_vec())
+        );
+        // Local dev / CI with ALLOW_TEST_STRIPE_WEBHOOK=true keeps the dev key.
+        assert_eq!(
+            parse_stripe_webhook_secret_for_mode(DEV_STRIPE_WEBHOOK_SECRET, false),
+            Some(DEV_STRIPE_WEBHOOK_SECRET.as_bytes().to_vec())
+        );
+        // The length floor applies in both modes.
+        assert_eq!(parse_stripe_webhook_secret_for_mode("short", false), None);
+        assert_eq!(parse_stripe_webhook_secret_for_mode("short", true), None);
     }
 
     #[test]

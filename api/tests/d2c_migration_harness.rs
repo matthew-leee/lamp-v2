@@ -613,6 +613,44 @@ fn migrations_apply_in_order_on_fresh_db() {
         "all seeded products must start with empty additional_images"
     );
     db.apply_migration_file("0013_product_additional_images.sql");
+
+    // 0014 (Stripe Checkout Session binding): every column exists, is NOT
+    // NULL with an empty / FALSE default, and replaying 0014 is a no-op.
+    let session_columns: Vec<(String, String, String, String)> = db.block_on(async {
+        sqlx::query_as(
+            "SELECT column_name::TEXT, data_type::TEXT, is_nullable::TEXT, \
+                 COALESCE(column_default, '')::TEXT \
+             FROM information_schema.columns \
+             WHERE table_name = 'orders' \
+               AND column_name IN ('stripe_checkout_session_id', 'stripe_checkout_url', \
+                                   'stripe_checkout_form_body', 'stripe_checkout_cancel_locked', \
+                                   'stripe_checkout_gateway_closed', \
+                                   'stripe_checkout_legacy_untracked') \
+             ORDER BY column_name",
+        )
+        .fetch_all(db.pool())
+        .await
+        .expect("orders column query failed")
+    });
+    assert_eq!(session_columns.len(), 6, "0014 must add all six columns");
+    for (name, data_type, nullable, default) in &session_columns {
+        assert_eq!(nullable, "NO", "{name} must be NOT NULL");
+        if name == "stripe_checkout_cancel_locked"
+            || name == "stripe_checkout_gateway_closed"
+            || name == "stripe_checkout_legacy_untracked"
+        {
+            assert_eq!(data_type, "boolean");
+            assert_eq!(default, "false", "{name} must default to FALSE");
+        } else {
+            assert_eq!(data_type, "text");
+            assert!(
+                default.starts_with("''"),
+                "{name} must default to '' (got {default})"
+            );
+        }
+    }
+    db.apply_migration_file("0014_stripe_checkout_session.sql");
+    db.apply_migration_file("0014_stripe_checkout_session.sql");
 }
 
 /// The 0012 opening values for the two operator-editable Hero keys.
@@ -741,6 +779,99 @@ fn seed_replay_twice_is_idempotent() {
 /// constraint, the back-fill only ever touches pre-0011 rows (a real split is
 /// never rewritten), and replaying the file twice is a no-op for both the
 /// schema and the 10 seeded copy rows.
+/// Inserts one order row (valid against the 0011 money CHECK).
+fn insert_order(db: &ScratchDb, code: &str, payment_method: &str, status: &str) {
+    db.block_on(async {
+        let product_id: i64 = sqlx::query_scalar("SELECT id FROM products ORDER BY id LIMIT 1")
+            .fetch_one(db.pool())
+            .await
+            .expect("seeded product lookup failed");
+        sqlx::query(
+            "INSERT INTO orders (order_code, product_id, product_slug, quantity, \
+                 unit_price_cents, subtotal_cents, payment_fee_cents, total_cents, \
+                 currency, payment_method, status, customer_name, customer_email, \
+                 expires_at) \
+             VALUES ($1, $2, 'legacy', 1, 100000, 100000, 0, 100000, \
+                 'HKD', $3, $4, 'Test', 'test@example.com', now() + interval '1 hour')",
+        )
+        .bind(code)
+        .bind(product_id)
+        .bind(payment_method)
+        .bind(status)
+        .execute(db.pool())
+        .await
+        .expect("order insert failed");
+    });
+}
+
+fn legacy_flag(db: &ScratchDb, code: &str) -> bool {
+    db.block_on(async {
+        sqlx::query_scalar(
+            "SELECT stripe_checkout_legacy_untracked FROM orders WHERE order_code = $1",
+        )
+        .bind(code)
+        .fetch_one(db.pool())
+        .await
+        .expect("legacy flag lookup failed")
+    })
+}
+
+#[test]
+fn stripe_checkout_0014_flags_only_pre_rollout_reserved_card_holds_once() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "stripe_legacy_0014");
+    for file_name in [
+        "0001_init.sql",
+        "0002_catalogue_content.sql",
+        "0003_seed_opening_drop.sql",
+        "0004_admin.sql",
+        "0005_flagship_media_specs.sql",
+        "0006_orders_reservations.sql",
+        "0007_multi_sku_fps_media.sql",
+        "0008_payment_email_session_hardening.sql",
+        "0009_clean_parallel_import_copy.sql",
+        "0010_seed_configurable_ui_copy.sql",
+        "0011_stripe_fee_passthrough.sql",
+        "0012_hero_copy_mohd_aesthetic.sql",
+        "0013_product_additional_images.sql",
+    ] {
+        db.apply_migration_file(file_name);
+    }
+    // Orders that exist BEFORE the rollout.
+    insert_order(&db, "PRE-CARD-RESERVED", "card", "reserved");
+    insert_order(&db, "PRE-FPS-RESERVED", "fps", "reserved");
+    insert_order(&db, "PRE-CARD-PAID", "card", "paid");
+
+    db.apply_migration_file("0014_stripe_checkout_session.sql");
+    assert!(
+        legacy_flag(&db, "PRE-CARD-RESERVED"),
+        "a live pre-rollout card hold may have an unrecorded session"
+    );
+    assert!(
+        !legacy_flag(&db, "PRE-FPS-RESERVED"),
+        "FPS never had a Stripe session"
+    );
+    assert!(
+        !legacy_flag(&db, "PRE-CARD-PAID"),
+        "a settled order is not a hold"
+    );
+
+    // Post-rollout orders are never flagged by a replay.
+    insert_order(&db, "POST-CARD-RESERVED", "card", "reserved");
+    db.apply_migration_file("0014_stripe_checkout_session.sql");
+    db.apply_migration_file("0014_stripe_checkout_session.sql");
+    assert!(
+        !legacy_flag(&db, "POST-CARD-RESERVED"),
+        "replays must not flag new holds"
+    );
+    assert!(
+        legacy_flag(&db, "PRE-CARD-RESERVED"),
+        "replays keep the original flag"
+    );
+}
+
 #[test]
 fn stripe_fee_passthrough_migration_is_idempotent_and_guards_the_total() {
     let Some(url) = common::scratch_db_url() else {

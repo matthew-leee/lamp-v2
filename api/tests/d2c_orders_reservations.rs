@@ -85,6 +85,12 @@ const INSUFFICIENT_STOCK_409: &str = r#"{"error":"insufficient stock available"}
 const ORDER_NOT_FOUND_404: &str = r#"{"error":"order not found"}"#;
 const PAYMENT_MISMATCH_400: &str = r#"{"error":"payment amount or currency mismatch"}"#;
 const INVALID_SIGNATURE_401: &str = r#"{"error":"invalid stripe signature"}"#;
+const NOT_CARD_ORDER_400: &str = r#"{"error":"order does not use card payment"}"#;
+const NOT_RESERVED_CARD_409: &str = r#"{"error":"order is not a reserved card order"}"#;
+const CANCEL_LOCKED_409: &str = r#"{"error":"stripe checkout is locked for cancellation"}"#;
+const CARD_RELEASE_GATE_409: &str =
+    r#"{"error":"card hold must be locked and confirmed closed at stripe before releasing stock"}"#;
+const NOT_LOCKED_CARD_409: &str = r#"{"error":"order is not a cancel-locked reserved card order"}"#;
 const FPS_REFERENCE_REQUIRED_400: &str = r#"{"error":"fps_reference is required"}"#;
 const NOT_RESERVED_409: &str = r#"{"error":"order is not reserved"}"#;
 const NOT_SOLD_409: &str = r#"{"error":"order is not paid or fulfilled"}"#;
@@ -201,6 +207,30 @@ fn orders_router(state: AppState) -> Router {
             post(orders::record_email_delivery),
         )
         .route("/api/webhooks/stripe", post(orders::stripe_webhook))
+        .route(
+            "/api/orders/{order_code}/stripe-session",
+            get(orders::get_stripe_session).post(orders::bind_stripe_session),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/prepare",
+            post(orders::prepare_stripe_session),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/lock-cancel",
+            post(orders::lock_stripe_session_for_cancel),
+        )
+        .route(
+            "/api/orders/{order_code}/stripe-session/mark-closed",
+            post(orders::mark_stripe_gateway_closed),
+        )
+        .route(
+            "/api/orders/stripe-readiness",
+            post(orders::stripe_readiness),
+        )
+        .route(
+            "/api/orders/{order_code}/cancel",
+            post(orders::cancel_customer_order),
+        )
         .with_state(state.clone())
         .merge(admin_router(state))
 }
@@ -243,6 +273,10 @@ fn assert_no_card_checkout_env() {
 /// Boot + router + admin cookie for one suite test.
 fn boot_orders(db: &ScratchDb) -> (Router, String) {
     assert_no_card_checkout_env();
+    assert_no_test_webhook_env();
+    // Live-mode webhook (a real secret, test mode OFF) for EVERY test, so the
+    // card-hold release gate is deterministic regardless of test order.
+    arm_webhook_secret();
     let state = boot_admin(db);
     let cookie = minted_session_cookie(&state);
     (orders_router(state), cookie)
@@ -325,25 +359,84 @@ fn stripe_event(
     amount_cents: i64,
     currency: &str,
 ) -> (StatusCode, String) {
-    arm_webhook_secret();
     let payload = stripe_payload(event_id, order_code, amount_cents, currency);
-    let signature = orders::stripe_signature_header(
-        WEBHOOK_SECRET.as_bytes(),
-        1_700_000_000,
-        payload.as_bytes(),
-    );
-    call(db, router, webhook_request(&payload, &signature))
+    signed_webhook(db, router, &payload, Utc::now().timestamp())
 }
 
+/// `POST /api/webhooks/stripe` with `payload` signed (under the armed test
+/// secret) at the unix second `signed_at`, returning (status, body). The
+/// handler checks `signed_at` against the live clock (5-minute replay window).
+fn signed_webhook(
+    db: &ScratchDb,
+    router: &Router,
+    payload: &str,
+    signed_at: i64,
+) -> (StatusCode, String) {
+    arm_webhook_secret();
+    let signature =
+        orders::stripe_signature_header(WEBHOOK_SECRET.as_bytes(), signed_at, payload.as_bytes());
+    call(db, router, webhook_request(payload, &signature))
+}
+
+/// A REAL Stripe Event envelope (`payment_intent.succeeded` with its
+/// `status` + `amount_received` payment proof) — the only shape the
+/// production webhook accepts (the flat test fixture needs
+/// `ALLOW_TEST_STRIPE_WEBHOOK=true`, which this suite never sets).
 fn stripe_payload(event_id: &str, order_code: &str, amount_cents: i64, currency: &str) -> String {
     json!({
-        "event_id": event_id,
-        "event_type": "payment_intent.succeeded",
-        "order_code": order_code,
-        "amount_cents": amount_cents,
-        "currency": currency,
+        "id": event_id,
+        "type": "payment_intent.succeeded",
+        "data": { "object": {
+            "status": "succeeded",
+            "metadata": { "order_code": order_code },
+            "amount_received": amount_cents,
+            "currency": currency,
+        }},
     })
     .to_string()
+}
+
+/// This suite runs the webhook in its PRODUCTION mode (flat fixtures and the
+/// published dev secret refused): an ambient `ALLOW_TEST_STRIPE_WEBHOOK`
+/// would silently change that, so it refuses the run instead.
+fn assert_no_test_webhook_env() {
+    assert!(
+        !config::allow_test_stripe_webhook(),
+        "ambient ALLOW_TEST_STRIPE_WEBHOOK is enabled: this suite pins the \
+         production webhook mode; unset it before running the D2c orders suite"
+    );
+}
+
+/// The web tier's card-hold release protocol (`lock-cancel` -> Stripe
+/// confirmed closed -> `mark-closed`), which customer cancel and admin
+/// release now require for a card hold under a live webhook. A no-op for
+/// FPS or non-reserved orders, so it can precede any release call.
+fn close_card_gate(db: &ScratchDb, router: &Router, order_id: i64) {
+    let row: Option<(String, String, String)> = db.block_on(async {
+        sqlx::query_as("SELECT order_code, payment_method, status FROM orders WHERE id = $1")
+            .bind(order_id)
+            .fetch_optional(db.pool())
+            .await
+            .expect("order lookup")
+    });
+    let Some((code, payment_method, status)) = row else {
+        return;
+    };
+    if payment_method != "card" || status != "reserved" {
+        return;
+    }
+    for step in ["lock-cancel", "mark-closed"] {
+        let (status, body) = call(
+            db,
+            router,
+            json_request(
+                Method::POST,
+                &format!("/api/orders/{code}/stripe-session/{step}"),
+                "{}",
+            ),
+        );
+        assert_eq!(status, StatusCode::OK, "{step} of {code}: {body}");
+    }
 }
 
 fn webhook_request(payload: &str, signature: &str) -> Request<Body> {
@@ -754,11 +847,12 @@ fn stripe_webhook_settles_a_reservation_once_and_replays_are_no_ops() {
     let signed = stripe_payload("evt_forged", &order_code, total_cents, &currency);
     let signature = orders::stripe_signature_header(
         WEBHOOK_SECRET.as_bytes(),
-        1_700_000_000,
+        Utc::now().timestamp(),
         signed.as_bytes(),
     );
     arm_webhook_secret();
-    let tampered = signed.replace("\"amount_cents\":334700", "\"amount_cents\":1");
+    let tampered = signed.replace("\"amount_received\":334700", "\"amount_received\":1");
+    assert_ne!(tampered, signed, "the tamper must actually change the body");
     let (status, body) = call(&db, &router, webhook_request(&tampered, &signature));
     assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
     assert_eq!(body, INVALID_SIGNATURE_401);
@@ -820,6 +914,86 @@ fn stripe_webhook_settles_a_reservation_once_and_replays_are_no_ops() {
     assert_eq!(body, ORDER_NOT_FOUND_404);
 }
 
+/// The exact acknowledgement for a verified event that is not a settlement.
+const IGNORED_200: &str = r#"{"ok":true,"idempotent":false,"ignored":true,"status":"ignored","order_code":"","customer_name":"","customer_email":"","locale":"","paid_email_sent":false}"#;
+
+#[test]
+fn stripe_webhook_refuses_stale_signatures_and_ignores_non_settlement_events() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_webhook_window");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    let order = reserve(&db, &router, WEBHOOK_SLUG, 2, "card");
+    let order_code = order["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    let total_cents = order["total_cents"].as_i64().expect("total_cents");
+    let currency = order["currency"].as_str().expect("currency").to_string();
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
+
+    // Replay window: a correctly signed settlement captured 301 s ago is a
+    // replay — exact 401, nothing recorded, nothing settled.
+    let settle = stripe_payload("evt_stale", &order_code, total_cents, &currency);
+    let (status, body) = signed_webhook(&db, &router, &settle, Utc::now().timestamp() - 301);
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body, INVALID_SIGNATURE_401);
+    assert_eq!(
+        payment_event_count(&db),
+        0,
+        "a stale event is never recorded"
+    );
+    assert_eq!(order_status(&db, &order_code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
+
+    // Verified but unpaid session (delayed payment method): acknowledged 200
+    // so Stripe stops retrying, and the hold, stock and ledger are untouched.
+    let unpaid = json!({
+        "id": "evt_unpaid_session",
+        "type": "checkout.session.completed",
+        "data": { "object": {
+            "payment_status": "unpaid",
+            "metadata": { "order_code": order_code },
+            "amount_total": total_cents,
+            "currency": currency.to_lowercase(),
+        }},
+    })
+    .to_string();
+    let (status, body) = signed_webhook(&db, &router, &unpaid, Utc::now().timestamp());
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, IGNORED_200);
+
+    // Verified refund that names no order at all: also acknowledged, inert.
+    let refund = json!({
+        "id": "evt_refund_no_order",
+        "type": "charge.refunded",
+        "data": { "object": { "amount": total_cents, "amount_refunded": total_cents } },
+    })
+    .to_string();
+    let (status, body) = signed_webhook(&db, &router, &refund, Utc::now().timestamp());
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, IGNORED_200);
+
+    assert_eq!(
+        payment_event_count(&db),
+        0,
+        "ignored events never reach the ledger"
+    );
+    assert_eq!(order_status(&db, &order_code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
+
+    // An ignored event never shadows the real settlement that follows it.
+    let (status, body) = signed_webhook(&db, &router, &settle, Utc::now().timestamp());
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_webhook_response(&body, false, "paid", &order_code, "en", false);
+    assert_eq!(order_status(&db, &order_code), "paid");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (3, 0, 0));
+    assert_eq!(payment_event_count(&db), 1);
+}
+
 // ---------------------------------------------------------------------------
 // 3. Expiry release + late payment (STOCK-01 / R2-5)
 // ---------------------------------------------------------------------------
@@ -866,34 +1040,693 @@ fn expired_reservation_is_released_and_late_payment_is_flagged() {
         "the read released the hold"
     );
 
-    // R2-5: a verified payment against the EXPIRED first order is flagged for
-    // review/refund — it never silently fulfils against released stock.
+    // A Stripe event can never settle the (expired) FPS order: FPS has its
+    // own operator-confirmed late-transfer path.
     let first_total = first["total_cents"].as_i64().expect("total_cents");
     let first_currency = first["currency"].as_str().expect("currency").to_string();
     let (status, body) = stripe_event(
         &db,
         &router,
-        "evt_late",
+        "evt_late_fps",
         &first_code,
         first_total,
         &first_currency,
+    );
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body, NOT_CARD_ORDER_400);
+    assert_eq!(order_status(&db, &first_code), "expired");
+    assert_eq!(payment_event_count(&db), 0);
+
+    // R2-5: a verified card payment against the EXPIRED card order is flagged
+    // for review/refund — it never silently fulfils against released stock.
+    let second_total = second["total_cents"].as_i64().expect("total_cents");
+    let second_currency = second["currency"].as_str().expect("currency").to_string();
+    let (status, body) = stripe_event(
+        &db,
+        &router,
+        "evt_late",
+        &second_code,
+        second_total,
+        &second_currency,
     );
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_webhook_response(
         &body,
         false,
         "late_payment_review",
-        &first_code,
+        &second_code,
         "en",
         false,
     );
-    assert_eq!(order_status(&db, &first_code), "late_payment_review");
+    assert_eq!(order_status(&db, &second_code), "late_payment_review");
     assert_eq!(
         stock(&db, EXPIRY_SLUG),
         (3, 0, 0),
         "a late payment consumes no stock"
     );
     assert_eq!(payment_event_count(&db), 1, "the late payment IS recorded");
+}
+
+#[test]
+fn stripe_webhook_refuses_to_settle_a_live_fps_reservation() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_webhook_fps");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    let fps = reserve(&db, &router, WEBHOOK_SLUG, 2, "fps");
+    let code = fps["order_code"].as_str().expect("order_code").to_string();
+    let total = fps["total_cents"].as_i64().expect("total_cents");
+    let currency = fps["currency"].as_str().expect("currency").to_string();
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
+
+    // A correctly signed, amount-matching settlement is still refused: an FPS
+    // hold is settled by the operator's bank-transfer confirmation only.
+    let (status, body) = stripe_event(&db, &router, "evt_fps_1", &code, total, &currency);
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body, NOT_CARD_ORDER_400);
+    assert_eq!(order_status(&db, &code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0), "no stock moves");
+    assert_eq!(payment_event_count(&db), 0, "nothing reaches the ledger");
+}
+
+#[test]
+fn stripe_webhook_refuses_flat_test_payloads_in_production_mode() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_webhook_flat");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    let order = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let code = order["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    let total = order["total_cents"].as_i64().expect("total_cents");
+    let currency = order["currency"].as_str().expect("currency").to_string();
+
+    // Correctly signed and amount-matching, but the flat test fixture: 400,
+    // nothing recorded, the hold untouched.
+    let flat = json!({
+        "event_id": "evt_flat_prod",
+        "event_type": "payment_intent.succeeded",
+        "order_code": code,
+        "amount_cents": total,
+        "currency": currency,
+    })
+    .to_string();
+    let (status, body) = signed_webhook(&db, &router, &flat, Utc::now().timestamp());
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    assert_eq!(body, r#"{"error":"invalid stripe payload"}"#);
+    assert_eq!(payment_event_count(&db), 0);
+    assert_eq!(order_status(&db, &code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 1, 0));
+
+    // The real envelope for the same payment settles.
+    let (status, body) = stripe_event(&db, &router, "evt_real", &code, total, &currency);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(order_status(&db, &code), "paid");
+}
+
+#[test]
+fn stripe_session_prepare_persists_one_body_and_cancel_lock_blocks_new_sessions() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_stripe_lock");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    let card = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let code = card["order_code"].as_str().expect("order_code").to_string();
+    let post = |path: &str, body: Value| {
+        call(
+            &db,
+            &router,
+            json_request(
+                Method::POST,
+                &format!("/api/orders/{code}/{path}"),
+                &body.to_string(),
+            ),
+        )
+    };
+
+    // prepare: first writer wins, every retry gets the PERSISTED body back.
+    let (status, body) = post(
+        "stripe-session/prepare",
+        json!({ "form_body": "mode=payment&v=1" }),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let prepared: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(prepared["form_body"], json!("mode=payment&v=1"));
+    assert_eq!(prepared["prepared"], json!(true));
+    let (status, body) = post(
+        "stripe-session/prepare",
+        json!({ "form_body": "mode=payment&v=2" }),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let retry: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        retry["form_body"],
+        json!("mode=payment&v=1"),
+        "the first body is immutable"
+    );
+    assert_eq!(retry["prepared"], json!(false));
+    let (status, _) = post("stripe-session/prepare", json!({ "form_body": "" }));
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // lock-cancel: reports the (empty) session, idempotently.
+    for _ in 0..2 {
+        let (status, body) = post("stripe-session/lock-cancel", json!({}));
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let mut lock: Value = serde_json::from_str(&body).unwrap();
+        // `created_at` is the order's own creation instant (DB-authoritative).
+        let created_at = lock
+            .as_object_mut()
+            .and_then(|o| o.remove("created_at"))
+            .and_then(|v| v.as_str().map(str::to_string))
+            .expect("lock-cancel reports created_at");
+        let db_created: DateTime<Utc> = db.block_on(async {
+            sqlx::query_scalar("SELECT created_at FROM orders WHERE order_code = $1")
+                .bind(&code)
+                .fetch_one(db.pool())
+                .await
+                .expect("created_at lookup")
+        });
+        assert_eq!(
+            DateTime::parse_from_rfc3339(&created_at)
+                .expect("created_at is RFC 3339")
+                .with_timezone(&Utc),
+            db_created
+        );
+        assert_eq!(
+            lock,
+            json!({
+                "ok": true, "order_code": code, "payment_method": "card", "status": "reserved",
+                "session_id": "",
+            })
+        );
+    }
+
+    // Once locked, no session can be prepared or bound any more.
+    let (status, body) = post(
+        "stripe-session",
+        json!({ "session_id": "cs_test_late", "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_late" }),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, CANCEL_LOCKED_409);
+    let (status, body) = post(
+        "stripe-session/prepare",
+        json!({ "form_body": "mode=payment&v=3" }),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, CANCEL_LOCKED_409);
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::GET,
+            &format!("/api/orders/{code}/stripe-session"),
+            "",
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let stored: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(stored["session_id"], json!(""));
+    assert_eq!(stored["cancel_locked"], json!(true));
+
+    // Without the gateway confirmation the cancel is refused (stock held) ...
+    let (status, body) = post("cancel", json!({}));
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, CARD_RELEASE_GATE_409);
+    assert_eq!(order_status(&db, &code), "reserved");
+    // ... and once Stripe was confirmed closed (mark-closed) it goes through;
+    // afterwards the order cannot be locked again.
+    let (status, body) = post("stripe-session/mark-closed", json!({}));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, r#"{"ok":true}"#);
+    let (status, body) = post("cancel", json!({}));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(order_status(&db, &code), "cancelled");
+    let (status, body) = post("stripe-session/lock-cancel", json!({}));
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, NOT_RESERVED_409);
+
+    // A bound session is reported by lock-cancel so the web tier can expire it.
+    let bound = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let bound_code = bound["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{bound_code}/stripe-session"),
+            &json!({ "session_id": "cs_test_bound", "checkout_url": "https://checkout.stripe.com/c/pay/cs_test_bound" }).to_string(),
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{bound_code}/stripe-session/lock-cancel"),
+            "{}",
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["session_id"],
+        json!("cs_test_bound")
+    );
+
+    // FPS: reported, nothing to lock; prepare refuses it.
+    let fps = reserve(&db, &router, RESERVE_SLUG, 1, "fps");
+    let fps_code = fps["order_code"].as_str().expect("order_code").to_string();
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{fps_code}/stripe-session/lock-cancel"),
+            "{}",
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let fps_lock: Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(fps_lock["payment_method"], json!("fps"));
+    assert_eq!(fps_lock["session_id"], json!(""));
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{fps_code}/stripe-session/prepare"),
+            &json!({ "form_body": "mode=payment" }).to_string(),
+        ),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, NOT_RESERVED_CARD_409);
+
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            "/api/orders/ORD-nope-1/stripe-session/lock-cancel",
+            "{}",
+        ),
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+}
+
+#[test]
+fn card_hold_stock_is_released_only_after_lock_and_gateway_close() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_release_gate");
+    db.apply_migrations();
+    let (router, cookie) = boot_orders(&db);
+
+    let card = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let code = card["order_code"].as_str().expect("order_code").to_string();
+    let id = card["id"].as_i64().expect("id");
+    let cancel = || {
+        call(
+            &db,
+            &router,
+            json_request(Method::POST, &format!("/api/orders/{code}/cancel"), "{}"),
+        )
+    };
+    let release = || {
+        admin_call(
+            &db,
+            &router,
+            &cookie,
+            Method::POST,
+            &format!("/api/admin/orders/{id}/release"),
+            "",
+        )
+    };
+    let step = |name: &str| {
+        call(
+            &db,
+            &router,
+            json_request(
+                Method::POST,
+                &format!("/api/orders/{code}/stripe-session/{name}"),
+                "{}",
+            ),
+        )
+    };
+    let audits = audit_rows(&db).len();
+
+    // Neither path may release a live-mode card hold directly ...
+    for (status, body) in [cancel(), release()] {
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body, CARD_RELEASE_GATE_409);
+    }
+    assert_eq!(order_status(&db, &code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 1, 0), "stock untouched");
+    assert_eq!(
+        audit_rows(&db).len(),
+        audits,
+        "a refused release is not audited"
+    );
+
+    // ... mark-closed before the lock is refused (no session could be pinned) ...
+    let (status, body) = step("mark-closed");
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, NOT_LOCKED_CARD_409);
+    // ... the lock alone is not enough ...
+    let (status, body) = step("lock-cancel");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    for (status, body) in [cancel(), release()] {
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        assert_eq!(body, CARD_RELEASE_GATE_409);
+    }
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 1, 0));
+    // ... lock + confirmed close releases (admin path here).
+    let (status, body) = step("mark-closed");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = release();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(order_status(&db, &code), "cancelled");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 0, 0));
+    let (status, body) = step("mark-closed");
+    assert_eq!(
+        status,
+        StatusCode::CONFLICT,
+        "a cancelled order cannot be marked: {body}"
+    );
+
+    // FPS holds are not gated.
+    let fps = reserve(&db, &router, RESERVE_SLUG, 1, "fps");
+    let fps_code = fps["order_code"].as_str().expect("order_code").to_string();
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{fps_code}/cancel"),
+            "{}",
+        ),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{fps_code}/stripe-session/mark-closed"),
+            "{}",
+        ),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+}
+
+fn flag_legacy_untracked(db: &ScratchDb, order_code: &str) {
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE orders SET stripe_checkout_legacy_untracked = TRUE WHERE order_code = $1",
+        )
+        .bind(order_code)
+        .execute(db.pool())
+        .await
+        .expect("legacy flag update failed");
+    });
+}
+
+#[test]
+fn lapsed_legacy_card_holds_stay_reserved_until_their_gateway_is_confirmed_closed() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_legacy_untracked");
+    db.apply_migrations();
+    let (router, cookie) = boot_orders(&db);
+    let step = |code: &str, name: &str| {
+        call(
+            &db,
+            &router,
+            json_request(
+                Method::POST,
+                &format!("/api/orders/{code}/stripe-session/{name}"),
+                "{}",
+            ),
+        )
+    };
+    let read = |code: &str| {
+        let (status, body) = call(
+            &db,
+            &router,
+            json_request(Method::GET, &format!("/api/orders/{code}"), ""),
+        );
+        assert_eq!(status, StatusCode::OK, "{body}");
+        serde_json::from_str::<Value>(&body).expect("order JSON")["status"].clone()
+    };
+
+    // A pre-rollout card hold (possibly with an unrecorded Stripe session)
+    // whose deadline has passed: the sweep must NOT release it.
+    let legacy = reserve(&db, &router, WEBHOOK_SLUG, 2, "card");
+    let code = legacy["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    flag_legacy_untracked(&db, &code);
+    force_expiry(&db, &code);
+    assert_eq!(
+        read(&code),
+        json!("reserved"),
+        "the public read's sweep skips it"
+    );
+    // Any other sweep trigger (a new reservation) skips it too.
+    let other = reserve(&db, &router, WEBHOOK_SLUG, 1, "fps");
+    assert_eq!(order_status(&db, &code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 3, 0), "its 2 units stay held");
+    // It is still gated at release.
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::POST, &format!("/api/orders/{code}/cancel"), "{}"),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, CARD_RELEASE_GATE_409);
+
+    // Reconcile: lock + mark-closed work on the lapsed legacy hold, after
+    // which the next sweep expires it and releases its units.
+    for name in ["lock-cancel", "mark-closed"] {
+        let (status, body) = step(&code, name);
+        assert_eq!(status, StatusCode::OK, "{name}: {body}");
+    }
+    assert_eq!(read(&code), json!("expired"));
+    assert_eq!(
+        stock(&db, WEBHOOK_SLUG),
+        (5, 1, 0),
+        "released once confirmed closed"
+    );
+
+    // Same reconciliation, then an explicit admin release instead of the sweep.
+    let second = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let second_code = second["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    let second_id = second["id"].as_i64().expect("id");
+    flag_legacy_untracked(&db, &second_code);
+    force_expiry(&db, &second_code);
+    assert_eq!(read(&second_code), json!("reserved"));
+    for name in ["lock-cancel", "mark-closed"] {
+        let (status, body) = step(&second_code, name);
+        assert_eq!(status, StatusCode::OK, "{name}: {body}");
+    }
+    let (status, body) = admin_call(
+        &db,
+        &router,
+        &cookie,
+        Method::POST,
+        &format!("/api/admin/orders/{second_id}/release"),
+        "",
+    );
+    // The release's own sweep may expire it first (gateway closed): either
+    // way the units are back and the order is no longer reserved.
+    assert!(
+        status == StatusCode::OK || (status == StatusCode::CONFLICT && body == NOT_RESERVED_409),
+        "{status}: {body}"
+    );
+    assert_ne!(order_status(&db, &second_code), "reserved");
+    assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 1, 0));
+    let _ = other;
+}
+
+#[test]
+fn stripe_readiness_proves_both_tiers_share_the_webhook_secret() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_stripe_readiness");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+    let probe = orders::STRIPE_READINESS_PROBE;
+    let probe_with = |secret: &[u8], t: i64| {
+        let signature = orders::stripe_signature_header(secret, t, probe.as_bytes());
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/orders/stripe-readiness")
+            .header("content-type", "application/json")
+            .header("stripe-signature", signature)
+            .body(Body::from(probe))
+            .expect("probe request must build")
+    };
+
+    // Same (non-dev) secret on both tiers: ready.
+    let (status, body) = call(
+        &db,
+        &router,
+        probe_with(WEBHOOK_SECRET.as_bytes(), Utc::now().timestamp()),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, r#"{"ok":true,"stripe_webhook_configured":true}"#);
+    // A web tier holding a different secret (or the published dev key): 401.
+    for secret in [
+        b"a-completely-different-secret-0123".as_slice(),
+        config::DEV_STRIPE_WEBHOOK_SECRET.as_bytes(),
+    ] {
+        let (status, body) = call(&db, &router, probe_with(secret, Utc::now().timestamp()));
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+        assert_eq!(body, INVALID_SIGNATURE_401);
+    }
+    // A replayed (stale) probe: 401.
+    let (status, _) = call(
+        &db,
+        &router,
+        probe_with(WEBHOOK_SECRET.as_bytes(), Utc::now().timestamp() - 301),
+    );
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+#[test]
+fn stripe_session_binding_is_first_writer_wins_and_card_only() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "orders_stripe_session");
+    db.apply_migrations();
+    let (router, _cookie) = boot_orders(&db);
+
+    let card = reserve(&db, &router, WEBHOOK_SLUG, 1, "card");
+    let code = card["order_code"].as_str().expect("order_code").to_string();
+    let session_uri = format!("/api/orders/{code}/stripe-session");
+    let bind = |session_id: &str, url: &str| {
+        call(
+            &db,
+            &router,
+            json_request(
+                Method::POST,
+                &session_uri,
+                &json!({ "session_id": session_id, "checkout_url": url }).to_string(),
+            ),
+        )
+    };
+
+    // Nothing bound yet.
+    let (status, body) = call(&db, &router, json_request(Method::GET, &session_uri, ""));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({ "order_code": code, "session_id": "", "checkout_url": "", "bound": false, "cancel_locked": false })
+    );
+
+    // Malformed bindings are refused before the database.
+    let (status, body) = bind("pi_123", "https://checkout.stripe.com/c/pay/x");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, body) = bind("cs_test_1", "http://checkout.stripe.com/c/pay/x");
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    // First writer wins ...
+    let url_a = "https://checkout.stripe.com/c/pay/cs_test_A";
+    let (status, body) = bind("cs_test_A", url_a);
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({ "order_code": code, "session_id": "cs_test_A", "checkout_url": url_a, "bound": true, "cancel_locked": false })
+    );
+    // ... and a second (or concurrent) writer gets the stored session back.
+    let (status, body) = bind("cs_test_B", "https://checkout.stripe.com/c/pay/cs_test_B");
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({ "order_code": code, "session_id": "cs_test_A", "checkout_url": url_a, "bound": false, "cancel_locked": false })
+    );
+    let (status, body) = call(&db, &router, json_request(Method::GET, &session_uri, ""));
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap()["session_id"],
+        json!("cs_test_A")
+    );
+
+    // The hosted link is never part of the PUBLIC order payload.
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::GET, &format!("/api/orders/{code}"), ""),
+    );
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        !body.contains("cs_test_A") && !body.contains("checkout.stripe.com"),
+        "{body}"
+    );
+
+    // FPS orders, expired holds and unknown orders never bind.
+    let fps = reserve(&db, &router, RESERVE_SLUG, 1, "fps");
+    let fps_code = fps["order_code"].as_str().expect("order_code").to_string();
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{fps_code}/stripe-session"),
+            &json!({ "session_id": "cs_test_F", "checkout_url": "https://checkout.stripe.com/f" })
+                .to_string(),
+        ),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, NOT_RESERVED_CARD_409);
+
+    let lapsed = reserve(&db, &router, EXPIRY_SLUG, 1, "card");
+    let lapsed_code = lapsed["order_code"]
+        .as_str()
+        .expect("order_code")
+        .to_string();
+    force_expiry(&db, &lapsed_code);
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(
+            Method::POST,
+            &format!("/api/orders/{lapsed_code}/stripe-session"),
+            &json!({ "session_id": "cs_test_L", "checkout_url": "https://checkout.stripe.com/l" })
+                .to_string(),
+        ),
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(body, NOT_RESERVED_CARD_409);
+
+    let (status, body) = call(
+        &db,
+        &router,
+        json_request(Method::GET, "/api/orders/ORD-nope-1/stripe-session", ""),
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(body, ORDER_NOT_FOUND_404);
 }
 
 // ---------------------------------------------------------------------------
@@ -1111,6 +1944,8 @@ fn release_cancels_a_reservation_and_frees_its_units() {
         .to_string();
     assert_eq!(stock(&db, WEBHOOK_SLUG), (5, 2, 0));
 
+    close_card_gate(&db, &router, order_id);
+
     let (status, body) = admin_call(
         &db,
         &router,
@@ -1136,6 +1971,7 @@ fn release_cancels_a_reservation_and_frees_its_units() {
     // A cancelled order cannot be released again: exact 409, no second audit,
     // and the released units stay released (never double-counted).
     let audits = audit_rows(&db).len();
+    close_card_gate(&db, &router, order_id);
     let (status, body) = admin_call(
         &db,
         &router,
@@ -1294,6 +2130,8 @@ fn multi_sku_shopping_cart_reserves_settles_and_releases_all_items_atomically() 
     assert_eq!(stock(&db, "panthella-160-v3-beige"), (1, 1, 0));
     assert_eq!(stock(&db, "ph-2-1-table-chrome"), (1, 1, 0));
 
+    close_card_gate(&db, &router, order2_id);
+
     let (status, rel_body) = admin_call(
         &db,
         &router,
@@ -1326,6 +2164,7 @@ fn reserve_check_and_release(
     let order = reserve(db, router, slug, 1, payment_method);
     assert_money_split(&order, subtotal_cents, fee_cents);
     let id = order["id"].as_i64().expect("id");
+    close_card_gate(db, router, id);
     let (status, body) = admin_call(
         db,
         router,
@@ -1458,6 +2297,7 @@ fn stripe_fee_passthrough_splits_the_total_on_every_surface_and_follows_settings
     clear_setting(&db, "payment.stripe_fee_percent");
 
     // -- (c) expected_total_cents compares the GROSSED total ---------------
+    close_card_gate(&db, &router, card_id);
     let (status, body) = admin_call(
         &db,
         &router,
@@ -1468,6 +2308,7 @@ fn stripe_fee_passthrough_splits_the_total_on_every_surface_and_follows_settings
     );
     assert_eq!(status, StatusCode::OK, "{body}");
     let fps_id = fps["id"].as_i64().expect("id");
+    close_card_gate(&db, &router, fps_id);
     let (status, body) = admin_call(
         &db,
         &router,
@@ -1514,6 +2355,7 @@ fn stripe_fee_passthrough_splits_the_total_on_every_surface_and_follows_settings
     let accepted: Value = serde_json::from_str(&body).expect("accepted reservation must be JSON");
     assert_money_split(&accepted, 161_500, 0);
     let accepted_id = accepted["id"].as_i64().expect("id");
+    close_card_gate(&db, &router, accepted_id);
     let (status, body) = admin_call(
         &db,
         &router,
@@ -1674,6 +2516,7 @@ fn card_checkout_toggle_refuses_card_reservations_without_holding_stock() {
         assert_money_split(&fps, 161_500, 0);
         assert_eq!(stock(&db, RESERVE_SLUG), (2, 1, 0));
         let fps_id = fps["id"].as_i64().expect("id");
+        close_card_gate(&db, &router, fps_id);
         let (status, body) = admin_call(
             &db,
             &router,

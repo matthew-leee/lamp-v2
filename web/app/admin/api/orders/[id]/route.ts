@@ -15,11 +15,61 @@ import {
   type ReceiptOrderLike,
 } from "@/lib/order-email";
 import { isLocale, type Locale } from "@/lib/i18n";
+import {
+  closeCardHoldBeforeRelease,
+  type CardHoldCloseFailure,
+} from "@/lib/card-hold-release";
 
 export const dynamic = "force-dynamic";
 
 /** The admin order list rows carry the id + stored locale on top of receipt fields. */
 type AdminOrderRow = ReceiptOrderLike & { id?: number | string; locale?: string | null };
+
+/** Operator-facing reasons a card hold could not be released safely. */
+const RELEASE_REFUSALS: Record<CardHoldCloseFailure["code"], string> = {
+  not_found: "order not found",
+  not_reserved: "the order is no longer reserved",
+  lock_failed: "could not lock the order against new Stripe sessions — try again",
+  gateway_unavailable:
+    "the Stripe gateway key is not configured, so open payment links cannot be closed — stock NOT released",
+  already_paid:
+    "Stripe reports this order as paid (or a payment is still processing) — stock NOT released; check the Stripe dashboard",
+  stripe_unconfirmed:
+    "Stripe could not confirm every payment link is closed — stock NOT released; try again",
+  mark_closed_failed: "could not record the Stripe confirmation — stock NOT released; try again",
+};
+
+/**
+ * Admin "Release hold" for a reserved CARD order runs the SAME pre-release
+ * protocol as customer cancel (lock -> every Stripe session confirmed closed
+ * -> mark-closed) before the Rust release, which refuses a card hold
+ * without it. Returns a redirect on refusal, `null` when release may go on.
+ */
+async function prepareCardRelease(id: string): Promise<Response | null> {
+  const { ok, data } = await adminFetch("/api/admin/orders");
+  const orders = Array.isArray(data) ? (data as AdminOrderRow[]) : [];
+  if (!ok) {
+    return redirect(
+      `/admin/orders?error=${encodeURIComponent("Could not load the order to release — stock NOT released")}`,
+    );
+  }
+  const order = orders.find((o) => Number(o?.id) === Number(id));
+  // Unknown or non-card / non-reserved orders: the Rust release decides.
+  if (!order || order.payment_method !== "card" || order.status !== "reserved") {
+    return null;
+  }
+  const closed = await closeCardHoldBeforeRelease({
+    apiBase: getApiBaseUrl(),
+    orderCode: order.order_code,
+    env: process.env,
+  });
+  if (closed.ok) return null;
+  return redirect(
+    `/admin/orders?error=${encodeURIComponent(
+      `Release of ${order.order_code} refused: ${RELEASE_REFUSALS[closed.code]}`,
+    )}`,
+  );
+}
 
 function redirect(location: string): Response {
   return new Response(null, { status: 303, headers: { Location: location } });
@@ -133,6 +183,8 @@ export async function POST(
   } else if (action === "fulfil") {
     endpoint = `/api/admin/orders/${id}/fulfil`;
   } else if (action === "release") {
+    const refused = await prepareCardRelease(id);
+    if (refused) return refused;
     endpoint = `/api/admin/orders/${id}/release`;
   } else if (action === "quarantine_return") {
     endpoint = `/api/admin/orders/${id}/quarantine-return`;

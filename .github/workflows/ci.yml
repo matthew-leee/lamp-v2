@@ -65,9 +65,9 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - name: Apply migrations 0001..0007
+      - name: Apply all migrations
         run: |
-          for f in api/migrations/000*.sql; do
+          for f in api/migrations/*.sql; do
             PGPASSWORD=verify-only psql -h 127.0.0.1 -p 55432 -U ci_user -d storefront_verify -v ON_ERROR_STOP=1 -f "$f"
           done
       - name: Start Rust API in background
@@ -80,6 +80,9 @@ jobs:
           ADMIN_PASSWORD: "test-admin-password-fake-0001"
           SESSION_COOKIE_SECURE: "false"
           STRIPE_WEBHOOK_SECRET: "whsec_test_secret_0123456789abcdef"
+          # The published dev secret + flat test payloads are refused unless
+          # explicitly allowed (default OFF; never set in docker-compose.yml).
+          ALLOW_TEST_STRIPE_WEBHOOK: "true"
         run: |
           cargo build --bin lamp-api
           ./target/debug/lamp-api >/tmp/api.log 2>&1 &

@@ -2874,6 +2874,7 @@ mod tests {
         "0011_stripe_fee_passthrough.sql",
         "0012_hero_copy_mohd_aesthetic.sql",
         "0013_product_additional_images.sql",
+        "0014_stripe_checkout_session.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;

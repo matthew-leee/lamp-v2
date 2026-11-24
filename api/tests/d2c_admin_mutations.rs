@@ -2401,3 +2401,102 @@ fn locales_refusal_names_variable_but_never_value() {
 fn locales_env_clean_passes() {
     assert_no_locales_env(|_| None);
 }
+
+// ---------------------------------------------------------------------------
+// Card-hold release gate with NO webhook secret (STRIPE-01 / STOCK-01)
+// ---------------------------------------------------------------------------
+
+/// This binary never arms `STRIPE_WEBHOOK_SECRET`: a missing secret must NOT
+/// open the card-hold release gate. Only explicit test mode could, and this
+/// suite runs with it OFF.
+#[test]
+fn card_hold_release_stays_gated_without_a_webhook_secret() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    assert!(
+        config::stripe_webhook_secret().is_none() && !config::allow_test_stripe_webhook(),
+        "ambient STRIPE_WEBHOOK_SECRET / ALLOW_TEST_STRIPE_WEBHOOK is set (values withheld): \
+         this test pins the no-secret, non-test configuration; unset both"
+    );
+    let db = ScratchDb::new(&url, "release_gate_no_secret");
+    db.apply_migrations();
+    let state = boot_mutations(&db);
+    let cookie = minted_session_cookie(&state);
+    let router = admin_router(state);
+
+    let product_id = first_product_id(&db);
+    let (order_id, reserved_before): (i64, i32) = db.block_on(async {
+        sqlx::query("UPDATE products SET stock_reserved = stock_reserved + 1 WHERE id = $1")
+            .bind(product_id)
+            .execute(db.pool())
+            .await
+            .expect("hold stock");
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO orders (order_code, product_id, product_slug, quantity, \
+                 unit_price_cents, subtotal_cents, payment_fee_cents, total_cents, \
+                 currency, payment_method, status, customer_name, customer_email, expires_at) \
+             SELECT 'ORD-NOSECRET-1', id, slug, 1, 100000, 100000, 0, 100000, 'HKD', 'card', \
+                 'reserved', 'Test', 'test@example.com', now() + interval '1 hour' \
+             FROM products WHERE id = $1 RETURNING id",
+        )
+        .bind(product_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("insert unbound card hold");
+        let reserved: i32 = sqlx::query_scalar("SELECT stock_reserved FROM products WHERE id = $1")
+            .bind(product_id)
+            .fetch_one(db.pool())
+            .await
+            .expect("stock read");
+        (id, reserved)
+    });
+    let release = || {
+        call(
+            &db,
+            &router,
+            &cookie,
+            Method::POST,
+            &format!("/api/admin/orders/{order_id}/release"),
+            "",
+        )
+    };
+
+    // An UNBOUND card hold (no session, no prepared body, not legacy) is
+    // still refused without lock + confirmed gateway close.
+    let (status, body) = release();
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        body,
+        r#"{"error":"card hold must be locked and confirmed closed at stripe before releasing stock"}"#
+    );
+    let (status_now, reserved_now): (String, i32) = db.block_on(async {
+        sqlx::query_as(
+            "SELECT o.status, p.stock_reserved FROM orders o JOIN products p ON p.id = o.product_id \
+             WHERE o.id = $1",
+        )
+        .bind(order_id)
+        .fetch_one(db.pool())
+        .await
+        .expect("state read")
+    });
+    assert_eq!(
+        (status_now.as_str(), reserved_now),
+        ("reserved", reserved_before),
+        "stock untouched"
+    );
+
+    // Once locked AND confirmed closed, the release goes through.
+    db.block_on(async {
+        sqlx::query(
+            "UPDATE orders SET stripe_checkout_cancel_locked = TRUE, \
+                 stripe_checkout_gateway_closed = TRUE WHERE id = $1",
+        )
+        .bind(order_id)
+        .execute(db.pool())
+        .await
+        .expect("mark closed");
+    });
+    let (status, body) = release();
+    assert_eq!(status, StatusCode::OK, "{body}");
+}

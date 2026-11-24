@@ -184,6 +184,19 @@ function buildDeploySteps() {
     "docker compose up -d db",
     "echo '[vps-hook] Waiting for Postgres readiness...'",
     "until docker compose exec -T db sh -c 'pg_isready -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\"' >/dev/null 2>&1; do sleep 1; done",
+    // 1b. Pre-build the new api + web images while the OLD stack still
+    //     serves, so the cutover window below is just stop -> migrate ->
+    //     start (no compile inside the downtime).
+    "echo '[vps-hook] Pre-building the new api and web images...'",
+    "docker compose build api web",
+    // 1c. Stop every writer BEFORE the migrations. 0014's one-time
+    //     `stripe_checkout_legacy_untracked` snapshot flags the card holds
+    //     that exist at that instant; with the old api/web stopped, no new
+    //     untracked hold can be created between that snapshot and the new
+    //     code starting. (Stopped containers keep their filesystem, so the
+    //     uploads copy in step 3 still works.)
+    "echo '[vps-hook] Stopping web and api for the schema cutover...'",
+    "docker compose stop web api",
     // 2. Idempotent schema hardening (G01/G02/G17 — 0008 uses IF NOT EXISTS /
     //    additive columns only): converge an existing production database on
     //    the new schema BEFORE any code that requires it starts.
@@ -224,6 +237,13 @@ function buildDeploySteps() {
     //     to `products` idempotently (`ADD COLUMN IF NOT EXISTS`).
     "echo '[vps-hook] Applying idempotent migration 0013 (product additional images)...'",
     "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0013_product_additional_images.sql",
+    // 2g. One hosted Stripe Checkout Session per card order (0014): adds
+    //     the session binding / creation body / cancel-lock / gateway-closed
+    //     columns idempotently (`ADD COLUMN IF NOT EXISTS`) and, on its FIRST
+    //     run only, flags the card holds already reserved as
+    //     `stripe_checkout_legacy_untracked` (api/web are stopped: step 1c).
+    "echo '[vps-hook] Applying idempotent migration 0014 (stripe checkout session binding)...'",
+    "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0014_stripe_checkout_session.sql",
     // 3. Preserve operator photo uploads (G18): pull whatever the existing
     //    web container has at /app/public/uploads (container filesystem on a
     //    pre-volume deployment, the volume itself otherwise) into a staging
@@ -243,12 +263,12 @@ function buildDeploySteps() {
     "  docker compose run --rm --no-deps -T --user root --entrypoint sh -v /tmp/storefront_v2_uploads_staging:/from:ro web -c 'cp -a /from/. /app/public/uploads/ && chown -R 1000:1000 /app/public/uploads'",
     "fi",
     "rm -rf /tmp/storefront_v2_uploads_staging",
-    // 4. Only now rebuild + restart the full stack (web now serves uploads
-    //    from the volume via /api/uploads/{filename}). Caddy bind-mounts
-    //    ops/Caddyfile, so it must be RESTARTED to pick up routing changes
-    //    — `up -d --build` alone leaves the old config loaded.
-    "echo '[vps-hook] Building and restarting Docker Compose services...'",
-    "docker compose up -d --build",
+    // 4. Only now start the full stack on the images pre-built in step 1b
+    //    (web serves uploads from the volume via /api/uploads/{filename}).
+    //    Caddy bind-mounts ops/Caddyfile, so it must be RESTARTED to pick up
+    //    routing changes — `up -d` alone leaves the old config loaded.
+    "echo '[vps-hook] Starting the new Docker Compose services...'",
+    "docker compose up -d",
     "docker compose restart caddy",
     "docker compose ps",
     "echo '[vps-hook] Deployment complete!'",
@@ -395,6 +415,12 @@ function buildResetDbSql() {
     path.join(repoRoot, "api/migrations/0013_product_additional_images.sql"),
     "utf8",
   );
+  // Stripe Checkout Session binding (0014): idempotent `ADD COLUMN IF NOT
+  // EXISTS` for `orders.stripe_checkout_session_id` / `stripe_checkout_url`.
+  const stripeCheckoutSessionMigration = fs.readFileSync(
+    path.join(repoRoot, "api/migrations/0014_stripe_checkout_session.sql"),
+    "utf8",
+  );
   // One SQL session: every repo-shipped idempotent migration first, then the
   // stock ledger reset itself.
   const sql = [
@@ -403,6 +429,7 @@ function buildResetDbSql() {
     stripeFeeMigration,
     heroCopyMigration,
     additionalImagesMigration,
+    stripeCheckoutSessionMigration,
     "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
     "DELETE FROM products WHERE id > 8;",
     "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-beige';",

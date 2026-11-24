@@ -7,6 +7,7 @@ import {
 } from "@/lib/email-receipt";
 import { buildOrderReceiptEmail, type ReceiptOrderLike } from "@/lib/order-email";
 import { isLocale, type Locale } from "@/lib/i18n";
+import { isProductionRuntime, resolveStripeWebhookSecret } from "@/lib/stripe-checkout";
 
 export const dynamic = "force-dynamic";
 
@@ -14,6 +15,8 @@ export const dynamic = "force-dynamic";
 interface WebhookSettleResponse {
   ok?: boolean;
   idempotent?: boolean;
+  /** A verified event that is not a settlement (refund, failed payment...): nothing changed. */
+  ignored?: boolean;
   status?: string;
   order_code?: string;
   customer_name?: string;
@@ -98,6 +101,14 @@ async function sendPaidReceiptIfPending(
  * the raw request body bytes so HMAC-SHA256 verification succeeds.
  */
 export async function POST(request: Request): Promise<Response> {
+  // Both tiers fail closed: a production web tier without a usable signing
+  // secret refuses the webhook instead of forwarding it.
+  if (isProductionRuntime(process.env) && resolveStripeWebhookSecret(process.env) === null) {
+    return Response.json(
+      { error: "stripe webhook not configured" },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const rawBody = await request.text();
   const signature = request.headers.get("stripe-signature") ?? "";
 
@@ -112,7 +123,8 @@ export async function POST(request: Request): Promise<Response> {
       body: rawBody,
     });
     const data = (await res.json().catch(() => ({}))) as WebhookSettleResponse;
-    if (res.ok) {
+    // An ignored (non-settlement) event changed nothing: no cache purge, no receipt.
+    if (res.ok && !data.ignored) {
       revalidatePath("/", "layout");
       await sendPaidReceiptIfPending(data);
     }

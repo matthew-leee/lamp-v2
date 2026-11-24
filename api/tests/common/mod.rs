@@ -113,6 +113,7 @@ const MIGRATIONS: &[&str] = &[
     "0011_stripe_fee_passthrough.sql",
     "0012_hero_copy_mohd_aesthetic.sql",
     "0013_product_additional_images.sql",
+    "0014_stripe_checkout_session.sql",
 ];
 
 /// Where the migration files live on disk, resolved at compile time so the

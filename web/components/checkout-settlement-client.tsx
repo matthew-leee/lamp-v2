@@ -66,6 +66,13 @@ interface CheckoutSettlementClientProps {
   stripePublishableKey?: string | null;
   stripeRedirectConfigured?: boolean;
   /**
+   * `false` in every production runtime (and whenever a real Stripe key is
+   * set): the local test-card form must never be offered as a way to pay.
+   * Without a Stripe key in production the buyer is told card checkout is
+   * unavailable instead of being shown a fake card form.
+   */
+  allowSimulatedCard?: boolean;
+  /**
    * CARD-TOGGLE-01: `false` means the operator has greyed Card (Stripe) out.
    * A card hold created BEFORE the switch was flipped must say so plainly and
    * refuse further card settlement attempts instead of failing at the gateway.
@@ -104,6 +111,7 @@ export default function CheckoutSettlementClient({
   fpsQrUrl = null,
   stripePublishableKey = null,
   stripeRedirectConfigured = false,
+  allowSimulatedCard = true,
   cardEnabled = true,
   returnSessionId = null,
 }: CheckoutSettlementClientProps) {
@@ -283,14 +291,19 @@ export default function CheckoutSettlementClient({
       const data = (await res.json().catch(() => ({}))) as {
         checkout_url?: string;
         error?: string;
+        reason?: string;
       };
       if (!res.ok || !data.checkout_url) {
         setPaymentError(
           data.error ??
             (lang === "zh-HK"
-              ? "未能建立 Stripe 結帳頁面，請使用下方信用卡表格。"
-              : "Could not open hosted Stripe Checkout. Please use the card form below."),
+              ? "未能開啟 Stripe 結帳頁面，請稍後再試，或聯絡我們的禮賓團隊協助。"
+              : "Could not open Stripe Checkout. Please try again shortly, or contact our concierge for help."),
         );
+        // The order was already paid on Stripe: show its settled state.
+        if (data.reason === "already_paid") {
+          await reloadOrder();
+        }
         return;
       }
       window.location.href = data.checkout_url;
@@ -397,11 +410,38 @@ export default function CheckoutSettlementClient({
     try {
       const res = await fetch(
         `/api/orders/${encodeURIComponent(order.order_code)}/cancel`,
-        { method: "POST" },
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ locale: lang }),
+        },
       );
       if (res.ok) {
+        setPaymentError(null);
+        await reloadOrder();
+        return;
+      }
+      // The hold is unchanged: say why instead of failing silently.
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        code?: string;
+      };
+      setPaymentError(
+        data.error ??
+          (lang === "zh-HK"
+            ? "未能取消留貨，請稍後再試。"
+            : "Could not cancel the hold. Please try again."),
+      );
+      // Paid on Stripe meanwhile (or no longer reserved): show the real state.
+      if (data.code === "already_paid" || res.status === 409) {
         await reloadOrder();
       }
+    } catch {
+      setPaymentError(
+        lang === "zh-HK"
+          ? "未能取消留貨，請稍後再試。"
+          : "Could not cancel the hold. Please try again.",
+      );
     } finally {
       setCancelling(false);
     }
@@ -785,6 +825,28 @@ export default function CheckoutSettlementClient({
                           : "Open Stripe Checkout →"}
                       </button>
                     </div>
+                  </div>
+                ) : !allowSimulatedCard ? (
+                  <div
+                    role="alert"
+                    className="border-l-4 border-[var(--color-error)] bg-[var(--surface-elevated)] p-4 text-xs leading-relaxed text-[var(--text-primary)]"
+                  >
+                    <p className="font-medium">
+                      {lang === "zh-HK"
+                        ? "信用卡結帳暫時未能使用"
+                        : "Card checkout is temporarily unavailable"}
+                    </p>
+                    <p className="mt-1 text-[var(--text-secondary)]">
+                      {lang === "zh-HK"
+                        ? "此訂單未有扣款。請於下方取消留貨，再以香港轉數快 (FPS) 重新下單，或聯絡我們的禮賓團隊協助。"
+                        : "You have not been charged. Please cancel this hold below and order again with HK FPS, or contact our concierge for help."}
+                    </p>
+                    <Link
+                      href={`/${lang}/contact`}
+                      className="mt-3 inline-flex min-h-11 items-center underline underline-offset-4 text-[var(--text-primary)]"
+                    >
+                      {lang === "zh-HK" ? "聯絡我們 →" : "Contact concierge →"}
+                    </Link>
                   </div>
                 ) : (
                 <form onSubmit={handleCardPayment} className="space-y-5">
