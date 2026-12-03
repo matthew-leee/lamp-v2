@@ -278,7 +278,11 @@ test("G-05: storefront metadata lines and PDP spec rows are localised", () => {
 // ---------------------------------------------------------------------------
 test("G-06: the Hero rotates the data-derived order, not raw database order", () => {
   const home = readSource("components/exhibition-home-client.tsx");
-  assert.match(home, /orderHeroSlides\(products\)/);
+  assert.match(
+    home,
+    /orderHeroSlides\(selectHeroProducts\(products\)\)/,
+    "the Hero rotates the in-stock-scoped, data-derived order",
+  );
   assert.match(
     home,
     /const activeHeroProduct = heroSlides\[heroIndex\] \?\? heroSlides\[0\]/,
@@ -289,9 +293,10 @@ test("G-06: the Hero rotates the data-derived order, not raw database order", ()
     /const heroCount = heroSlides\.length/,
     "rotation bounds must use the ordered list length",
   );
-  // Galleries keep operator order (no re-sorting of the lineup data).
-  assert.match(home, /const phProducts = products\.filter/);
-  assert.match(home, /const panthellaProducts = products\.filter/);
+  // Galleries keep operator order (no re-sorting of the lineup data): the
+  // grouping partition preserves database order inside each gallery.
+  assert.match(home, /partitionHomepageGalleries\(products\)/);
+  assert.match(home, /panthellaProducts/);
 });
 
 test("G-06: contained photos get a matte so a dark cut-out reads as a framed print", () => {

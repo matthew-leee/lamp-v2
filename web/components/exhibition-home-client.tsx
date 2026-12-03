@@ -32,6 +32,12 @@ import {
   resolveHeroTrackIndex,
 } from "@/lib/hero-order";
 import {
+  partitionHomepageGalleries,
+  resolveActiveCardProduct,
+  selectHeroProducts,
+  type GalleryCardGroup,
+} from "@/lib/catalogue-grouping";
+import {
   htmlLang,
   resolveBilingualSiteCopy,
   resolveLocaleSiteCopy,
@@ -146,7 +152,10 @@ export default function ExhibitionHomeClient({
   // lead, so the Daylight 5500K stage opens on a lamp photographed in a bright
   // room rather than on a dark studio cut-out. The galleries below keep the
   // operator's database order untouched.
-  const heroSlides = useMemo(() => orderHeroSlides(products), [products]);
+  const heroSlides = useMemo(
+    () => orderHeroSlides(selectHeroProducts(products)),
+    [products],
+  );
   const heroCount = heroSlides.length;
 
   // The filmstrip is ONE flex track: all slides sit side by side and the track
@@ -323,20 +332,16 @@ export default function ExhibitionHomeClient({
     [],
   );
 
-  const phProducts = products.filter((p) => p.family.trim() === "ph-table");
-  const panthellaProducts = products.filter(
-    (p) => p.family.trim() === "panthella-160-portable",
-  );
-  // DROP-01: any 3rd family an operator creates must still surface on the
-  // homepage — rendered as its own GALLERY III lineup row below the two
-  // curated lineups.
-  const otherProducts = products.filter((p) => {
-    const family = p.family.trim();
-    return family !== "ph-table" && family !== "panthella-160-portable";
-  });
-  const otherFamilies = Array.from(
-    new Set(otherProducts.map((p) => p.family.trim())),
-  );
+  // Option 1A: zero-DB-migration colour-variant grouping — flagship
+  // ph-table cards stay standalone, panthella pieces stay individual, and
+  // every other family (plus extended ph-table models) renders one card
+  // per model with a colour-dot / "From" price preview.
+  const {
+    phFlagshipCards,
+    phExtendedTableCards,
+    panthellaProducts,
+    otherFamilyGalleries,
+  } = partitionHomepageGalleries(products);
 
   const displayBrand = resolveBrandWordmark(brandName, brandNameNative, lang);
   const logoUrl =
@@ -386,7 +391,8 @@ export default function ExhibitionHomeClient({
 
   const isProductSoldOut = (product: CatalogueProduct): boolean => {
     const stockInfo = stockMap?.[product.slug];
-    return stockInfo !== undefined && stockInfo.available <= 0;
+    if (stockInfo === undefined) return product.units_in_drop <= 0;
+    return stockInfo.available <= 0;
   };
 
   // GALLERY I & III: full architectural plinth card.
@@ -394,15 +400,36 @@ export default function ExhibitionHomeClient({
   // row (stage, meta, title, stock, price+CTAs) aligns horizontally across
   // sibling cards without magic `min-h-[...]` heights. The span must equal the
   // card's DIRECT children count — five here.
-  const renderPlinthCard = (product: CatalogueProduct) => {
+  const renderPlinthCard = (card: GalleryCardGroup<CatalogueProduct>) => {
+    const product = card.representative;
     const pCopy = product.content[lang] ?? {};
-    const title = formatProductTitle(
-      product.model,
-      pCopy.model_alt,
-      pCopy.colourway,
-      lang,
-    );
-    const soldOut = isProductSoldOut(product);
+    const isGroupedMulti =
+      !card.isFlagshipStandalone && card.variants.length > 1;
+    const title = isGroupedMulti
+      ? formatProductTitle(
+          product.model,
+          pCopy.model_alt,
+          undefined,
+          lang,
+        )
+      : formatProductTitle(
+          product.model,
+          pCopy.model_alt,
+          pCopy.colourway,
+          lang,
+        );
+    const activeProduct = resolveActiveCardProduct(card, isProductSoldOut);
+    const soldOut = isGroupedMulti ? card.variants.every((v) => isProductSoldOut(v)) : isProductSoldOut(activeProduct);
+    const showFromPrice = isGroupedMulti && card.hasDistinctPrices;
+    const priceLabel = showFromPrice
+      ? lang === "zh-HK"
+        ? `${formatMoney(card.minPriceCents, currency)} 起`
+        : `From ${formatMoney(card.minPriceCents, currency)}`
+      : formatMoney(product.price_cents, currency);
+    const finishesLabel =
+      lang === "zh-HK"
+        ? `${card.variants.length} 款色調`
+        : `${card.variants.length} finishes`;
     return (
       <article
         key={product.slug}
@@ -444,19 +471,44 @@ export default function ExhibitionHomeClient({
           </Link>
         </h3>
 
-        <div className="self-end">{stockLine(product)}</div>
+        <div className="self-end">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {stockLine(activeProduct)}
+            {card.variants.length > 1 && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)]">
+                <span
+                  className="inline-flex items-center gap-1"
+                  aria-hidden="true"
+                >
+                  {card.variants.slice(0, 5).map((variant) => (
+                    <span
+                      key={variant.slug}
+                      className="inline-block size-2.5 rounded-full border border-black/10"
+                      style={{
+                        backgroundColor: `hsl(${variant.art_hue} 55% 58%)`,
+                      }}
+                    />
+                  ))}
+                  {card.variants.length > 5 && (
+                    <span>+{card.variants.length - 5}</span>
+                  )}
+                </span>
+                <span>{finishesLabel}</span>
+              </span>
+            )}
+          </div>
+        </div>
 
         {/* Aligned bottom bar: price + actions */}
         <div className="@container self-end border-t border-[var(--border-hairline)] pt-4">
           <p className="tabular-nums font-sans text-2xl font-semibold text-[var(--text-primary)]">
-            {formatMoney(product.price_cents, currency)}
+            {priceLabel}
           </p>
-
           <div className="mt-3 grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
             <button
               type="button"
               disabled={soldOut}
-              onClick={() => addToBag(product.slug, 1, true)}
+              onClick={() => addToBag(activeProduct.slug, 1, true)}
               className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2.5 py-2.5 text-xs font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
             >
               {soldOut ? t(ui.stockSoldOut, lang) : t(ui.addToBag, lang)}
@@ -472,6 +524,8 @@ export default function ExhibitionHomeClient({
       </article>
     );
   };
+
+  const renderGroupedPlinthCard = renderPlinthCard;
 
   // GALLERY II: compact 5-colourway portable card.
   // Uses CSS subgrid (`row-span-4 grid grid-rows-subgrid`) so colourway titles,
@@ -782,7 +836,7 @@ export default function ExhibitionHomeClient({
           catalogue grid, no edition matrix, no competitor price comparisons). */}
       <section id="collection" className="mt-10 space-y-12">
         {/* GALLERY I — Flagship PH Table Series (3-column subgrid plinths) */}
-        {phProducts.length > 0 && (
+        {phFlagshipCards.length > 0 && (
           <div>
             <p className="mb-3 text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
               {resolveLocaleSiteCopy(
@@ -793,7 +847,7 @@ export default function ExhibitionHomeClient({
               )}
             </p>
             <div className="grid gap-x-6 gap-y-2.5 lg:grid-cols-3">
-              {phProducts.map(renderPlinthCard)}
+              {phFlagshipCards.map(renderPlinthCard)}
             </div>
           </div>
         )}
@@ -817,11 +871,23 @@ export default function ExhibitionHomeClient({
           </div>
         )}
 
+        {/* Extended PH Table collection — zero-stock ph-table models that
+            did not fold into a flagship card (one card per model). */}
+        {phExtendedTableCards.length > 0 && (
+          <div>
+            <p className="mb-3 text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
+              {lang === "zh-HK"
+                ? "第三展區 · PH 檯燈延伸系列"
+                : "GALLERY III · PH TABLE COLLECTION"}
+            </p>
+            <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {phExtendedTableCards.map(renderGroupedPlinthCard)}
+            </div>
+          </div>
+        )}
+
         {/* GALLERY III — any additional operator-created family stays visible */}
-        {otherFamilies.map((family) => {
-          const familyProducts = otherProducts.filter(
-            (p) => p.family.trim() === family,
-          );
+        {otherFamilyGalleries.map(({ family, cards }) => {
           const prettyFamily = family.replace(/[-_]+/g, " ").trim();
           const heading =
             prettyFamily === ""
@@ -836,8 +902,8 @@ export default function ExhibitionHomeClient({
               <p className="mb-3 text-[11px] font-semibold tracking-[0.2em] uppercase text-[var(--color-glow)]">
                 {heading}
               </p>
-              <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                {familyProducts.map(renderPlinthCard)}
+              <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {cards.map(renderGroupedPlinthCard)}
               </div>
             </div>
           );

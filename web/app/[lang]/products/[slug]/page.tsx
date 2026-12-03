@@ -4,6 +4,7 @@ import { loadStorefrontData, readSiteCopy } from "@/lib/api";
 import { formatProductTitle, sanitizeMetadataCopy } from "@/lib/format";
 import { isLocale, t, ui, type Locale } from "@/lib/i18n";
 import ProductStoryClient from "@/components/product-story-client";
+import { resolveProductSiblings } from "@/lib/catalogue-grouping";
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -100,12 +101,7 @@ export default async function ProductStoryPage({
     notFound();
   }
 
-  // Group siblings by family (if non-empty) or by model
-  const siblings = catalogue.products.filter((p) =>
-    product.family.trim() !== ""
-      ? p.family.trim() === product.family.trim()
-      : p.model === product.model,
-  );
+  const siblings = resolveProductSiblings(product, catalogue.products);
 
   // LANG-01: strictly locale-specific copy — `zh-HK` never falls back to
   // English product copy.

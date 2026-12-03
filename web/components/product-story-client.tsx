@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
 import LampStage from "./lamp-stage";
 import type { CatalogueProduct } from "@/lib/api";
+import { normalizeModelKey } from "@/lib/catalogue-grouping";
 import {
   buildWhatsAppUrl,
   computeStripeFeeCents,
@@ -151,8 +152,12 @@ export default function ProductStoryClient({
 
   // PDP-01: distinct lamp models (PH 2/1, PH 3/2, PH 1/1 Piano) are NOT
   // colourways of one another — only render colour swatches for true
-  // multi-colourway families (e.g. Panthella 160).
-  const allSameModel = siblings.every((sib) => sib.model === product.model);
+  // multi-colourway families (e.g. Panthella 160). Match the grouping helper's
+  // normalised model key so case/whitespace differences stay aligned.
+  const productModelKey = normalizeModelKey(product.model);
+  const allSameModel = siblings.every(
+    (sib) => normalizeModelKey(sib.model) === productModelKey,
+  );
 
   // G01 recovery: a lost response on the LAST unit leaves the shopper's own
   // unpaid hold showing "sold out" while their pay attempt is still
