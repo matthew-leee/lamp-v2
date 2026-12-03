@@ -29,3 +29,6 @@ artifacts/
 .DS_Store
 *.log
 *.tsbuildinfo
+
+# Mohd PH bulk-upload CSVs (local working copies; upload via admin console, then delete).
+mohd-ph-products-*.csv
