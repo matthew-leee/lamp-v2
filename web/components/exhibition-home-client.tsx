@@ -375,7 +375,7 @@ export default function ExhibitionHomeClient({
               ? "animate-pulse bg-[var(--color-glow)]"
               : avail > 0
                 ? "bg-[var(--color-glow)]"
-                : "bg-[var(--color-error)]"
+                : "border border-[var(--color-glow-ember)] bg-[var(--color-linen)]"
           }`}
         />
         <span>
@@ -383,7 +383,7 @@ export default function ExhibitionHomeClient({
             ? t(ui.stockLoading, lang)
             : avail > 0
               ? t(ui.stockAvailable(avail), lang)
-              : t(ui.stockSoldOut, lang)}
+              : t(ui.stockReservation, lang)}
         </span>
       </span>
     );
@@ -505,14 +505,22 @@ export default function ExhibitionHomeClient({
             {priceLabel}
           </p>
           <div className="mt-3 grid grid-cols-1 gap-2 @[15rem]:grid-cols-2">
-            <button
-              type="button"
-              disabled={soldOut}
-              onClick={() => addToBag(activeProduct.slug, 1, true)}
-              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2.5 py-2.5 text-xs font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              {soldOut ? t(ui.stockSoldOut, lang) : t(ui.addToBag, lang)}
-            </button>
+            {soldOut ? (
+              <Link
+                href={`/${lang}/reserve/${activeProduct.slug}`}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2.5 py-2.5 text-xs font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
+              >
+                <IntrinsicBilingualSpan text={ui.reserveCta} lang={lang} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => addToBag(activeProduct.slug, 1, true)}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2.5 py-2.5 text-xs font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                {t(ui.addToBag, lang)}
+              </button>
+            )}
             <Link
               href={`/${lang}/products/${product.slug}`}
               className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-hairline)] px-2.5 py-2.5 text-xs tracking-[0.12em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
@@ -595,14 +603,22 @@ export default function ExhibitionHomeClient({
               full-width buttons instead of squeezing two labels into ~96px.
               The subgrid rows and the container itself are unchanged. */}
           <div className="mt-2.5 grid grid-cols-1 gap-1.5 @[15rem]:grid-cols-2">
-            <button
-              type="button"
-              disabled={soldOut}
-              onClick={() => addToBag(product.slug, 1, true)}
-              className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              {soldOut ? t(ui.stockSoldOut, lang) : t(ui.addToBag, lang)}
-            </button>
+            {soldOut ? (
+              <Link
+                href={`/${lang}/reserve/${product.slug}`}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
+              >
+                <IntrinsicBilingualSpan text={ui.reserveCta} lang={lang} />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => addToBag(product.slug, 1, true)}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                {t(ui.addToBag, lang)}
+              </button>
+            )}
             <Link
               href={`/${lang}/products/${product.slug}`}
               className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-hairline)] bg-[var(--surface-card)] px-2 py-2 text-[11px] font-medium tracking-[0.04em] uppercase text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
@@ -818,15 +834,24 @@ export default function ExhibitionHomeClient({
             </p>
 
             <div>
-              <a
-                href="#collection"
-                className="inline-flex min-h-12 items-center justify-center bg-[var(--text-primary)] px-8 py-3.5 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 lg:min-h-[3.5rem] lg:px-9"
-              >
-                <IntrinsicBilingualSpan
-                  text={resolveBilingualSiteCopy(siteContent, "hero.cta", ui.heroCta)}
-                  lang={lang}
-                />
-              </a>
+              {activeHeroProduct && isProductSoldOut(activeHeroProduct) ? (
+                <Link
+                  href={`/${lang}/reserve/${activeHeroProduct.slug}`}
+                  className="inline-flex min-h-12 items-center justify-center bg-[var(--text-primary)] px-8 py-3.5 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 lg:min-h-[3.5rem] lg:px-9"
+                >
+                  <IntrinsicBilingualSpan text={ui.reserveCta} lang={lang} />
+                </Link>
+              ) : (
+                <a
+                  href="#collection"
+                  className="inline-flex min-h-12 items-center justify-center bg-[var(--text-primary)] px-8 py-3.5 text-xs font-medium tracking-[0.18em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 lg:min-h-[3.5rem] lg:px-9"
+                >
+                  <IntrinsicBilingualSpan
+                    text={resolveBilingualSiteCopy(siteContent, "hero.cta", ui.heroCta)}
+                    lang={lang}
+                  />
+                </a>
+              )}
             </div>
           </div>
         </section>

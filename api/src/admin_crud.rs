@@ -566,6 +566,18 @@ fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
         "payment.card_enabled" => {
             Err("payment.card_enabled must be true or false (or empty to disable)")
         }
+        // The operator contact email (used by the zero-stock reservation
+        // flow notifications): empty/whitespace is the explicit OFF state
+        // (no operator notifications); a non-empty value must be a real
+        // address or the operator would be notified at a dead mailbox.
+        "contact.email" if value.trim().is_empty() => Ok(()),
+        "contact.email" => {
+            if crate::orders::is_valid_email(value) {
+                Ok(())
+            } else {
+                Err("contact.email must be a valid email address")
+            }
+        }
         _ => Ok(()),
     }
 }
@@ -1324,6 +1336,16 @@ pub(crate) async fn cascade_product_slug(
         .await?;
     sqlx::query(
         "UPDATE order_items SET product_slug = $1 \
+         WHERE product_id = $2 AND product_slug <> $1",
+    )
+    .bind(new_slug)
+    .bind(product_id)
+    .execute(&mut **tx)
+    .await?;
+    // Zero-stock reservation inquiries (0015) snapshot the slug as well: a
+    // rename must not orphan the inquiry the customer already holds.
+    sqlx::query(
+        "UPDATE reservation_requests SET product_slug = $1 \
          WHERE product_id = $2 AND product_slug <> $1",
     )
     .bind(new_slug)

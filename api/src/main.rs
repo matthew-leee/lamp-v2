@@ -43,7 +43,7 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use lamp_api::{
-    admin, admin_crud, catalogue, config, content, csv_sync, orders,
+    admin, admin_crud, catalogue, config, content, csv_sync, orders, reservations,
     state::{self, AppState},
 };
 use serde::Serialize;
@@ -177,6 +177,14 @@ fn app(state: AppState) -> Router {
             "/orders/{id}/quarantine-return",
             post(orders::quarantine_return_order),
         )
+        // Zero-stock reservation triage console (0015): the queue + per-row
+        // status/notes update, behind the same require_admin + CSRF as the
+        // rest of the console.
+        .route("/reservations", get(reservations::list_admin_reservations))
+        .route(
+            "/reservations/{id}",
+            patch(reservations::update_admin_reservation),
+        )
         .route("/audit-log", get(admin_crud::list_audit_log))
         // 1-Click Excel/CSV Bulk Sync (DATA-01): UTF-8 BOM export, dry-run
         // preview and atomic commit for the catalogue and the bilingual site
@@ -255,6 +263,18 @@ fn app(state: AppState) -> Router {
             "/api/orders/stripe-readiness",
             post(orders::stripe_readiness),
         )
+        // Zero-stock reservation flow (0015): the public inquiry endpoint and
+        // the server-side delivery ledger are PUBLIC (no session), like
+        // submit-fps/cancel — the customer has none, and the ledger call
+        // comes from our own web tier route.
+        .route(
+            "/api/reservations",
+            post(reservations::create_reservation_request),
+        )
+        .route(
+            "/api/reservations/{code}/notification",
+            post(reservations::record_reservation_notification),
+        )
         .route("/api/webhooks/stripe", post(orders::stripe_webhook))
         .route("/api/admin/login", post(admin::login))
         .nest("/api/admin", admin_protected)
@@ -317,6 +337,9 @@ async fn main() -> anyhow::Result<()> {
     // was applied — a requested-but-FAILED rotation keeps login disabled
     // until a good boot (fail closed against the stale credential).
     let admin_ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    // Per-IP sliding-window limiter for POST /api/reservations (0015).
+    let reservation_rate_limiter =
+        std::sync::Arc::new(std::sync::Mutex::new(reservations::IpRateLimiter::new()));
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     let listener = tokio::net::TcpListener::bind(addr)
@@ -345,6 +368,7 @@ async fn main() -> anyhow::Result<()> {
         session_key,
         login_gate,
         admin_ready,
+        reservation_rate_limiter,
     });
     info!("listening on {addr}");
     axum::serve(listener, app).await.context("server error")?;
@@ -374,6 +398,9 @@ mod tests {
                 admin::LOGIN_MAX_CONCURRENT,
             )),
             admin_ready: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            reservation_rate_limiter: std::sync::Arc::new(std::sync::Mutex::new(
+                reservations::IpRateLimiter::new(),
+            )),
         }
     }
 
@@ -1834,5 +1861,221 @@ mod tests {
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
         let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
         assert_eq!(String::from_utf8(bytes.to_vec()).unwrap(), DB_GATE);
+    }
+
+    #[tokio::test]
+    async fn reservations_create_validates_before_db_gate() {
+        // POST /api/reservations wiring pin: malformed JSON + contactless
+        // inquiries are 400 before any DB work, a valid inquiry stops at the
+        // DB gate (pool: None), and the honeypot answer stays a 201 even
+        // without a pool (no DB write, no rate-limit quota burned).
+        let app = app(test_state(None, None));
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations")
+                    .header("content-type", "application/json")
+                    .body(Body::from("not json".to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            "{\"error\":\"invalid JSON body\"}"
+        );
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"product_slug":"ph-5","customer_name":"Ada"}"#.to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            "{\"error\":\"please provide an email address or phone/WhatsApp number\"}"
+        );
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"product_slug":"ph-5","customer_name":"Ada","customer_email":"ada@example.com"}"#
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(String::from_utf8(bytes.to_vec()).unwrap(), DB_GATE);
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        r#"{"product_slug":"ph-5","customer_name":"Ada","customer_email":"ada@example.com","website":"spam"}"#
+                            .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let bytes = to_bytes(response.into_body(), 8192).await.unwrap();
+        let body: serde_json::Value =
+            serde_json::from_slice(&bytes).expect("honeypot body must be JSON");
+        assert_eq!(body["honeypot"], true);
+        assert_eq!(body["request_code"], "RSV-000000");
+        assert_eq!(body["id"], 0);
+    }
+
+    #[tokio::test]
+    async fn reservations_notification_validates_before_db_gate() {
+        // POST /api/reservations/{code}/notification wiring pin: malformed
+        // JSON is 400 before any DB work, a valid report stops at the DB
+        // gate (pool: None).
+        let app = app(test_state(None, None));
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations/RSV-000001/notification")
+                    .header("content-type", "application/json")
+                    .body(Body::from("not json".to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            "{\"error\":\"invalid JSON body\"}"
+        );
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/api/reservations/RSV-000001/notification")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"operator_notified":true}"#.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(String::from_utf8(bytes.to_vec()).unwrap(), DB_GATE);
+    }
+
+    #[tokio::test]
+    async fn admin_reservations_validate_before_db_gate() {
+        // GET /api/admin/reservations + PATCH /api/admin/reservations/{id}
+        // behind require_admin + CSRF: unauthenticated callers are 401, and
+        // invalid filters/patches are 400 before any DB work (pool: None).
+        let unauthed = app(test_state(None, Some(test_session_key())));
+        let response = unauthed
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/admin/reservations")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert_eq!(
+            String::from_utf8(bytes.to_vec()).unwrap(),
+            "{\"error\":\"not authenticated\"}"
+        );
+
+        let response = unauthed
+            .oneshot(
+                Request::builder()
+                    .method("PATCH")
+                    .uri("/api/admin/reservations/1")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"status":"new"}"#.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+
+        // Authenticated: an unknown status filter is 400 before the DB.
+        crud_expect(
+            crud_request("GET", "/api/admin/reservations?status=bogus", ""),
+            StatusCode::BAD_REQUEST,
+            "{\"error\":\"status must be one of new, contacted, quoted, converted, closed\"}",
+        )
+        .await;
+        // A valid list with no pool stops at the DB gate.
+        crud_expect(
+            crud_request("GET", "/api/admin/reservations", ""),
+            StatusCode::SERVICE_UNAVAILABLE,
+            DB_GATE,
+        )
+        .await;
+        // PATCH field validation before the DB (same pool-less proof).
+        crud_expect(
+            crud_request("PATCH", "/api/admin/reservations/0", r#"{"status":"new"}"#),
+            StatusCode::BAD_REQUEST,
+            "{\"error\":\"invalid reservation id\"}",
+        )
+        .await;
+        crud_expect(
+            crud_request("PATCH", "/api/admin/reservations/1", "{}"),
+            StatusCode::BAD_REQUEST,
+            "{\"error\":\"no fields to update\"}",
+        )
+        .await;
+        crud_expect(
+            crud_request(
+                "PATCH",
+                "/api/admin/reservations/1",
+                r#"{"status":"bogus"}"#,
+            ),
+            StatusCode::BAD_REQUEST,
+            "{\"error\":\"status must be one of new, contacted, quoted, converted, closed\"}",
+        )
+        .await;
+        // A valid patch passes validation and stops at the DB gate.
+        crud_expect(
+            crud_request(
+                "PATCH",
+                "/api/admin/reservations/1",
+                r#"{"status":"contacted"}"#,
+            ),
+            StatusCode::SERVICE_UNAVAILABLE,
+            DB_GATE,
+        )
+        .await;
     }
 }

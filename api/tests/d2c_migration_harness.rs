@@ -50,6 +50,7 @@ const EXPECTED_TABLES: &[&str] = &[
     "product_content",
     "products",
     "reference_prices",
+    "reservation_requests",
     "revoked_admin_sessions",
     "settings",
     "site_content",
@@ -65,15 +66,17 @@ const NO_REFERENCE_PRICE_SLUG: &str = "ph-1-1-piano-table-limited";
 const EDIT_MARKER: &str = "ADMIN-EDIT-MARKER-9c2f";
 
 /// Row counts of the opening drop (the 0003 + 0005 seed contract), covering
-/// ALL 12 tables so a fresh apply AND every seed replay check the complete
-/// state. The six always-empty tables are counted alongside the seeded ones
+/// ALL 13 tables so a fresh apply AND every seed replay check the complete
+/// state. The seven always-empty tables are counted alongside the seeded ones
 /// — a non-zero count there is a regression even though they are "not part of
 /// the seed": `settings` is CONFIG-01 (overrides table, never seeded),
 /// `audit_log` is written only by the D2 admin console, `admin_users` holds
 /// no seeded secrets (the server upserts the first admin from env at boot),
 /// `orders`/`payment_events` are runtime money-path rows (0006: created only
-/// by real reservations and verified gateway events), and
-/// `revoked_admin_sessions` is written only by admin logout (0008).
+/// by real reservations and verified gateway events),
+/// `revoked_admin_sessions` is written only by admin logout (0008), and
+/// `reservation_requests` is written only by real zero-stock inquiries
+/// (0015).
 /// `site_content` is 36 rows after 0003 plus the 6 atmosphere rows
 /// (dayLabel / nightLabel / caption x 2 locales) that 0005 adds = 42, plus
 /// the 18 configurable storefront/checkout UI copy keys x 2 locales that 0010
@@ -93,6 +96,7 @@ struct SeedCounts {
     order_items: i64,
     payment_events: i64,
     revoked_admin_sessions: i64,
+    reservation_requests: i64,
 }
 
 impl SeedCounts {
@@ -111,6 +115,7 @@ impl SeedCounts {
             order_items: count(db, "order_items"),
             payment_events: count(db, "payment_events"),
             revoked_admin_sessions: count(db, "revoked_admin_sessions"),
+            reservation_requests: count(db, "reservation_requests"),
         }
     }
 
@@ -156,6 +161,12 @@ impl SeedCounts {
             self.revoked_admin_sessions, 0,
             "revoked_admin_sessions must stay empty after {phase} (session \
              revocation ledger: written only by admin logout)"
+        );
+        assert_eq!(
+            self.reservation_requests, 0,
+            "reservation_requests must stay empty after {phase} (runtime \
+             zero-stock inquiries: created only by real POST /api/reservations, \
+             never by the seed)"
         );
     }
 }
@@ -1212,4 +1223,33 @@ fn hero_copy_refresh_is_idempotent_and_never_clobbers_operator_copy() {
 
     // …and the untouched rows still verify against the pre-run row counts.
     rows_before.assert_opening_drop("0012 operator-preservation");
+}
+
+/// 0015 replay safety: the deploy hook re-applies `0015_reservation_requests`
+/// on EVERY deployment (scripts/vps.mjs), so replaying it must be a no-op —
+/// the sequence, table, CHECK constraints and both indexes are all
+/// `IF NOT EXISTS`, and no row is ever written by the migration itself.
+#[test]
+fn reservation_requests_migration_is_idempotent() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "reservation_requests");
+    db.apply_migrations();
+
+    assert_eq!(
+        count(&db, "reservation_requests"),
+        0,
+        "0015 must never seed a reservation request"
+    );
+
+    for replay in 1..=2 {
+        db.apply_migration_file("0015_reservation_requests.sql");
+        SeedCounts::read(&db).assert_opening_drop(&format!("0015 replay #{replay}"));
+        assert_eq!(
+            count(&db, "reservation_requests"),
+            0,
+            "replaying 0015 must write no rows (replay #{replay})"
+        );
+    }
 }

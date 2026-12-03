@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { requireAdmin } from "@/lib/admin-auth";
+import { adminFetch, requireAdmin } from "@/lib/admin-auth";
 import { loadStorefrontData } from "@/lib/api";
 import DevAgentation from "@/components/dev-agentation";
 
@@ -18,6 +18,17 @@ export default async function AdminAuthedLayout({
     brandName = config.brandName;
   } catch {
     // ignore
+  }
+
+  let newReservationCount = 0;
+  try {
+    const { ok, data } = await adminFetch("/api/admin/reservations");
+    if (ok && data && typeof data === "object" && !Array.isArray(data)) {
+      const raw = (data as { new_count?: unknown }).new_count;
+      if (typeof raw === "number" && Number.isFinite(raw)) newReservationCount = raw;
+    }
+  } catch {
+    // Reservations badge is best-effort; never block the studio shell.
   }
 
   return (
@@ -49,6 +60,20 @@ export default async function AdminAuthedLayout({
                 className="hover:text-[var(--text-primary)]"
               >
                 Orders & Quarantine
+              </Link>
+              <Link
+                href="/admin/reservations"
+                className="hover:text-[var(--text-primary)]"
+              >
+                Reservations
+                {newReservationCount > 0 && (
+                  <span
+                    aria-label={`${newReservationCount} new reservation requests`}
+                    className="ml-1.5 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-[var(--color-glow)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--text-on-glow)]"
+                  >
+                    {newReservationCount}
+                  </span>
+                )}
               </Link>
               <Link
                 href="/admin/site-content"

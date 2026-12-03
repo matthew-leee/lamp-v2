@@ -302,16 +302,23 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                           {formatMoney(prod.price_cents, currency)}
                         </p>
                       </div>
-                      <button
-                        type="button"
-                        disabled={avail <= 0}
-                        onClick={() => addToBag(prod.slug, 1, false)}
-                        className="min-h-11 self-end w-full border border-[var(--border-hairline)] py-1.5 text-[11px] tracking-[0.14em] uppercase transition-colors hover:border-[var(--color-glow)] disabled:opacity-40"
-                      >
-                        {avail > 0
-                          ? t(ui.addToBag, lang)
-                          : t(ui.stockSoldOut, lang)}
-                      </button>
+                      {avail <= 0 ? (
+                        <Link
+                          href={`/${lang}/reserve/${prod.slug}`}
+                          onClick={() => setBagOpen(false)}
+                          className="min-h-11 self-end w-full border border-[var(--border-hairline)] py-1.5 text-[11px] tracking-[0.14em] uppercase transition-colors hover:border-[var(--color-glow)] inline-flex items-center justify-center text-center"
+                        >
+                          {t(ui.reserveCta, lang)}
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => addToBag(prod.slug, 1, false)}
+                          className="min-h-11 self-end w-full border border-[var(--border-hairline)] py-1.5 text-[11px] tracking-[0.14em] uppercase transition-colors hover:border-[var(--color-glow)] disabled:opacity-40"
+                        >
+                          {t(ui.addToBag, lang)}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -363,6 +370,22 @@ export default function BagDrawer({ lang }: { lang: Locale }) {
                           {lang === "zh-HK" ? "移除" : "Remove"}
                         </button>
                       </div>
+
+                      {maxAvail <= 0 && (
+                        <div className="mt-3 flex flex-col gap-2">
+                          <span className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                            <span className="inline-block size-2 shrink-0 rounded-full border border-[var(--color-glow-ember)] bg-[var(--color-linen)]" />
+                            <span>{t(ui.stockReservation, lang)}</span>
+                          </span>
+                          <Link
+                            href={`/${lang}/reserve/${slug}`}
+                            onClick={() => setBagOpen(false)}
+                            className="inline-flex min-h-11 items-center justify-center whitespace-nowrap border border-[var(--border-strong)] bg-[var(--text-primary)] px-3 py-2 text-xs font-medium tracking-[0.12em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90"
+                          >
+                            {t(ui.reserveCta, lang)}
+                          </Link>
+                        </div>
+                      )}
 
                       <div className="mt-3 flex flex-col items-start gap-2 @[22rem]:flex-row @[22rem]:items-center @[22rem]:justify-between">
                         <div className="flex items-center border border-[var(--border-hairline)]">

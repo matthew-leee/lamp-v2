@@ -102,7 +102,7 @@ export default function ProductStoryClient({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showMobileStickyBar, setShowMobileStickyBar] = useState(false);
   const purchasePanelRef = useRef<HTMLDivElement | null>(null);
-  const buyNowBtnRef = useRef<HTMLButtonElement | null>(null);
+  const buyNowBtnRef = useRef<HTMLElement | null>(null);
   const desktopGalleryRef = useRef<HTMLDivElement | null>(null);
   const mobileGalleryRef = useRef<HTMLDivElement | null>(null);
   const mobileLoopTimerRef = useRef<number | null>(null);
@@ -946,7 +946,7 @@ export default function ProductStoryClient({
                     ? "animate-pulse bg-[var(--color-glow)]"
                     : avail > 0
                       ? "bg-[var(--color-glow)]"
-                      : "bg-[var(--color-error)]"
+                      : "border border-[var(--color-glow-ember)] bg-[var(--color-linen)]"
                 }`}
               />
               <span>
@@ -954,7 +954,7 @@ export default function ProductStoryClient({
                   ? t(ui.stockLoading, lang)
                   : avail > 0
                     ? t(ui.stockAvailable(avail), lang)
-                    : t(ui.stockSoldOut, lang)}
+                    : t(ui.stockReservation, lang)}
               </span>
             </div>
           </div>
@@ -1002,21 +1002,33 @@ export default function ProductStoryClient({
               </div>
             )}
 
-            <button
-              ref={buyNowBtnRef}
-              type="button"
-              disabled={!canOpenCheckout}
-              onClick={() => setExpressCheckoutOpen((o) => !o)}
-              className="min-h-12 w-full bg-[var(--text-primary)] py-4 text-xs font-semibold tracking-[0.22em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              {isSoldOut
-                ? canRecoverPending
+            {isSoldOut && !canRecoverPending ? (
+              <Link
+                ref={(el) => {
+                  buyNowBtnRef.current = el;
+                }}
+                href={`/${lang}/reserve/${product.slug}`}
+                className="min-h-12 w-full bg-[var(--text-primary)] py-4 text-xs font-semibold tracking-[0.22em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 inline-flex items-center justify-center text-center"
+              >
+                <IntrinsicBilingualSpan text={ui.reservePieceCta} lang={lang} />
+              </Link>
+            ) : (
+              <button
+                ref={(el) => {
+                  buyNowBtnRef.current = el;
+                }}
+                type="button"
+                disabled={!canOpenCheckout}
+                onClick={() => setExpressCheckoutOpen((o) => !o)}
+                className="min-h-12 w-full bg-[var(--text-primary)] py-4 text-xs font-semibold tracking-[0.22em] uppercase text-[var(--surface-page)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                {canRecoverPending
                   ? lang === "zh-HK"
                     ? "恢復未完成訂單"
                     : "Recover pending order"
-                  : t(ui.stockSoldOut, lang)
-                : `${t(ui.buyNow, lang)} · ${formatMoney(product.price_cents * quantity, currency)}`}
-            </button>
+                  : `${t(ui.buyNow, lang)} · ${formatMoney(product.price_cents * quantity, currency)}`}
+              </button>
+            )}
 
             <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
               {resolveLocaleSiteCopy(siteContent, "delivery.note", ui.deliveryNote, lang)}
@@ -1368,7 +1380,7 @@ export default function ProductStoryClient({
           Appears on phones/tablets (< lg) once the primary Purchase Panel has
           scrolled above the viewport, keeping Price + Buy CTA pinned while the
           collector reads the Heritage story and Technical Specifications. */}
-      {showMobileStickyBar && canOpenCheckout && (
+      {((showMobileStickyBar && canOpenCheckout) || (showMobileStickyBar && isSoldOut && !canRecoverPending)) && (
         <div
           role="region"
           aria-label={title}
@@ -1383,19 +1395,28 @@ export default function ProductStoryClient({
                 {formatMoney(product.price_cents, currency)}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setExpressCheckoutOpen(true);
-                purchasePanelRef.current?.scrollIntoView({
-                  behavior: "smooth",
-                  block: "center",
-                });
-              }}
-              className="min-h-11 shrink-0 bg-[var(--text-primary)] px-5 py-2.5 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--surface-page)]"
-            >
-              {t(ui.buyNow, lang)}
-            </button>
+            {isSoldOut && !canRecoverPending ? (
+              <Link
+                href={`/${lang}/reserve/${product.slug}`}
+                className="min-h-11 shrink-0 bg-[var(--text-primary)] px-5 py-2.5 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--surface-page)] inline-flex items-center justify-center"
+              >
+                {t(ui.reserveCta, lang)}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setExpressCheckoutOpen(true);
+                  purchasePanelRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                }}
+                className="min-h-11 shrink-0 bg-[var(--text-primary)] px-5 py-2.5 text-xs font-semibold tracking-[0.18em] uppercase text-[var(--surface-page)]"
+              >
+                {t(ui.buyNow, lang)}
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -7,12 +7,30 @@ export const dynamic = "force-dynamic";
 export default async function AdminDashboardPage() {
   const { username } = await requireAdmin();
 
-  const [prodsRes, ordersRes, stockMap, storefront] = await Promise.all([
+  const [prodsRes, ordersRes, stockMap, storefront, reservationsRes] = await Promise.all([
     adminFetch("/api/admin/products"),
     adminFetch("/api/admin/orders"),
     fetchLiveStockMap(),
     loadStorefrontData().catch(() => null),
+    adminFetch("/api/admin/reservations"),
   ]);
+
+  const reservationData =
+    reservationsRes.ok && reservationsRes.data && typeof reservationsRes.data === "object" && !Array.isArray(reservationsRes.data)
+      ? (reservationsRes.data as {
+          new_count?: number;
+          counts?: Record<string, number>;
+          reservations?: unknown[];
+        })
+      : null;
+  const newReservationCount =
+    typeof reservationData?.new_count === "number" ? reservationData.new_count : 0;
+  const totalReservationCount =
+    typeof reservationData?.counts?.all === "number"
+      ? reservationData.counts.all
+      : typeof reservationData?.reservations?.length === "number"
+        ? reservationData.reservations.length
+        : 0;
 
   const products = Array.isArray(prodsRes.data)
     ? (prodsRes.data as Array<{ id: number; slug: string; active: boolean }>)
@@ -50,7 +68,7 @@ export default async function AdminDashboardPage() {
       </div>
 
       {/* Live Telemetry Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <div className="card-exhibition p-5">
           <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)]">
             Catalogue SKUs
@@ -85,6 +103,22 @@ export default async function AdminDashboardPage() {
             {reservedOrders} active holds awaiting payment
           </p>
         </div>
+
+        <Link
+          href="/admin/reservations"
+          className="card-exhibition block p-5"
+          aria-label="Reservation Requests — open Reservations console"
+        >
+          <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            Reservation Requests
+          </p>
+          <p className="tabular-nums mt-2 font-serif text-3xl">
+            {newReservationCount}
+          </p>
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
+            {totalReservationCount} total · {newReservationCount} new · open console →
+          </p>
+        </Link>
 
         <div className="card-exhibition p-5">
           <p className="text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)]">
@@ -155,6 +189,20 @@ export default async function AdminDashboardPage() {
           <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
             Inspect the last 200 transactional admin mutations with actor,
             timestamp, and JSON change payload.
+          </p>
+        </Link>
+
+        <Link href="/admin/reservations" className="card-exhibition block p-6">
+          <p className="text-xs tracking-[0.18em] uppercase text-[var(--color-glow)]">
+            06 · ZERO-STOCK LEADS
+          </p>
+          <h2 className="mt-2 font-serif text-xl">Reservation Requests</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+            Review zero-stock reservation requests, reply via email or WhatsApp,
+            and track conversion from new to quoted to converted.
+          </p>
+          <p className="tabular-nums mt-3 text-sm font-medium text-[var(--text-primary)]">
+            {newReservationCount} new · {totalReservationCount} total
           </p>
         </Link>
       </div>

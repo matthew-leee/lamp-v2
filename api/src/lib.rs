@@ -15,5 +15,6 @@ pub mod content;
 pub mod csv_sync;
 pub mod money;
 pub mod orders;
+pub mod reservations;
 pub mod slug;
 pub mod state;

@@ -2609,8 +2609,10 @@ mod tests {
     use std::future::Future;
     use std::str::FromStr;
     use std::sync::atomic::AtomicBool;
-    use std::sync::{Arc, Once};
+    use std::sync::{Arc, Mutex, Once};
     use std::time::Duration;
+
+    use crate::reservations::IpRateLimiter;
 
     use axum::body::to_bytes;
     use axum::http::HeaderMap;
@@ -2875,6 +2877,7 @@ mod tests {
         "0012_hero_copy_mohd_aesthetic.sql",
         "0013_product_additional_images.sql",
         "0014_stripe_checkout_session.sql",
+        "0015_reservation_requests.sql",
     ];
     const MIGRATIONS_DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/migrations");
     const SCRATCH_DB_PORT: u16 = 55433;
@@ -3030,6 +3033,7 @@ mod tests {
             session_key: None,
             login_gate: Arc::new(Semaphore::new(1)),
             admin_ready: Arc::new(AtomicBool::new(true)),
+            reservation_rate_limiter: Arc::new(Mutex::new(IpRateLimiter::new())),
         }
     }
 

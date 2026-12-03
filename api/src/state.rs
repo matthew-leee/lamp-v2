@@ -4,7 +4,7 @@
 //! schema detail) never reaches the client.
 
 use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use axum::{http::StatusCode, Json};
 use serde::Serialize;
@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 use tracing::error;
 
 use crate::admin::SessionKey;
+use crate::reservations::IpRateLimiter;
 
 #[derive(Clone)]
 pub struct AppState {
@@ -35,6 +36,12 @@ pub struct AppState {
     /// credential the rotation was meant to replace). Storefront routes never
     /// read this.
     pub admin_ready: Arc<AtomicBool>,
+    /// Per-IP sliding-window limiter for `POST /api/reservations` (the
+    /// zero-stock reservation flow). Behind a mutex: the check-and-record is
+    /// a pure in-memory operation with no await across the lock. Per-app so
+    /// tests get an isolated limiter — a rate-limit test must not poison the
+    /// quota of another test running in the same process.
+    pub reservation_rate_limiter: Arc<Mutex<IpRateLimiter>>,
 }
 
 #[derive(Debug, Serialize)]

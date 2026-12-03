@@ -244,6 +244,12 @@ function buildDeploySteps() {
     //     `stripe_checkout_legacy_untracked` (api/web are stopped: step 1c).
     "echo '[vps-hook] Applying idempotent migration 0014 (stripe checkout session binding)...'",
     "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0014_stripe_checkout_session.sql",
+    // 2h. Zero-stock reservation inquiries (0015): adds the
+    //     `reservation_request_code_seq` sequence, the `reservation_requests`
+    //     table and its two indexes — all `IF NOT EXISTS`, so replaying is a
+    //     no-op. The inquiry table starts empty (runtime rows only).
+    "echo '[vps-hook] Applying idempotent migration 0015 (zero-stock reservation requests)...'",
+    "docker compose exec -T db sh -c 'psql -U \"${POSTGRES_USER:-storefront}\" -d \"${POSTGRES_DB:-storefront}\" -v ON_ERROR_STOP=1' < api/migrations/0015_reservation_requests.sql",
     // 3. Preserve operator photo uploads (G18): pull whatever the existing
     //    web container has at /app/public/uploads (container filesystem on a
     //    pre-volume deployment, the volume itself otherwise) into a staging
@@ -421,6 +427,13 @@ function buildResetDbSql() {
     path.join(repoRoot, "api/migrations/0014_stripe_checkout_session.sql"),
     "utf8",
   );
+  // Zero-stock reservation inquiries (0015): the `reservation_requests`
+  // table + code sequence + indexes, all `IF NOT EXISTS` — a reset
+  // converges it and starts the inquiry queue empty.
+  const reservationRequestsMigration = fs.readFileSync(
+    path.join(repoRoot, "api/migrations/0015_reservation_requests.sql"),
+    "utf8",
+  );
   // One SQL session: every repo-shipped idempotent migration first, then the
   // stock ledger reset itself.
   const sql = [
@@ -430,7 +443,8 @@ function buildResetDbSql() {
     heroCopyMigration,
     additionalImagesMigration,
     stripeCheckoutSessionMigration,
-    "TRUNCATE TABLE payment_events, order_items, orders RESTART IDENTITY CASCADE;",
+    reservationRequestsMigration,
+    "TRUNCATE TABLE reservation_requests, payment_events, order_items, orders RESTART IDENTITY CASCADE;",
     "DELETE FROM products WHERE id > 8;",
     "UPDATE products SET stock_total = 2, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-beige';",
     "UPDATE products SET stock_total = 5, stock_reserved = 0, stock_quarantined = 0, active = TRUE, additional_images = '{}'::TEXT[] WHERE slug = 'panthella-160-v3-white-opal';",

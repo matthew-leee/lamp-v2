@@ -112,7 +112,7 @@ mod common;
 
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -123,6 +123,7 @@ use axum::routing::get;
 use axum::Router;
 use lamp_api::admin::{self, Rotation, SessionKey};
 use lamp_api::catalogue;
+use lamp_api::reservations::IpRateLimiter;
 use lamp_api::state::AppState;
 use serde_json::{json, Value};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgSslMode};
@@ -317,6 +318,7 @@ fn blackhole_state_with_ready(addr: SocketAddr, admin_ready: Arc<AtomicBool>) ->
         session_key: Some(SessionKey::new(SESSION_SECRET.to_vec())),
         login_gate: Arc::new(Semaphore::new(admin::LOGIN_MAX_CONCURRENT)),
         admin_ready,
+        reservation_rate_limiter: Arc::new(Mutex::new(IpRateLimiter::new())),
     }
 }
 
@@ -761,6 +763,7 @@ fn bootstrap_upsert_error_fails_fast_and_login_stays_disabled() {
         session_key: Some(SessionKey::new(SESSION_SECRET.to_vec())),
         login_gate: Arc::new(Semaphore::new(admin::LOGIN_MAX_CONCURRENT)),
         admin_ready: Arc::new(AtomicBool::new(false)),
+        reservation_rate_limiter: Arc::new(Mutex::new(IpRateLimiter::new())),
     };
     let ready = state.admin_ready.clone();
     let start = Instant::now();

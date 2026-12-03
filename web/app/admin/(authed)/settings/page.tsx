@@ -61,8 +61,8 @@ const SETTING_DEFS: readonly SettingDef[] = [
   },
   {
     key: "contact.email",
-    label: "Contact Email Address",
-    hint: "Public enquiry address rendered on the Contact page (e.g. hello@example.com). Toggle OFF to hide it.",
+    label: "Notification / Concierge Email",
+    hint: "Used on the Contact page AND as the operator notification email for reservation requests (e.g. hello@example.com). Falls back to OPERATOR_NOTIFY_EMAIL then SMTP_USER when unset. Toggle OFF to hide it.",
     envVar: "NEXT_PUBLIC_CONTACT_EMAIL",
   },
   {

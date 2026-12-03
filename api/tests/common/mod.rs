@@ -48,7 +48,7 @@ use std::future::Future;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Once};
+use std::sync::{Arc, Mutex, Once};
 use std::time::Duration;
 
 use axum::body::{to_bytes, Body};
@@ -58,7 +58,7 @@ use axum::{middleware, Router};
 use chrono::{DateTime, Utc};
 use lamp_api::admin::{self, Rotation, SessionKey};
 use lamp_api::state::AppState;
-use lamp_api::{admin_crud, content, orders};
+use lamp_api::{admin_crud, content, orders, reservations};
 use serde_json::Value;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions, PgSslMode};
 use tokio::sync::Semaphore;
@@ -114,6 +114,7 @@ const MIGRATIONS: &[&str] = &[
     "0012_hero_copy_mohd_aesthetic.sql",
     "0013_product_additional_images.sql",
     "0014_stripe_checkout_session.sql",
+    "0015_reservation_requests.sql",
 ];
 
 /// Where the migration files live on disk, resolved at compile time so the
@@ -693,6 +694,7 @@ pub fn boot_admin(db: &ScratchDb) -> AppState {
         session_key: Some(SessionKey::new(SESSION_SECRET.to_vec())),
         login_gate: Arc::new(Semaphore::new(admin::LOGIN_MAX_CONCURRENT)),
         admin_ready: Arc::new(AtomicBool::new(false)),
+        reservation_rate_limiter: Arc::new(Mutex::new(reservations::IpRateLimiter::new())),
     };
     db.block_on(admin::bootstrap_with(
         state.pool.as_ref(),
@@ -854,6 +856,13 @@ pub fn admin_router_with_observer(
             "/orders/{id}/quarantine-return",
             post(orders::quarantine_return_order),
         )
+        // Zero-stock reservation triage (0015): same paths the binary's
+        // `fn app()` mounts behind require_admin + CSRF.
+        .route("/reservations", get(reservations::list_admin_reservations))
+        .route(
+            "/reservations/{id}",
+            patch(reservations::update_admin_reservation),
+        )
         .route("/audit-log", get(admin_crud::list_audit_log));
     let routes = match observer_hits {
         Some(hits) => routes.layer(middleware::from_fn(
@@ -874,6 +883,17 @@ pub fn admin_router_with_observer(
     Router::new()
         .route("/api/admin/login", post(admin::login))
         .route("/api/settings", get(content::get_settings))
+        // Zero-stock reservation flow (0015): the public inquiry + ledger
+        // endpoints at the same paths the binary's `fn app()` mounts them
+        // (no session — the customer has none).
+        .route(
+            "/api/reservations",
+            post(reservations::create_reservation_request),
+        )
+        .route(
+            "/api/reservations/{code}/notification",
+            post(reservations::record_reservation_notification),
+        )
         .nest("/api/admin", admin_protected)
         .with_state(state)
 }
