@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { useStorefront } from "./storefront-context";
+import { resolveLogoSlotMode } from "@/lib/brand-logo-slot";
 import {
   htmlLang,
   isLocale,
@@ -21,6 +22,7 @@ interface ExhibitionHeaderProps {
   brandName: string;
   brandNameNative: string | null;
   brandLogoUrl?: string | null;
+  brandLogoDarkUrl?: string | null;
 }
 
 /**
@@ -98,6 +100,7 @@ export default function ExhibitionHeader({
   brandName,
   brandNameNative,
   brandLogoUrl,
+  brandLogoDarkUrl,
 }: ExhibitionHeaderProps) {
   const { lit, toggleLit, bag, setBagOpen, siteContent } = useStorefront();
   const pathname = usePathname() ?? `/${lang}`;
@@ -116,7 +119,8 @@ export default function ExhibitionHeader({
     brandNameNative,
     lang,
   );
-  const logoUrl = typeof brandLogoUrl === "string" ? brandLogoUrl.trim() : "";
+  const dayLogo = brandLogoUrl?.trim() ?? "";
+  const nightLogo = brandLogoDarkUrl?.trim() ?? "";
 
   const totalBagUnits = bag.reduce((sum, item) => sum + item.quantity, 0);
   // Operator-editable atmosphere labels: per-locale DB override or the shipped
@@ -259,34 +263,80 @@ export default function ExhibitionHeader({
               320px, so the link never shrinks or clips its last letter. From
               `sm` up the slot may flex again so a long operator brand can wrap
               inside the 640–767px band instead of pushing the utilities off. */}
-          <div className="flex shrink-0 items-center justify-self-start sm:min-w-0 sm:flex-1 md:flex-none">
-            <Link
-              href={`/${lang}`}
-              // `inline-flex min-h-7 py-1` gives the brand link a real block-sized
-              // hit area (>= 24px at every width) instead of collapsing to the
-              // glyph line-height — a single-line CJK wordmark at `text-xs` is
-              // only ~16.5px tall on its own, which reads as a squeezed slot.
-              className="inline-flex min-h-7 min-w-0 items-center py-1 transition-opacity hover:opacity-80"
-            >
-              {logoUrl !== "" ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={logoUrl}
-                  alt={displayBrand}
-                  className="h-7 w-auto max-w-full object-contain sm:h-8"
-                />
-              ) : (
-                <span className="intrinsic-stack-start text-[11px] leading-snug font-medium tracking-[0.08em] uppercase text-[var(--text-primary)] sm:text-lg sm:tracking-[0.24em]">
-                  <span>{displayBrand}</span>
-                  {alternateBrand !== "" && (
-                    <span aria-hidden="true" className="intrinsic-ghost">
-                      {alternateBrand}
+          {(() => {
+            const logoMode = resolveLogoSlotMode(dayLogo, nightLogo);
+            const hasLogoImage = logoMode !== "wordmark";
+            const imgClass =
+              "max-h-7 w-auto max-w-full object-contain object-left sm:h-8 sm:max-h-none";
+            return (
+              <div
+                className={
+                  hasLogoImage
+                    ? "flex min-w-0 flex-1 items-center justify-self-start md:flex-none"
+                    : "flex shrink-0 items-center justify-self-start sm:min-w-0 sm:flex-1 md:flex-none"
+                }
+              >
+                <Link
+                  href={`/${lang}`}
+                  // `inline-flex min-h-7 py-1` gives the brand link a real block-sized
+                  // hit area (>= 24px at every width) instead of collapsing to the
+                  // glyph line-height — a single-line CJK wordmark at `text-xs` is
+                  // only ~16.5px tall on its own, which reads as a squeezed slot.
+                  className="inline-flex min-h-7 max-w-full min-w-0 items-center py-1 transition-opacity hover:opacity-80"
+                >
+                  {logoMode === "dual" ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={dayLogo}
+                        alt={displayBrand}
+                        className={`brand-logo-day ${imgClass}`}
+                      />
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={nightLogo}
+                        alt={displayBrand}
+                        className={`brand-logo-night ${imgClass}`}
+                      />
+                    </>
+                  ) : logoMode === "day-only" ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={dayLogo}
+                      alt={displayBrand}
+                      className={imgClass}
+                    />
+                  ) : logoMode === "night-only" ? (
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={nightLogo}
+                        alt={displayBrand}
+                        className={`brand-logo-night ${imgClass}`}
+                      />
+                      <span className="brand-logo-day intrinsic-stack-start text-[11px] leading-snug font-medium tracking-[0.08em] uppercase text-[var(--text-primary)] sm:text-lg sm:tracking-[0.24em]">
+                        <span>{displayBrand}</span>
+                        {alternateBrand !== "" && (
+                          <span aria-hidden="true" className="intrinsic-ghost">
+                            {alternateBrand}
+                          </span>
+                        )}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="intrinsic-stack-start text-[11px] leading-snug font-medium tracking-[0.08em] uppercase text-[var(--text-primary)] sm:text-lg sm:tracking-[0.24em]">
+                      <span>{displayBrand}</span>
+                      {alternateBrand !== "" && (
+                        <span aria-hidden="true" className="intrinsic-ghost">
+                          {alternateBrand}
+                        </span>
+                      )}
                     </span>
                   )}
-                </span>
-              )}
-            </Link>
-          </div>
+                </Link>
+              </div>
+            );
+          })()}
 
           {/* Zone 2 (Centre, desktop only) + Tier 2 source on phones is rendered
               below as the touch-friendly 3-column anchor row. */}
@@ -340,7 +390,7 @@ export default function ExhibitionHeader({
               <span
                 className={`inline-block size-2 shrink-0 rounded-full transition-all duration-500 sm:size-2.5 ${
                   lit
-                    ? "bg-[var(--color-glow)] shadow-[0_0_10px_var(--color-glow)]"
+                    ? "bg-[var(--color-lamp-glow)] shadow-[0_0_10px_var(--color-lamp-glow)]"
                     : "border border-[var(--text-secondary)] bg-transparent"
                 }`}
               />

@@ -4,6 +4,7 @@ import {
   DEFAULT_CARD_CHECKOUT_ENABLED,
   parseCardCheckoutEnabled,
 } from "@/lib/format";
+import AdminLogoUploadField from "@/components/admin-logo-upload-field";
 
 export const metadata: Metadata = { title: "Company Settings" };
 export const dynamic = "force-dynamic";
@@ -15,6 +16,10 @@ interface SettingDef {
   envVar: string;
   required?: boolean;
   noOff?: boolean;
+  uploadConfig?: {
+    previewTone: "day" | "night" | "both";
+    defaultTrimTransparent: boolean;
+  };
 }
 
 const SETTING_DEFS: readonly SettingDef[] = [
@@ -34,9 +39,38 @@ const SETTING_DEFS: readonly SettingDef[] = [
   },
   {
     key: "brand.logo_url",
-    label: "Brand Logo Image URL",
-    hint: "Company logo rendered in the storefront header. Paste an uploaded /uploads/... path or an absolute https:// URL. Leave empty (or Turn OFF) to show the wordmark instead.",
+    label: "Header Logo — Daylight Mode",
+    hint: "Dark/amber transparent PNG for the storefront header in Daylight mode. Paste an uploaded /uploads/... path or an absolute https:// URL, or upload directly below. Leave empty (or Turn OFF) to show the wordmark instead.",
     envVar: "NEXT_PUBLIC_BRAND_LOGO_URL",
+    uploadConfig: { previewTone: "day", defaultTrimTransparent: true },
+  },
+  {
+    key: "brand.logo_dark_url",
+    label: "Header Logo — Nocturne Mode",
+    hint: "Light/cream transparent PNG for the storefront header in Nocturne mode. Paste an uploaded /uploads/... path or an absolute https:// URL, or upload directly below. Leave empty to reuse the Daylight mark in both modes.",
+    envVar: "NEXT_PUBLIC_BRAND_LOGO_DARK_URL",
+    uploadConfig: { previewTone: "night", defaultTrimTransparent: true },
+  },
+  {
+    key: "brand.footer_logo_url",
+    label: "Footer Logo — Daylight Mode",
+    hint: "Dark/amber transparent PNG for the storefront footer in Daylight mode. Paste an uploaded /uploads/... path or an absolute https:// URL, or upload directly below. Leave empty to keep the text lockup.",
+    envVar: "NEXT_PUBLIC_BRAND_FOOTER_LOGO_URL",
+    uploadConfig: { previewTone: "day", defaultTrimTransparent: true },
+  },
+  {
+    key: "brand.footer_logo_dark_url",
+    label: "Footer Logo — Nocturne Mode",
+    hint: "Light/cream transparent PNG for the storefront footer in Nocturne mode. Paste an uploaded /uploads/... path or an absolute https:// URL, or upload directly below. Leave empty to reuse the Daylight footer mark in both modes.",
+    envVar: "NEXT_PUBLIC_BRAND_FOOTER_LOGO_DARK_URL",
+    uploadConfig: { previewTone: "night", defaultTrimTransparent: true },
+  },
+  {
+    key: "brand.favicon_url",
+    label: "Browser Tab Icon (Favicon)",
+    hint: "Compact mini mark for the browser tab. Paste an uploaded /uploads/... path or an absolute https:// URL, or upload directly below. Leave empty to keep the built-in fallback icon.",
+    envVar: "NEXT_PUBLIC_BRAND_FAVICON_URL",
+    uploadConfig: { previewTone: "both", defaultTrimTransparent: false },
   },
   {
     key: "site.url",
@@ -245,23 +279,36 @@ export default async function AdminSettingsPage({
 
               <p className="text-xs text-[var(--text-secondary)]">{def.hint}</p>
 
-              <input
-                id={`setting-${def.key}`}
-                name="value"
-                type="text"
-                suppressHydrationWarning
-                defaultValue={
-                  hasOverride
-                    ? overrideVal
-                    : envVal ||
-                      (def.key === "currency"
-                        ? "HKD"
-                        : isCardToggle
-                          ? "true"
-                          : "")
-                }
-                className="w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2 text-base sm:text-sm"
-              />
+              {def.uploadConfig ? (
+                <AdminLogoUploadField
+                  id={`setting-${def.key}`}
+                  settingKey={def.key}
+                  label={def.label}
+                  defaultValue={
+                    hasOverride ? overrideVal : envVal ?? ""
+                  }
+                  previewTone={def.uploadConfig.previewTone}
+                  defaultTrimTransparent={def.uploadConfig.defaultTrimTransparent}
+                />
+              ) : (
+                <input
+                  id={`setting-${def.key}`}
+                  name="value"
+                  type="text"
+                  suppressHydrationWarning
+                  defaultValue={
+                    hasOverride
+                      ? overrideVal
+                      : envVal ||
+                        (def.key === "currency"
+                          ? "HKD"
+                          : isCardToggle
+                            ? "true"
+                            : "")
+                  }
+                  className="w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2 text-base sm:text-sm"
+                />
+              )}
 
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button

@@ -53,39 +53,10 @@ interface ExhibitionHomeClientProps {
   currency: string;
   brandName: string;
   brandNameNative: string | null;
-  brandLogoUrl?: string | null;
   copy: {
     heroLead: string;
     dropFraming: string;
   };
-}
-
-/**
- * Resolves the locale-appropriate wordmark with the presentational fallback
- * applied — used as the `alt` of an operator-supplied Hero logo and never
- * persisted back into settings.
- *
- * NAME-01 / ENV-01: `brand.name` / `brand.name_native` are strictly
- * env/settings-supplied, so a fresh install can hand us two empty strings. The
- * hero no longer prints the boxed `LIGHTING EXHIBITION` card (the header
- * directly above already carries the brand slot), but an operator-configured
- * `brand.logo_url` still needs a localized `alt`, so the exhibition label is
- * reused here as presentational text only. It comes straight from
- * `ui.defaultExhibitionTitle` — the single source of truth shared with the
- * header, the metadata and the checkout eyebrow — instead of a duplicated
- * constant that could silently drift out of sync.
- */
-function resolveBrandWordmark(
-  brandName: string,
-  brandNameNative: string | null,
-  lang: Locale,
-): string {
-  const primary = (brandName ?? "").trim();
-  const native = (brandNameNative ?? "").trim();
-
-  if (primary === "" && native === "") return t(ui.defaultExhibitionTitle, lang);
-
-  return lang === "zh-HK" ? native || primary : primary || native;
 }
 
 /**
@@ -129,9 +100,6 @@ export default function ExhibitionHomeClient({
   lang,
   products,
   currency,
-  brandName,
-  brandNameNative,
-  brandLogoUrl,
   copy,
 }: ExhibitionHomeClientProps) {
   const { lit, stockMap, addToBag, siteContent } = useStorefront();
@@ -343,9 +311,6 @@ export default function ExhibitionHomeClient({
     otherFamilyGalleries,
   } = partitionHomepageGalleries(products);
 
-  const displayBrand = resolveBrandWordmark(brandName, brandNameNative, lang);
-  const logoUrl =
-    typeof brandLogoUrl === "string" ? brandLogoUrl.trim() : "";
   // The server (`app/[lang]/page.tsx`) already read the Site Copy Studio rows,
   // interpolated `{brand}` / `{pieces}` and applied the safety gates, so these
   // props are the single source for the Hero copy. Re-reading RAW `siteContent`
@@ -817,15 +782,6 @@ export default function ExhibitionHomeClient({
             data-hero-region="copy"
             className="order-3 mt-9 flex min-h-0 flex-col justify-start gap-7 sm:mt-11 lg:order-none lg:col-span-5 lg:col-start-1 lg:row-start-2 lg:mt-10 lg:self-start lg:gap-9 lg:pr-4 xl:mt-12"
           >
-            {logoUrl !== "" && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={logoUrl}
-                alt={displayBrand}
-                className="h-8 w-auto max-w-full object-contain sm:h-9"
-              />
-            )}
-
             <p
               lang={htmlLang[lang]}
               className="max-w-md text-[clamp(1rem,1.15vw,1.2rem)] leading-[1.6] text-[var(--text-secondary)]"

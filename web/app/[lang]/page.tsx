@@ -15,21 +15,13 @@ export default async function ExhibitionHomePage({
   if (!isLocale(lang)) notFound();
   const locale: Locale = lang;
 
-  const { catalogue, siteContent, settings, config } = await loadStorefrontData();
+  const { catalogue, siteContent, config } = await loadStorefrontData();
   const totalPieces = catalogue.total_pieces;
   const displayBrand =
     config.brandName.trim() !== ""
       ? config.brandName
       : t(ui.defaultExhibitionTitle, locale);
   const vars = { brand: displayBrand, pieces: totalPieces };
-
-  // NAME-01 / DROP-01: the hero brand emblem uses the operator-supplied logo
-  // when configured (`brand.logo_url` public setting, or the typed config
-  // once the site config exposes it).
-  const brandLogoUrl =
-    (config as { brandLogoUrl?: string | null }).brandLogoUrl?.trim() ||
-    settings["brand.logo_url"]?.trim() ||
-    null;
 
   // Founder-approved homepage copy surface: the hero slogan and one line of
   // framing. The telemetry bar, the eyebrow badge, the atmosphere caption and
@@ -61,7 +53,6 @@ export default async function ExhibitionHomePage({
       currency={config.currency}
       brandName={config.brandName}
       brandNameNative={config.brandNameNative}
-      brandLogoUrl={brandLogoUrl}
       copy={copy}
     />
   );

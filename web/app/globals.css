@@ -12,36 +12,37 @@
 */
 
 @theme {
-  --color-bone: #f6f1eb;
-  --color-ecru: #ece4d7;
-  --color-sand: #ddd3c2;
-  --color-linen: #c8bba6;
-  --color-charcoal: #1e1b18;
-  --color-ink-soft: #5a534a;
-  --color-glow: #e59a32;
-  --color-glow-ember: #b97a1f;
+  --color-bone: #fcf9ef;
+  --color-ecru: #f5efe2;
+  --color-sand: #e6dccb;
+  --color-linen: #d3c5b1;
+  --color-charcoal: #2b1f1a;
+  --color-ink-soft: #6b574c;
+  --color-glow: #8a533b;
+  --color-glow-ember: #a0654b;
+  --color-lamp-glow: #e59a32;
   --color-error: #a3261c;
   --color-success: #26633b;
 }
 
 :root {
   --header-height: 3.5rem;
-  --surface-page: #f6f1eb;
-  --surface-card: #fbf9f5;
-  --surface-elevated: #f1eae0;
-  --surface-stage: #eae1d3;
+  --surface-page: #fcf9ef;
+  --surface-card: #fffdf8;
+  --surface-elevated: #f5efe2;
+  --surface-stage: #f2ebdc;
   /*
     Sticky-header glass (G-04): 0.96 alpha + a 20px backdrop blur. At the old
     0.86 alpha the scrolled lineup card borders, stock badges and prices were
     still legible THROUGH the header, which read as a rendering bug. The blur
     keeps the frosted exhibition feel; the higher alpha stops the bleed.
   */
-  --surface-glass: rgba(246, 241, 235, 0.96);
-  --text-primary: #1e1b18;
-  --text-secondary: #5a534a;
-  --text-on-glow: #11100e;
-  --border-hairline: #ddd3c2;
-  --border-strong: #1e1b18;
+  --surface-glass: rgba(252, 249, 239, 0.96);
+  --text-primary: #2b1f1a;
+  --text-secondary: #6b574c;
+  --text-on-glow: #fcf9ef;
+  --border-hairline: #e6dccb;
+  --border-strong: #2b1f1a;
 
   /*
     Utopia-style fluid scale: every value is a clamp() of a viewport-relative
@@ -53,34 +54,30 @@
   --text-hero: clamp(1.65rem, 2.2vw + 0.9rem, 2.65rem);
   --text-h1: clamp(1.75rem, 2.4vw + 0.9rem, 2.5rem);
   --text-h2: clamp(1.45rem, 1.6vw + 0.85rem, 2rem);
+  --swatch-day-bg: #fcf9ef;
+  --swatch-night-bg: #14110f;
 }
 
 html[data-atmosphere="night"] {
-  --color-bone: #11100e;
-  --color-ecru: #191714;
-  --color-sand: #2c2822;
-  --color-linen: #3e382f;
-  --color-charcoal: #f4efe6;
-  /*
-    Bucket A2 contrast polish: the previous muted tone measured ~6.4:1 on the
-    Nocturne page/card surfaces (#11100e / #171512) — AA, but short of AAA.
-    #b8afa0 lifts the muted ink and secondary copy above 7:1 so small 11px
-    metadata (spec labels, delivery notes, fee disclosures) stays
-    AAA-legible on the dark surfaces without touching the Daylight palette.
-  */
-  --color-ink-soft: #b8afa0;
-  --color-glow: #f2a93b;
-  --color-glow-ember: #d4882a;
-  --surface-page: #11100e;
-  --surface-card: #171512;
-  --surface-elevated: #1e1b17;
-  --surface-stage: #151310;
-  --surface-glass: rgba(17, 16, 14, 0.96);
-  --text-primary: #f4efe6;
-  --text-secondary: #b8afa0;
-  --text-on-glow: #11100e;
-  --border-hairline: #2c2822;
-  --border-strong: #f4efe6;
+  --color-bone: #14110f;
+  --color-ecru: #1b1714;
+  --color-sand: #2e2823;
+  --color-linen: #403830;
+  --color-charcoal: #fcf9ef;
+  --color-ink-soft: #c4b8aa;
+  --color-glow: #d4936f;
+  --color-glow-ember: #b97755;
+  --color-lamp-glow: #f2a93b;
+  --surface-page: #14110f;
+  --surface-card: #1b1714;
+  --surface-elevated: #211c18;
+  --surface-stage: #171411;
+  --surface-glass: rgba(20, 17, 15, 0.96);
+  --text-primary: #fcf9ef;
+  --text-secondary: #c4b8aa;
+  --text-on-glow: #14110f;
+  --border-hairline: #2e2823;
+  --border-strong: #fcf9ef;
 }
 
 @theme inline {
@@ -195,8 +192,25 @@ body {
 */
 html[data-atmosphere="night"] .hero-headline {
   text-shadow:
-    0 2px 14px rgba(17, 16, 14, 0.85),
-    0 1px 3px rgba(17, 16, 14, 0.9);
+    0 2px 14px rgba(20, 17, 15, 0.85),
+    0 1px 3px rgba(20, 17, 15, 0.9);
+}
+
+/*
+  Zero-flash Day/Night mark swap: both finishes render in the DOM and the
+  atmosphere attribute decides which one is painted, so a toggle never
+  flashes an unstyled text slot while the matching image loads.
+*/
+.brand-logo-night {
+  display: none;
+}
+
+html[data-atmosphere="night"] .brand-logo-day {
+  display: none;
+}
+
+html[data-atmosphere="night"] .brand-logo-night {
+  display: block;
 }
 
 /*
@@ -350,7 +364,7 @@ html[data-atmosphere="night"] .hero-headline {
     ),
     radial-gradient(
       circle at 50% 74%,
-      color-mix(in srgb, var(--color-glow) 42%, transparent) 0%,
+      color-mix(in srgb, var(--color-lamp-glow) 42%, transparent) 0%,
       transparent 66%
     );
   transition: opacity 700ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -359,7 +373,7 @@ html[data-atmosphere="night"] .hero-headline {
 .warm-photo-cast {
   background: radial-gradient(
     circle at 50% 36%,
-    color-mix(in srgb, var(--color-glow) 45%, transparent) 0%,
+    color-mix(in srgb, var(--color-lamp-glow) 45%, transparent) 0%,
     transparent 76%
   );
   mix-blend-mode: screen;

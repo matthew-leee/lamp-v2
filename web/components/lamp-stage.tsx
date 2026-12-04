@@ -283,7 +283,7 @@ export default function LampStage({
           <span
             className={`inline-block size-2 rounded-full transition-all duration-500 ${
               lit
-                ? "bg-[var(--color-glow)] shadow-[0_0_8px_var(--color-glow)]"
+                ? "bg-[var(--color-lamp-glow)] shadow-[0_0_8px_var(--color-lamp-glow)]"
                 : "border border-[var(--text-secondary)] bg-transparent"
             }`}
           />

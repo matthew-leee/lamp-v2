@@ -73,6 +73,14 @@ export interface SiteConfig {
   brandNameNative: string | null;
   /** ENV-01: admin-editable company logo (`brand.logo_url`) for the header slot. */
   brandLogoUrl: string | null;
+  /** Nocturne counterpart of the header logo (`brand.logo_dark_url`). */
+  brandLogoDarkUrl: string | null;
+  /** Daylight footer mark (`brand.footer_logo_url`). */
+  brandFooterLogoUrl: string | null;
+  /** Nocturne footer mark (`brand.footer_logo_dark_url`). */
+  brandFooterLogoDarkUrl: string | null;
+  /** Browser tab icon override (`brand.favicon_url`). */
+  brandFaviconUrl: string | null;
   siteUrl: string;
   whatsappNumber: string | null;
   /** Published contact channels rendered by `/[lang]/contact`. */
@@ -138,6 +146,26 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     overrides,
     "brand.logo_url",
     process.env.NEXT_PUBLIC_BRAND_LOGO_URL,
+  );
+  const brandLogoDarkUrl = resolveLayered(
+    overrides,
+    "brand.logo_dark_url",
+    process.env.NEXT_PUBLIC_BRAND_LOGO_DARK_URL,
+  );
+  const brandFooterLogoUrl = resolveLayered(
+    overrides,
+    "brand.footer_logo_url",
+    process.env.NEXT_PUBLIC_BRAND_FOOTER_LOGO_URL,
+  );
+  const brandFooterLogoDarkUrl = resolveLayered(
+    overrides,
+    "brand.footer_logo_dark_url",
+    process.env.NEXT_PUBLIC_BRAND_FOOTER_LOGO_DARK_URL,
+  );
+  const brandFaviconUrl = resolveLayered(
+    overrides,
+    "brand.favicon_url",
+    process.env.NEXT_PUBLIC_BRAND_FAVICON_URL,
   );
   const siteUrl = (
     resolveLayered(overrides, "site.url", process.env.NEXT_PUBLIC_SITE_URL) ??
@@ -243,6 +271,10 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     brandName,
     brandNameNative,
     brandLogoUrl,
+    brandLogoDarkUrl,
+    brandFooterLogoUrl,
+    brandFooterLogoDarkUrl,
+    brandFaviconUrl,
     siteUrl,
     whatsappNumber,
     contactEmail,

@@ -188,10 +188,10 @@ export function buildOrderEmailHtml(payload: EmailNotificationPayload): {
     .map(
       (item) => `
       <tr>
-        <td style="padding:10px 0;color:#1e1b18;font-weight:600;">
+        <td style="padding:10px 0;color:#2b1f1a;font-weight:600;">
           ${escapeHtml(item.productTitle)} × ${Number(item.quantity)}
         </td>
-        <td style="padding:10px 0;text-align:right;color:#1e1b18;font-weight:600;">
+        <td style="padding:10px 0;text-align:right;color:#2b1f1a;font-weight:600;">
           ${escapeHtml(formatMoney(item.lineTotalCents, payload.currency))}
         </td>
       </tr>`,
@@ -201,45 +201,45 @@ export function buildOrderEmailHtml(payload: EmailNotificationPayload): {
   const html = `<!DOCTYPE html>
 <html lang="${isZh ? "zh-Hant-HK" : "en"}">
 <head><meta charset="utf-8" /><title>${escapeHtml(subject)}</title></head>
-<body style="margin:0;padding:32px;background:#f6f1eb;color:#1e1b18;font-family:Georgia,serif;">
-  <div style="max-width:600px;margin:0 auto;background:#fbf9f5;color:#1e1b18;border:1px solid #ddd3c2;padding:40px;">
-    <div style="font-family:sans-serif;font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#5a534a;">
+<body style="margin:0;padding:32px;background:#fcf9ef;color:#2b1f1a;font-family:Georgia,serif;">
+  <div style="max-width:600px;margin:0 auto;background:#fffdf8;color:#2b1f1a;border:1px solid #e6dccb;padding:40px;">
+    <div style="font-family:sans-serif;font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#6b574c;">
       ${safeBrand} · ${isZh ? "香港典藏庫" : "HONG KONG VAULT"}
     </div>
-    <h1 style="font-size:24px;font-weight:normal;margin:16px 0 8px;color:#1e1b18;">${statusHeading}</h1>
-    <p style="font-family:sans-serif;font-size:14px;color:#5a534a;margin:0 0 24px;">
-      ${isZh ? "訂單編號" : "Order Reference"}: <strong style="color:#1e1b18;">${safeOrderCode}</strong>
+    <h1 style="font-size:24px;font-weight:normal;margin:16px 0 8px;color:#2b1f1a;">${statusHeading}</h1>
+    <p style="font-family:sans-serif;font-size:14px;color:#6b574c;margin:0 0 24px;">
+      ${isZh ? "訂單編號" : "Order Reference"}: <strong style="color:#2b1f1a;">${safeOrderCode}</strong>
     </p>
-    <table style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:14px;color:#1e1b18;border-top:1px solid #ddd3c2;border-bottom:1px solid #ddd3c2;margin:20px 0;">
+    <table style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:14px;color:#2b1f1a;border-top:1px solid #e6dccb;border-bottom:1px solid #e6dccb;margin:20px 0;">
       ${itemsRowsHtml}
       <tr>
-        <td style="padding:12px 0;border-top:1px solid #ece5d8;color:#5a534a;">${isZh ? "付款方式" : "Settlement Method"}</td>
-        <td style="padding:12px 0;border-top:1px solid #ece5d8;text-align:right;color:#1e1b18;font-weight:600;">${safeMethod}</td>
+        <td style="padding:12px 0;border-top:1px solid #f0e7d8;color:#6b574c;">${isZh ? "付款方式" : "Settlement Method"}</td>
+        <td style="padding:12px 0;border-top:1px solid #f0e7d8;text-align:right;color:#2b1f1a;font-weight:600;">${safeMethod}</td>
       </tr>
       <tr>
-        <td style="padding:12px 0;color:#5a534a;">${isZh ? "訂單狀態" : "Current Status"}</td>
-        <td style="padding:12px 0;text-align:right;font-weight:600;color:${isPaid ? "#2a6b3c" : "#b97a1f"};">${safeStatus}</td>
+        <td style="padding:12px 0;color:#6b574c;">${isZh ? "訂單狀態" : "Current Status"}</td>
+        <td style="padding:12px 0;text-align:right;font-weight:600;color:${isPaid ? "#2a6b3c" : "#8a533b"};">${safeStatus}</td>
       </tr>
-      ${safeFpsRef ? `<tr><td style="padding:12px 0;color:#5a534a;">${isZh ? "轉數快參考編號" : "FPS Reference"}</td><td style="padding:12px 0;text-align:right;color:#1e1b18;font-weight:600;">${safeFpsRef}</td></tr>` : ""}
+      ${safeFpsRef ? `<tr><td style="padding:12px 0;color:#6b574c;">${isZh ? "轉數快參考編號" : "FPS Reference"}</td><td style="padding:12px 0;text-align:right;color:#2b1f1a;font-weight:600;">${safeFpsRef}</td></tr>` : ""}
       <tr>
-        <td style="padding:12px 0;border-top:1px solid #ece5d8;color:#5a534a;">${subtotalLabel}</td>
-        <td style="padding:12px 0;border-top:1px solid #ece5d8;text-align:right;color:#1e1b18;font-weight:600;">${escapeHtml(formatMoney(subtotalCents, payload.currency))}</td>
-      </tr>
-      <tr>
-        <td style="padding:12px 0;color:#5a534a;">${stripeFeeLabel}</td>
-        <td style="padding:12px 0;text-align:right;color:#1e1b18;font-weight:600;">${stripeFeeValueHtml}</td>
+        <td style="padding:12px 0;border-top:1px solid #f0e7d8;color:#6b574c;">${subtotalLabel}</td>
+        <td style="padding:12px 0;border-top:1px solid #f0e7d8;text-align:right;color:#2b1f1a;font-weight:600;">${escapeHtml(formatMoney(subtotalCents, payload.currency))}</td>
       </tr>
       <tr>
-        <td style="padding:14px 0;border-top:1px solid #ddd3c2;color:#1e1b18;font-weight:600;">${totalLabel}</td>
-        <td style="padding:14px 0;border-top:1px solid #ddd3c2;text-align:right;font-size:18px;color:#1e1b18;font-weight:600;">${formattedTotal}</td>
+        <td style="padding:12px 0;color:#6b574c;">${stripeFeeLabel}</td>
+        <td style="padding:12px 0;text-align:right;color:#2b1f1a;font-weight:600;">${stripeFeeValueHtml}</td>
+      </tr>
+      <tr>
+        <td style="padding:14px 0;border-top:1px solid #e6dccb;color:#2b1f1a;font-weight:600;">${totalLabel}</td>
+        <td style="padding:14px 0;border-top:1px solid #e6dccb;text-align:right;font-size:18px;color:#2b1f1a;font-weight:600;">${formattedTotal}</td>
       </tr>
     </table>
     <div style="margin:28px 0;">
-      <a href="${checkoutUrl}" style="display:inline-block;background:#1e1b18;color:#f6f1eb;text-decoration:none;font-family:sans-serif;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;padding:14px 28px;">
+      <a href="${checkoutUrl}" style="display:inline-block;background:#2b1f1a;color:#fcf9ef;text-decoration:none;font-family:sans-serif;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;padding:14px 28px;">
         ${isZh ? "查看訂單及付款狀態" : "Open Order & Settlement Pass"}
       </a>
     </div>
-    <p style="font-family:sans-serif;font-size:12px;color:#5a534a;line-height:1.6;margin-top:28px;border-top:1px solid #ddd3c2;padding-top:16px;">
+    <p style="font-family:sans-serif;font-size:12px;color:#6b574c;line-height:1.6;margin-top:28px;border-top:1px solid #e6dccb;padding-top:16px;">
       ${isZh ? "完成付款後，專員將於香港安排免費速遞或親自交收。" : "Complimentary Hong Kong courier or personal hand-delivery is arranged directly upon settlement."}
     </p>
   </div>

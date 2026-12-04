@@ -507,6 +507,42 @@ fn validate_currency(value: &str) -> Result<(), &'static str> {
     }
 }
 
+fn is_valid_brand_logo_url(raw: &str) -> bool {
+    let value = raw.trim();
+    if value.is_empty() {
+        return true;
+    }
+    if value.chars().any(|c| c.is_whitespace()) {
+        return false;
+    }
+    if value.contains(&['<', '>', '"', '\'', '`', '\\'][..]) {
+        return false;
+    }
+    if value.starts_with('/') {
+        return !value.starts_with("//");
+    }
+    let lower = value.to_ascii_lowercase();
+    let remainder = if lower.starts_with("https://") {
+        &value[8..]
+    } else if lower.starts_with("http://") {
+        &value[7..]
+    } else {
+        return false;
+    };
+    if remainder.starts_with('/') {
+        return false;
+    }
+    let host = remainder.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() || host == ":" {
+        return false;
+    }
+    let host_part = host.split(':').next().unwrap_or("");
+    if host_part.is_empty() {
+        return false;
+    }
+    true
+}
+
 /// Settings write validation. `brand.name` and `site.url` are no-toggle
 /// required fields (empty = 400); `currency` is shape-checked; every other
 /// whitelisted key may be written EMPTY — an empty override present is the
@@ -576,6 +612,26 @@ fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
                 Ok(())
             } else {
                 Err("contact.email must be a valid email address")
+            }
+        }
+        "brand.logo_url"
+        | "brand.logo_dark_url"
+        | "brand.footer_logo_url"
+        | "brand.footer_logo_dark_url"
+        | "brand.favicon_url"
+            if value.trim().is_empty() =>
+        {
+            Ok(())
+        }
+        "brand.logo_url"
+        | "brand.logo_dark_url"
+        | "brand.footer_logo_url"
+        | "brand.footer_logo_dark_url"
+        | "brand.favicon_url" => {
+            if is_valid_brand_logo_url(value) {
+                Ok(())
+            } else {
+                Err("brand image URL must be a site-relative /... path or http(s):// URL")
             }
         }
         _ => Ok(()),
@@ -2769,6 +2825,10 @@ mod tests {
         for key in [
             "brand.name_native",
             "brand.logo_url",
+            "brand.logo_dark_url",
+            "brand.footer_logo_url",
+            "brand.footer_logo_dark_url",
+            "brand.favicon_url",
             "contact.whatsapp",
             // The four contact channels are admin-editable settings whose
             // empty value is the explicit OFF state (the storefront simply
@@ -2782,6 +2842,85 @@ mod tests {
         ] {
             assert_eq!(validate_setting(key, ""), Ok(()), "{key}");
         }
+    }
+
+    #[test]
+    fn validate_brand_logo_urls_accept_paths_and_http_urls() {
+        for key in [
+            "brand.logo_url",
+            "brand.logo_dark_url",
+            "brand.footer_logo_url",
+            "brand.footer_logo_dark_url",
+            "brand.favicon_url",
+        ] {
+            for value in [
+                "/uploads/logo.png",
+                "/api/uploads/logo.png",
+                "/logo.png",
+                "https://cdn.example.com/logo.png",
+                "http://cdn.example.com/logo.png",
+                "HTTPS://cdn.example.com/LOGO.PNG",
+                "http://cdn.example.com:8080/logo.png?v=1#frag",
+            ] {
+                assert_eq!(validate_setting(key, value), Ok(()), "{key} {value}");
+            }
+            // Explicit OFF: empty / whitespace.
+            assert_eq!(validate_setting(key, ""), Ok(()), "{key}");
+            assert_eq!(validate_setting(key, "   "), Ok(()), "{key}");
+        }
+    }
+
+    #[test]
+    fn validate_brand_logo_urls_reject_dangerous_values() {
+        for key in [
+            "brand.logo_url",
+            "brand.logo_dark_url",
+            "brand.footer_logo_url",
+            "brand.footer_logo_dark_url",
+            "brand.favicon_url",
+        ] {
+            for value in [
+                "javascript:alert(1)",
+                "data:image/svg+xml;base64,PHN2Z",
+                "//evil.example/x.png",
+                "http:///evil",
+                "https:///evil",
+                "http://:443/x",
+                "https://:443/x",
+                "mark.png",
+                "ftp://cdn.example.com/mark.png",
+                "/uploads/mark.png onerror=alert(1)",
+                "/uploads/mark.png x",
+                "https://cdn.example.com/mark .png",
+                "/uploads/mark\"onerror=\"x",
+                "/uploads/mark'onerror='x",
+                "/uploads/mark`x",
+                "/uploads/mark\\x",
+                "/uploads/mark<x",
+                "/uploads/mark>x",
+            ] {
+                assert_eq!(
+                    validate_setting(key, value),
+                    Err("brand image URL must be a site-relative /... path or http(s):// URL"),
+                    "{key} {value:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn is_valid_brand_logo_url_edge_cases() {
+        assert!(is_valid_brand_logo_url(""));
+        assert!(is_valid_brand_logo_url("   "));
+        assert!(is_valid_brand_logo_url("/a/b.png"));
+        assert!(!is_valid_brand_logo_url("//a/b.png"));
+        assert!(!is_valid_brand_logo_url("/a b.png"));
+        assert!(is_valid_brand_logo_url("https://host/logo.png"));
+        assert!(!is_valid_brand_logo_url("https:///logo.png"));
+        assert!(!is_valid_brand_logo_url("http://:80/x"));
+        assert!(!is_valid_brand_logo_url("http://:"));
+        assert!(is_valid_brand_logo_url("http://host:8080/x"));
+        assert!(is_valid_brand_logo_url("HTTP://HOST/x"));
     }
 
     #[test]

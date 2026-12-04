@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { loadStorefrontData, readSiteCopy } from "@/lib/api";
 import { sanitizeMetadataCopy } from "@/lib/format";
 import { htmlLang, isLocale, t, ui, type Locale } from "@/lib/i18n";
+import { resolveLogoSlotMode } from "@/lib/brand-logo-slot";
 import { StorefrontProvider } from "@/components/storefront-context";
 import ExhibitionHeader from "@/components/exhibition-header";
 import BagDrawer from "@/components/bag-drawer";
@@ -63,6 +64,7 @@ export async function generateMetadata({
     fallbackDescription,
   );
 
+  const faviconUrl = config.brandFaviconUrl?.trim() ?? "";
   return {
     title,
     description,
@@ -77,6 +79,15 @@ export async function generateMetadata({
     verification: config.gscVerification
       ? { google: config.gscVerification }
       : undefined,
+    ...(faviconUrl !== ""
+      ? {
+          icons: {
+            icon: [{ url: faviconUrl, sizes: "any" }],
+            shortcut: faviconUrl,
+            apple: faviconUrl,
+          },
+        }
+      : {}),
   };
 }
 
@@ -159,14 +170,70 @@ export default async function LocaleLayout({
             brandName={config.brandName}
             brandNameNative={config.brandNameNative}
             brandLogoUrl={config.brandLogoUrl}
+            brandLogoDarkUrl={config.brandLogoDarkUrl}
           />
           <BagDrawer lang={locale} />
           <main style={{ containerType: "inline-size" }}>{children}</main>
           <footer className="no-print border-t border-[var(--border-hairline)] bg-[var(--surface-card)]">
             <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-5 py-12 sm:px-10 lg:flex-row lg:items-end">
-              <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
-                {displayBrand} · {location}
-              </p>
+              {(() => {
+                const footerDay = config.brandFooterLogoUrl?.trim() ?? "";
+                const footerNight = config.brandFooterLogoDarkUrl?.trim() ?? "";
+                const mode = resolveLogoSlotMode(footerDay, footerNight);
+                if (mode === "wordmark") {
+                  return (
+                    <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+                      {displayBrand} · {location}
+                    </p>
+                  );
+                }
+                return (
+                  <div className="flex flex-col items-start gap-2">
+                    {mode === "dual" ? (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={footerDay}
+                          alt={displayBrand}
+                          className="brand-logo-day h-7 w-auto max-w-full object-contain sm:h-8"
+                          loading="lazy"
+                        />
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={footerNight}
+                          alt={displayBrand}
+                          className="brand-logo-night h-7 w-auto max-w-full object-contain sm:h-8"
+                          loading="lazy"
+                        />
+                      </>
+                    ) : mode === "day-only" ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={footerDay}
+                        alt={displayBrand}
+                        className="h-7 w-auto max-w-full object-contain sm:h-8"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={footerNight}
+                          alt={displayBrand}
+                          className="brand-logo-night h-7 w-auto max-w-full object-contain sm:h-8"
+                          loading="lazy"
+                        />
+                        <span className="brand-logo-day text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+                          {displayBrand}
+                        </span>
+                      </>
+                    )}
+                    <p className="text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">
+                      {location}
+                    </p>
+                  </div>
+                );
+              })()}
               {/* Public footer surfaces only: the operator studio is reached
                   directly at /admin, never advertised on the storefront. */}
               <div className="flex flex-wrap gap-6 text-xs tracking-[0.16em] uppercase text-[var(--text-secondary)]">

@@ -3261,29 +3261,28 @@ test("pay-card route: every non-verify card path is refused with 409 while Card 
   );
 });
 
-test("Bucket A2 polish: Nocturne secondary ink clears 7:1 and the home hero reuses ui.defaultExhibitionTitle", () => {
+test("Bucket A2 polish + Daylight/Nocturne alignment: palette tokens match brand spec", () => {
   const css = fs.readFileSync(path.join(webRoot, "app/globals.css"), "utf8");
   const nightBlock = css.match(/html\[data-atmosphere="night"\]\s*\{[\s\S]*?\n\}/);
   assert.ok(nightBlock, "the Nocturne palette block must exist");
   assert.match(
     nightBlock[0],
-    /--color-ink-soft:\s*#b8afa0;/,
-    "Nocturne --color-ink-soft must use the AAA-contrast #b8afa0",
+    /--color-ink-soft:\s*#c4b8aa;/,
+    "Nocturne --color-ink-soft must use #c4b8aa",
   );
   assert.match(
     nightBlock[0],
-    /--text-secondary:\s*#b8afa0;/,
-    "Nocturne --text-secondary must use the AAA-contrast #b8afa0",
+    /--text-secondary:\s*#c4b8aa;/,
+    "Nocturne --text-secondary must use #c4b8aa",
   );
   assert.doesNotMatch(
     nightBlock[0],
     /#a89f91/,
     "the old #a89f91 (≈6.4:1) must be gone from the Nocturne block",
   );
-  // The Daylight palette is untouched — this was a dark-surface fix only.
   const rootBlock = css.match(/^:root\s*\{[\s\S]*?\n\}/m);
   assert.ok(rootBlock, "the Daylight palette block must exist");
-  assert.match(rootBlock[0], /--text-secondary:\s*#5a534a;/);
+  assert.match(rootBlock[0], /--text-secondary:\s*#6b574c;/);
 
   const home = stripComments(readSource("components/exhibition-home-client.tsx"));
   assert.doesNotMatch(
@@ -3291,9 +3290,9 @@ test("Bucket A2 polish: Nocturne secondary ink clears 7:1 and the home hero reus
     /const FALLBACK_BRAND_WORDMARK/,
     "the duplicated fallback wordmark constant must be gone",
   );
-  assert.match(
+  assert.doesNotMatch(
     home,
-    /if \(primary === "" && native === ""\) return t\(ui\.defaultExhibitionTitle, lang\);/,
-    "resolveBrandWordmark must reuse ui.defaultExhibitionTitle",
+    /resolveBrandWordmark/,
+    "the Hero no longer resolves a brand wordmark (logo lives in Header + Footer)",
   );
 });

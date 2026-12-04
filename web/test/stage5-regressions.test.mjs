@@ -222,8 +222,8 @@ test("G-03: the centre nav can shrink instead of pushing the utilities off-scree
 // ---------------------------------------------------------------------------
 test("G-04: the sticky glass is 0.96 opaque in both atmospheres", () => {
   const css = readSource("app/globals.css");
-  assert.match(css, /--surface-glass: rgba\(246, 241, 235, 0\.96\)/, "daylight");
-  assert.match(css, /--surface-glass: rgba\(17, 16, 14, 0\.96\)/, "nocturne");
+  assert.match(css, /--surface-glass: rgba\(252, 249, 239, 0\.96\)/, "daylight");
+  assert.match(css, /--surface-glass: rgba\(20, 17, 15, 0\.96\)/, "nocturne");
   assert.doesNotMatch(css, /0\.86\)/, "no stale 0.86 alpha may remain");
 });
 

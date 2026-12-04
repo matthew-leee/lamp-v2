@@ -172,6 +172,22 @@ export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
     hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
     isValid: isValidBrandLogoUrl,
   },
+  "brand.logo_dark_url": {
+    hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
+    isValid: isValidBrandLogoUrl,
+  },
+  "brand.footer_logo_url": {
+    hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
+    isValid: isValidBrandLogoUrl,
+  },
+  "brand.footer_logo_dark_url": {
+    hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
+    isValid: isValidBrandLogoUrl,
+  },
+  "brand.favicon_url": {
+    hint: "must be an uploaded /path/to/logo.png or an absolute http(s) URL",
+    isValid: isValidBrandLogoUrl,
+  },
   "analytics.ga_measurement_id": {
     hint: "must be a GA4 Measurement ID like G-XXXXXXXXXX",
     isValid: (value) => /^G-[A-Z0-9]{4,12}$/.test(value),

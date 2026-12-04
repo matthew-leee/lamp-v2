@@ -54,21 +54,21 @@ function houseShell(
   return `<!DOCTYPE html>
 <html lang="${lang}">
 <head><meta charset="utf-8" /><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:32px;background:#f6f1eb;color:#1e1b18;font-family:Georgia,serif;">
-  <div style="max-width:600px;margin:0 auto;background:#fbf9f5;color:#1e1b18;border:1px solid #ddd3c2;padding:40px;">
-    <div style="font-family:sans-serif;font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#5a534a;">
+<body style="margin:0;padding:32px;background:#fcf9ef;color:#2b1f1a;font-family:Georgia,serif;">
+  <div style="max-width:600px;margin:0 auto;background:#fffdf8;color:#2b1f1a;border:1px solid #e6dccb;padding:40px;">
+    <div style="font-family:sans-serif;font-size:11px;letter-spacing:0.24em;text-transform:uppercase;color:#6b574c;">
       ${escapeHtml(brand)}
     </div>
-    <h1 style="font-size:24px;font-weight:normal;margin:16px 0 8px;color:#1e1b18;">${escapeHtml(title)}</h1>
-    <table style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:14px;color:#1e1b18;border-top:1px solid #ddd3c2;border-bottom:1px solid #ddd3c2;margin:20px 0;">
+    <h1 style="font-size:24px;font-weight:normal;margin:16px 0 8px;color:#2b1f1a;">${escapeHtml(title)}</h1>
+    <table style="width:100%;border-collapse:collapse;font-family:sans-serif;font-size:14px;color:#2b1f1a;border-top:1px solid #e6dccb;border-bottom:1px solid #e6dccb;margin:20px 0;">
       ${bodyRows}
     </table>
     <div style="margin:28px 0;">
-      <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#1e1b18;color:#f6f1eb;text-decoration:none;font-family:sans-serif;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;padding:14px 28px;">
+      <a href="${escapeHtml(ctaUrl)}" style="display:inline-block;background:#2b1f1a;color:#fcf9ef;text-decoration:none;font-family:sans-serif;font-size:12px;letter-spacing:0.18em;text-transform:uppercase;padding:14px 28px;">
         ${escapeHtml(ctaLabel)}
       </a>
     </div>
-    <p style="font-family:sans-serif;font-size:12px;color:#5a534a;line-height:1.6;margin-top:28px;border-top:1px solid #ddd3c2;padding-top:16px;">
+    <p style="font-family:sans-serif;font-size:12px;color:#6b574c;line-height:1.6;margin-top:28px;border-top:1px solid #e6dccb;padding-top:16px;">
       ${escapeHtml(footnote)}
     </p>
   </div>
@@ -77,7 +77,7 @@ function houseShell(
 }
 
 function row(label: string, value: string): string {
-  return `<tr><td style="padding:12px 0;border-top:1px solid #ece5d8;color:#5a534a;">${escapeHtml(label)}</td><td style="padding:12px 0;border-top:1px solid #ece5d8;text-align:right;color:#1e1b18;font-weight:600;">${escapeHtml(value)}</td></tr>`;
+  return `<tr><td style="padding:12px 0;border-top:1px solid #f0e7d8;color:#6b574c;">${escapeHtml(label)}</td><td style="padding:12px 0;border-top:1px solid #f0e7d8;text-align:right;color:#2b1f1a;font-weight:600;">${escapeHtml(value)}</td></tr>`;
 }
 
 /**

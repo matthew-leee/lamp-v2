@@ -94,8 +94,8 @@ Locale-keyed company and editorial copy (`site_content` table).
   - Template placeholders `{brand}`, `{pieces}`, and `{subject}` are interpolated by the caller.
 
 ### `GET /api/settings`
-Public runtime overrides (`settings` table), restricted to the 18 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
-`brand.name`, `brand.name_native`, `brand.logo_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.card_enabled`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
+Public runtime overrides (`settings` table), restricted to the 22 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
+`brand.name`, `brand.name_native`, `brand.logo_url`, `brand.logo_dark_url`, `brand.footer_logo_url`, `brand.footer_logo_dark_url`, `brand.favicon_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.card_enabled`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
 - **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.card_enabled": "true", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35"}`.
 - Resolution order (`CONFIG-01`): `settings` override (where empty string `""` on an optional key means explicitly OFF) -> `NEXT_PUBLIC_*` environment variable -> code default (`currency` defaults to `"HKD"`).
 - **Card (Stripe) checkout master switch (`payment.card_enabled`, boolean):**
