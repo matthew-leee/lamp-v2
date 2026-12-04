@@ -6,6 +6,7 @@ import { loadStorefrontData, readSiteCopy } from "@/lib/api";
 import { sanitizeMetadataCopy } from "@/lib/format";
 import { htmlLang, isLocale, t, ui, type Locale } from "@/lib/i18n";
 import { resolveLogoSlotMode } from "@/lib/brand-logo-slot";
+import { buildSiteIconsMetadata } from "@/lib/site-icons";
 import { StorefrontProvider } from "@/components/storefront-context";
 import ExhibitionHeader from "@/components/exhibition-header";
 import BagDrawer from "@/components/bag-drawer";
@@ -64,7 +65,6 @@ export async function generateMetadata({
     fallbackDescription,
   );
 
-  const faviconUrl = config.brandFaviconUrl?.trim() ?? "";
   return {
     title,
     description,
@@ -79,15 +79,10 @@ export async function generateMetadata({
     verification: config.gscVerification
       ? { google: config.gscVerification }
       : undefined,
-    ...(faviconUrl !== ""
-      ? {
-          icons: {
-            icon: [{ url: faviconUrl, sizes: "any" }],
-            shortcut: faviconUrl,
-            apple: faviconUrl,
-          },
-        }
-      : {}),
+    // Always set: a configured favicon offers 32×32/192×192/any + shortcut +
+    // apple entries; a blank one falls back to the brand-neutral
+    // /default-icon.svg + the dynamic /favicon.ico route (never a 404).
+    icons: buildSiteIconsMetadata(config.brandFaviconUrl),
   };
 }
 
@@ -195,14 +190,14 @@ export default async function LocaleLayout({
                         <img
                           src={footerDay}
                           alt={displayBrand}
-                          className="brand-logo-day h-7 w-auto max-w-full object-contain sm:h-8"
+                          className="brand-logo-day h-10 w-auto max-w-full object-contain sm:h-12"
                           loading="lazy"
                         />
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={footerNight}
                           alt={displayBrand}
-                          className="brand-logo-night h-7 w-auto max-w-full object-contain sm:h-8"
+                          className="brand-logo-night h-10 w-auto max-w-full object-contain sm:h-12"
                           loading="lazy"
                         />
                       </>
@@ -211,7 +206,7 @@ export default async function LocaleLayout({
                       <img
                         src={footerDay}
                         alt={displayBrand}
-                        className="h-7 w-auto max-w-full object-contain sm:h-8"
+                        className="h-10 w-auto max-w-full object-contain sm:h-12"
                         loading="lazy"
                       />
                     ) : (
@@ -220,7 +215,7 @@ export default async function LocaleLayout({
                         <img
                           src={footerNight}
                           alt={displayBrand}
-                          className="brand-logo-night h-7 w-auto max-w-full object-contain sm:h-8"
+                          className="brand-logo-night h-10 w-auto max-w-full object-contain sm:h-12"
                           loading="lazy"
                         />
                         <span className="brand-logo-day text-[11px] tracking-[0.22em] uppercase text-[var(--text-secondary)]">

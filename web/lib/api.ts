@@ -332,6 +332,21 @@ export async function loadStorefrontData(): Promise<{
   return { catalogue, siteContent, settings: settings ?? {}, config };
 }
 
+/**
+ * Lightweight public site config for non-storefront surfaces that only need
+ * brand/settings chrome (the dynamic `/favicon.ico` route, the operator
+ * studio layout): fetches `/api/settings` only, degrading to empty overrides
+ * (env defaults) when the channel is down — never throws.
+ */
+export async function loadPublicSiteConfig(): Promise<SiteConfig> {
+  const settings =
+    (await fetchJsonNoStore<SettingsMap>("/api/settings").catch(
+      () => ({}) as SettingsMap,
+    )) ??
+    {};
+  return resolveSiteConfig(settings ?? {});
+}
+
 export async function fetchLiveStockMap(): Promise<Record<string, {
   available: number;
   total: number;

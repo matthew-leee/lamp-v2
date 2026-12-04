@@ -1,11 +1,19 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "../globals.css";
+import { loadPublicSiteConfig } from "@/lib/api";
+import { buildSiteIconsMetadata } from "@/lib/site-icons";
 
-export const metadata: Metadata = {
-  title: { default: "Operator Studio", template: "%s · Operator Studio" },
-  robots: { index: false, follow: false },
-};
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  const config = await loadPublicSiteConfig();
+  return {
+    title: { default: "Operator Studio", template: "%s · Operator Studio" },
+    robots: { index: false, follow: false },
+    icons: buildSiteIconsMetadata(config.brandFaviconUrl),
+  };
+}
 
 /**
  * Operator-studio document shell.

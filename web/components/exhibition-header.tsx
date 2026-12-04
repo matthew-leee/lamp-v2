@@ -267,7 +267,7 @@ export default function ExhibitionHeader({
             const logoMode = resolveLogoSlotMode(dayLogo, nightLogo);
             const hasLogoImage = logoMode !== "wordmark";
             const imgClass =
-              "max-h-7 w-auto max-w-full object-contain object-left sm:h-8 sm:max-h-none";
+              "max-h-7 w-auto max-w-full object-contain object-left sm:h-8 sm:max-h-none lg:h-9";
             return (
               <div
                 className={

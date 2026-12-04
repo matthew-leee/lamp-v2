@@ -64,8 +64,8 @@ function heroCatalogue(count) {
 // ---------------------------------------------------------------------------
 // G-01 — favicon / app icon
 // ---------------------------------------------------------------------------
-test("G-01: app/icon.svg is a valid, brand-neutral architectural mark", () => {
-  const svg = readSource("app/icon.svg");
+test("G-01: public/default-icon.svg is a valid, brand-neutral architectural mark", () => {
+  const svg = readSource("public/default-icon.svg");
   assert.match(svg, /^<svg\b/, "icon.svg must be an SVG document");
   assert.match(svg, /viewBox="0 0 \d+ \d+"/, "SVG needs a viewBox to scale to 16px");
   assert.match(svg, /<title>/, "the icon must carry an accessible title");
@@ -77,8 +77,8 @@ test("G-01: app/icon.svg is a valid, brand-neutral architectural mark", () => {
   assert.doesNotMatch(svg, /<image\b/, "the icon must be vector, not an embedded raster");
 });
 
-test("G-01: app/favicon.ico is a real ICO that Chromium can decode", () => {
-  const ico = fs.readFileSync(path.join(webRoot, "app/favicon.ico"));
+test("G-01: public/default-favicon.ico is a real ICO that Chromium can decode", () => {
+  const ico = fs.readFileSync(path.join(webRoot, "public/default-favicon.ico"));
   assert.ok(ico.length > 100, "/favicon.ico must not be a placeholder");
   assert.equal(ico.readUInt16LE(0), 0, "ICONDIR.reserved");
   assert.equal(ico.readUInt16LE(2), 1, "ICONDIR.type must be 1 (icon)");
@@ -93,6 +93,32 @@ test("G-01: app/favicon.ico is a real ICO that Chromium can decode", () => {
   );
   // PNG-in-ICO (Vista+) is what the rasteriser emits; verify the signature.
   assert.equal(ico.subarray(offset, offset + 8).toString("hex"), "89504e470d0a1a0a");
+});
+
+test("G-01: no static app icon ships — the dynamic /favicon.ico route owns the tab icon", () => {
+  // Next.js auto-injects `<link rel="icon" href="/favicon.ico" sizes="32x32"/>`
+  // whenever `app/favicon.ico` (or `app/icon.svg`) exists as a static
+  // App Router metadata file, and Chrome prefers that exact static .ico over
+  // `brand.favicon_url`. The fallback therefore lives in `public/` and
+  // `app/favicon.ico/route.ts` serves the configured upload / http(s)
+  // redirect / default ICO — so the static files must stay gone.
+  assert.equal(
+    fs.existsSync(path.join(webRoot, "app/favicon.ico/route.ts")),
+    true,
+    "the dynamic /favicon.ico route must exist",
+  );
+  assert.equal(
+    fs.existsSync(path.join(webRoot, "app/icon.svg")),
+    false,
+    "static app/icon.svg must not exist (Next would emit a conflicting icon link)",
+  );
+  const faviconStat = fs.statSync(path.join(webRoot, "app/favicon.ico"), {
+    throwIfNoEntry: false,
+  });
+  assert.ok(
+    faviconStat ? !faviconStat.isFile() : true,
+    "static app/favicon.ico file must not exist (a directory holding route.ts is expected)",
+  );
 });
 
 // ---------------------------------------------------------------------------

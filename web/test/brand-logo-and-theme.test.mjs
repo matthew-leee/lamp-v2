@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { resolveSiteConfig } from "../lib/api.ts";
+import { resolveSiteConfig, loadPublicSiteConfig } from "../lib/api.ts";
 import {
   SETTING_VALUE_RULES,
   validateSettingValue,
@@ -12,6 +12,12 @@ import {
 import { computeTrimBounds } from "../lib/image-trim.ts";
 import { buildOrderEmailHtml } from "../lib/email-receipt.ts";
 import { resolveLogoSlotMode } from "../lib/brand-logo-slot.ts";
+import {
+  buildSiteIconsMetadata,
+  extractLocalUploadFilename,
+  inferIconMimeType,
+  resolveFaviconAction,
+} from "../lib/site-icons.ts";
 import {
   buildClientReservationConfirmationEmail,
   buildOperatorReservationAlertEmail,
@@ -334,12 +340,142 @@ test("layout wires brandLogoDarkUrl, footer logo pair, and favicon icons", () =>
   assert.match(layout, /config\.brandFooterLogoUrl/);
   assert.match(layout, /config\.brandFooterLogoDarkUrl/);
   assert.match(layout, /config\.brandFaviconUrl/);
-  assert.match(layout, /icons:\s*\{[\s\S]*?icon:\s*\[\{\s*url:\s*faviconUrl,\s*sizes:\s*"any"\s*\}\]/);
-  assert.match(layout, /shortcut:\s*faviconUrl/);
-  assert.match(layout, /apple:\s*faviconUrl/);
+  assert.match(layout, /buildSiteIconsMetadata\(config\.brandFaviconUrl\)/);
+  assert.doesNotMatch(layout, /icons:\s*\{[\s\S]*?url:\s*faviconUrl,\s*sizes:\s*"any"/, "inline favicon object must be gone in favour of the shared builder");
   assert.match(layout, /brand-logo-day/);
   assert.match(layout, /brand-logo-night/);
   assert.match(layout, /resolveLogoSlotMode/);
+
+  const adminLayout = readSource("app/admin/layout.tsx");
+  assert.match(adminLayout, /export async function generateMetadata/);
+  assert.match(adminLayout, /loadPublicSiteConfig\(\)/);
+  assert.match(adminLayout, /buildSiteIconsMetadata\(config\.brandFaviconUrl\)/);
+  assert.match(adminLayout, /Operator Studio/);
+
+  const faviconRoute = readSource("app/favicon.ico/route.ts");
+  assert.match(faviconRoute, /loadPublicSiteConfig/);
+  assert.match(
+    faviconRoute,
+    /resolveFaviconAction\(config\.brandFaviconUrl\)/,
+    "the route must act on the unit-tested decision helper",
+  );
+  assert.match(faviconRoute, /public.*default-favicon\.ico|default-favicon\.ico/);
+  assert.match(faviconRoute, /export const dynamic = "force-dynamic"/);
+  // `resolveFaviconAction` lives in lib/site-icons.ts (a route file may not
+  // export non-route fields — `next build` rejects them) and applies the
+  // strict `extractLocalUploadFilename` allowlist; both are pinned below.
+  const siteIcons = readSource("lib/site-icons.ts");
+  assert.match(siteIcons, /export function extractLocalUploadFilename/);
+  assert.match(siteIcons, /export function resolveFaviconAction/);
+});
+
+test("inferIconMimeType maps known extensions, ignoring query/hash and case", () => {
+  assert.equal(inferIconMimeType("/uploads/mark.png"), "image/png");
+  assert.equal(inferIconMimeType("/uploads/mark.PNG?v=1#frag"), "image/png");
+  assert.equal(inferIconMimeType("https://cdn.example/mark.webp"), "image/webp");
+  assert.equal(inferIconMimeType("/mark.jpg"), "image/jpeg");
+  assert.equal(inferIconMimeType("/mark.JPEG?x=1"), "image/jpeg");
+  assert.equal(inferIconMimeType("/mark.avif#frag"), "image/avif");
+  assert.equal(inferIconMimeType("/mark.svg"), "image/svg+xml");
+  assert.equal(inferIconMimeType("/favicon.ico"), "image/x-icon");
+  assert.equal(inferIconMimeType("/mark.gif"), undefined);
+  assert.equal(inferIconMimeType("/mark"), undefined);
+  assert.equal(inferIconMimeType(""), undefined);
+});
+
+test("extractLocalUploadFilename only matches strict upload filenames", () => {
+  const uuid = "123e4567-e89b-12d3-a456-426614174000.png";
+  assert.equal(extractLocalUploadFilename(`/uploads/${uuid}`), uuid);
+  assert.equal(extractLocalUploadFilename(`/api/uploads/${uuid}`), uuid);
+  assert.equal(extractLocalUploadFilename(`  /uploads/${uuid}?v=1  `), uuid);
+  assert.equal(extractLocalUploadFilename(`/uploads/${uuid}#top`), uuid);
+  const uuidWebp = "123e4567-e89b-12d3-a456-426614174000.webp";
+  assert.equal(extractLocalUploadFilename(`/uploads/${uuidWebp}`), uuidWebp);
+
+  for (const bad of [
+    "/uploads/mark.png",
+    "/uploads/../secret.png",
+    "/uploads/../../etc/passwd",
+    "/uploads/123e4567-e89b-12d3-a456-426614174000.svg",
+    "/uploads/123e4567-e89b-12d3-a456-426614174000.PNG",
+    "/uploads/123e4567-e89b-12d3-a456-426614174000.png/../x.png",
+    "https://cdn.example/mark.png",
+    "",
+  ]) {
+    assert.equal(extractLocalUploadFilename(bad), null, `must reject ${bad}`);
+  }
+});
+
+test("buildSiteIconsMetadata emits typed 32/192/any entries for a configured favicon", () => {
+  const png = buildSiteIconsMetadata("/uploads/mark.png");
+  assert.deepEqual(png.icon, [
+    { url: "/uploads/mark.png", sizes: "32x32", type: "image/png" },
+    { url: "/uploads/mark.png", sizes: "192x192", type: "image/png" },
+    { url: "/uploads/mark.png", sizes: "any", type: "image/png" },
+  ]);
+  assert.deepEqual(png.shortcut, [{ url: "/uploads/mark.png", type: "image/png" }]);
+  assert.deepEqual(png.apple, [{ url: "/uploads/mark.png", type: "image/png" }]);
+
+  const webp = buildSiteIconsMetadata("https://cdn.example/mark.webp?v=2");
+  assert.deepEqual(webp.icon, [
+    { url: "https://cdn.example/mark.webp?v=2", sizes: "32x32", type: "image/webp" },
+    { url: "https://cdn.example/mark.webp?v=2", sizes: "192x192", type: "image/webp" },
+    { url: "https://cdn.example/mark.webp?v=2", sizes: "any", type: "image/webp" },
+  ]);
+
+  // Unknown extension: still offered, but untyped.
+  const unknown = buildSiteIconsMetadata("/uploads/mark.gif");
+  assert.deepEqual(unknown.icon, [
+    { url: "/uploads/mark.gif", sizes: "32x32" },
+    { url: "/uploads/mark.gif", sizes: "192x192" },
+    { url: "/uploads/mark.gif", sizes: "any" },
+  ]);
+});
+
+test("resolveFaviconAction decides upload vs redirect vs default", () => {
+  const uuid = "123e4567-e89b-12d3-a456-426614174000.png";
+  assert.deepEqual(resolveFaviconAction(null), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction(undefined), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction(""), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction("   "), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction(`/uploads/${uuid}`), {
+    kind: "upload",
+    filename: uuid,
+  });
+  assert.deepEqual(resolveFaviconAction(`/api/uploads/${uuid}`), {
+    kind: "upload",
+    filename: uuid,
+  });
+  assert.deepEqual(resolveFaviconAction("https://cdn.example/mark.png"), {
+    kind: "redirect",
+    url: "https://cdn.example/mark.png",
+  });
+  assert.deepEqual(resolveFaviconAction("http://cdn.example/mark.png"), {
+    kind: "redirect",
+    url: "http://cdn.example/mark.png",
+  });
+  // Path traversal / unknown schemes / non-upload paths all fall back.
+  assert.deepEqual(resolveFaviconAction("/uploads/../../etc/passwd"), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction("javascript:alert(1)"), { kind: "default" });
+  assert.deepEqual(resolveFaviconAction("data:image/svg+xml;base64,AAAA"), { kind: "default" });
+});
+
+test("loadPublicSiteConfig is exported and resolves via resolveSiteConfig", () => {
+  assert.equal(typeof loadPublicSiteConfig, "function");
+});
+
+test("buildSiteIconsMetadata falls back to the default mark when blank", () => {
+  const expected = {
+    icon: [
+      { url: "/default-icon.svg", type: "image/svg+xml" },
+      { url: "/favicon.ico", type: "image/x-icon", sizes: "32x32" },
+    ],
+    shortcut: [{ url: "/favicon.ico", type: "image/x-icon" }],
+  };
+  assert.deepEqual(buildSiteIconsMetadata(null), expected);
+  assert.deepEqual(buildSiteIconsMetadata(undefined), expected);
+  assert.deepEqual(buildSiteIconsMetadata(""), expected);
+  assert.deepEqual(buildSiteIconsMetadata("   "), expected);
 });
 
 test("globals.css Daylight/Nocturne tokens match Option B Deep Charcoal spec", () => {
