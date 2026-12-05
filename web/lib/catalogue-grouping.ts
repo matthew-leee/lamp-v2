@@ -35,30 +35,25 @@ export interface PartitionedGalleries<T extends CatalogueProduct> {
   otherFamilyGalleries: Array<{ family: string; cards: GalleryCardGroup<T>[] }>;
 }
 
-/** One distinct model slot inside a family's invariant PDP series rail. */
-export interface SeriesModelEntry<T> {
-  /** Canonical representative product for this model (independent of viewed SKU). */
-  representative: T;
-  /** Total SKU count (colourways) belonging to this model in this family. */
-  variantCount: number;
-  /** Normalised model key used for active-chip matching. */
-  modelKey: string;
-}
+/** Which strictly disjoint PDP group type a product belongs to. */
+export type ProductGroupKind = "colourways" | "series";
 
 /**
- * Orthogonal PDP navigation groups.
+ * One product's single, strictly closed PDP switcher group.
  *
- * Separating colourways (same family + normalised model) from series models
- * (all distinct models in the same family) guarantees an equivalence-class
- * invariant: clicking any model in `seriesModels` lands on a PDP with the
- * exact same `seriesModels` list in the exact same order, while multi-finish
- * models still expose every colourway so no SKU is ever unreachable.
+ * Disjoint partition invariant:
+ * - Multi-colourway models (`>1` SKU sharing `(family, normalised model)`)
+ *   form their own `"colourways"` group and NEVER appear in any single-SKU
+ *   `"series"` group.
+ * - Single-SKU models (`1` SKU for their model) group ONLY with other
+ *   single-SKU models in the same `family` (uncapped).
+ * - For every product `p` and every `q` in `resolveProductGroup(p, all).items`,
+ *   `resolveProductGroup(q, all)` returns the exact same `kind` and ordered
+ *   `items` list.
  */
-export interface ProductNavigationGroups<T> {
-  /** All colourways of the current product's model (same family), in-stock first. */
-  colourways: T[];
-  /** All distinct models in the current product's family, deterministic & uncapped. */
-  seriesModels: SeriesModelEntry<T>[];
+export interface ProductGroup<T> {
+  kind: ProductGroupKind;
+  items: T[];
 }
 
 /**
@@ -313,28 +308,24 @@ export function partitionHomepageGalleries<T extends CatalogueProduct>(
 }
 
 /**
- * Resolves orthogonal PDP navigation groups with strict equivalence-class
- * closure:
+ * Resolves the ONE strictly disjoint PDP group a product belongs to.
  *
- * 1. `colourways`: all products sharing `(family, normalised model)`, in-stock
- *    first. Clicking any colourway keeps the exact same `colourways` AND the
- *    exact same `seriesModels`.
- * 2. `seriesModels`: one deterministic canonical representative per distinct
- *    model in `family`, preserving first-seen DB model order with no arbitrary
- *    cap. Because selection depends only on `(family, allProducts)` and never
- *    on the viewed SKU, clicking any model in `seriesModels` always lands on a
- *    PDP with the exact same `seriesModels` list in the exact same order.
+ * 1. Multi-colourway models (`>1` SKU in the same `(family, normalised model)`)
+ *    are each their own `"colourways"` group (in-stock first) and are excluded
+ *    from every single-SKU `"series"` group.
+ * 2. Single-SKU models (`1` SKU for their model) group ONLY with other
+ *    single-SKU models in the same `family`, uncapped and ordered in-stock
+ *    first, so every member sees the exact same list in the exact same order
+ *    and clicking any sibling never jumps into a different group.
  */
-export function resolveProductNavigationGroups<
+export function resolveProductGroup<
   T extends {
     slug: string;
     family: string;
     model: string;
     units_in_drop: number;
-    image_day_url?: string;
-    image_lit_url?: string;
   },
->(product: T, allProducts: T[]): ProductNavigationGroups<T> {
+>(product: T, allProducts: T[]): ProductGroup<T> {
   const family = trimmedFamily(product);
   const modelKey = normalizeModelKey(product.model);
 
@@ -343,42 +334,32 @@ export function resolveProductNavigationGroups<
       trimmedFamily(candidate) === family &&
       normalizeModelKey(candidate.model) === modelKey,
   );
-  const colourways = sameModel.some((c) => c.slug === product.slug)
-    ? inStockFirst(sameModel)
-    : inStockFirst([product, ...sameModel]);
+  if (sameModel.length > 1) {
+    const members = sameModel.some((c) => c.slug === product.slug)
+      ? sameModel
+      : [product, ...sameModel];
+    return { kind: "colourways", items: inStockFirst(members) };
+  }
 
   if (family === "") {
-    return { colourways, seriesModels: [] };
+    return { kind: "series", items: [product] };
   }
 
   const familyMembers = allProducts.filter(
     (candidate) => trimmedFamily(candidate) === family,
   );
-  const modelOrder: string[] = [];
-  const membersByModel = new Map<string, T[]>();
+  const countByModel = new Map<string, number>();
   for (const candidate of familyMembers) {
     const key = normalizeModelKey(candidate.model);
-    const existing = membersByModel.get(key);
-    if (existing) {
-      existing.push(candidate);
-    } else {
-      membersByModel.set(key, [candidate]);
-      modelOrder.push(key);
-    }
-  }
-  if (!membersByModel.has(modelKey)) {
-    membersByModel.set(modelKey, [product]);
-    modelOrder.push(modelKey);
+    countByModel.set(key, (countByModel.get(key) ?? 0) + 1);
   }
 
-  const seriesModels: SeriesModelEntry<T>[] = modelOrder.map((key) => {
-    const members = membersByModel.get(key)!;
-    return {
-      representative: pickPreferredRepresentative(members),
-      variantCount: members.length,
-      modelKey: key,
-    };
-  });
-
-  return { colourways, seriesModels };
+  const singleSkuSeries = familyMembers.filter(
+    (candidate) =>
+      (countByModel.get(normalizeModelKey(candidate.model)) ?? 0) === 1,
+  );
+  const members = singleSkuSeries.some((c) => c.slug === product.slug)
+    ? singleSkuSeries
+    : [...singleSkuSeries, product];
+  return { kind: "series", items: inStockFirst(members) };
 }
