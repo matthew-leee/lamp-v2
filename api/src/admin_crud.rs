@@ -602,6 +602,15 @@ fn validate_setting(key: &str, value: &str) -> Result<(), &'static str> {
         "payment.card_enabled" => {
             Err("payment.card_enabled must be true or false (or empty to disable)")
         }
+        "stage.lit_chrome_enabled" if value.trim().is_empty() => Ok(()),
+        "stage.lit_chrome_enabled"
+            if matches!(value.trim().to_ascii_lowercase().as_str(), "true" | "false") =>
+        {
+            Ok(())
+        }
+        "stage.lit_chrome_enabled" => {
+            Err("stage.lit_chrome_enabled must be true or false (or empty to disable)")
+        }
         // The operator contact email (used by the zero-stock reservation
         // flow notifications): empty/whitespace is the explicit OFF state
         // (no operator notifications); a non-empty value must be a real
@@ -2820,6 +2829,33 @@ mod tests {
     }
 
     #[test]
+    fn validate_setting_checks_the_lit_chrome_toggle() {
+        for value in [
+            "true", "TRUE", "True", " true ", "false", "FALSE", " false ",
+        ] {
+            assert_eq!(
+                validate_setting("stage.lit_chrome_enabled", value),
+                Ok(()),
+                "{value:?}"
+            );
+        }
+        for value in ["", "   "] {
+            assert_eq!(
+                validate_setting("stage.lit_chrome_enabled", value),
+                Ok(()),
+                "{value:?}"
+            );
+        }
+        for value in ["1", "0", "yes", "no", "on", "off", "maybe", "glow"] {
+            assert_eq!(
+                validate_setting("stage.lit_chrome_enabled", value),
+                Err("stage.lit_chrome_enabled must be true or false (or empty to disable)"),
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
     fn validate_setting_allows_explicit_off_for_optional_keys() {
         // CONFIG-01 presence-wins: an empty override is the OFF state.
         for key in [
@@ -2839,6 +2875,7 @@ mod tests {
             "contact.carousell",
             "analytics.ga_measurement_id",
             "analytics.gsc_verification",
+            "stage.lit_chrome_enabled",
         ] {
             assert_eq!(validate_setting(key, ""), Ok(()), "{key}");
         }

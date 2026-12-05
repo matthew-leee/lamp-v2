@@ -1,9 +1,11 @@
 import {
   DEFAULT_CARD_CHECKOUT_ENABLED,
+  DEFAULT_LIT_CHROME_ENABLED,
   DEFAULT_STRIPE_FEE_BPS,
   DEFAULT_STRIPE_FEE_FIXED_CENTS,
   interpolateCopy,
   parseCardCheckoutEnabled,
+  parseLitChromeEnabled,
   parseStripeFeeBps,
   parseStripeFeeFixedCents,
 } from "./format.ts";
@@ -105,6 +107,12 @@ export interface SiteConfig {
    * and the `pay-card` route all read this one flag.
    */
   cardEnabled: boolean;
+  /**
+   * Dark-mode stage overlay switch (`stage.lit_chrome_enabled`, default `false`).
+   * Controls `.halo-2700k`, `.warm-photo-cast`, and the top-right Kelvin badge
+   * without affecting real Daylight ↔ Nocturne photo cross-fade.
+   */
+  litChromeEnabled: boolean;
 }
 
 export function getApiBaseUrl(): string {
@@ -267,6 +275,22 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
         )
       : envDefaultCardEnabled;
 
+  // Dark-mode warm glow & Kelvin overlay toggle (`stage.lit_chrome_enabled`):
+  // defaults to OFF (`false`), with presence-wins layering (DB override ->
+  // `NEXT_PUBLIC_LIT_CHROME_ENABLED` -> `false`).
+  const rawEnvLitChrome = process.env.NEXT_PUBLIC_LIT_CHROME_ENABLED?.trim() ?? "";
+  const envDefaultLitChromeEnabled =
+    rawEnvLitChrome === ""
+      ? DEFAULT_LIT_CHROME_ENABLED
+      : parseLitChromeEnabled(rawEnvLitChrome, DEFAULT_LIT_CHROME_ENABLED);
+  const litChromeEnabled =
+    "stage.lit_chrome_enabled" in overrides
+      ? parseLitChromeEnabled(
+          overrides["stage.lit_chrome_enabled"],
+          envDefaultLitChromeEnabled,
+        )
+      : envDefaultLitChromeEnabled;
+
   return {
     brandName,
     brandNameNative,
@@ -290,6 +314,7 @@ export function resolveSiteConfig(overrides: SettingsMap): SiteConfig {
     stripeFeeBps,
     stripeFeeFixedCents,
     cardEnabled,
+    litChromeEnabled,
   };
 }
 

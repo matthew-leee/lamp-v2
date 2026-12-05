@@ -35,6 +35,32 @@ export interface PartitionedGalleries<T extends CatalogueProduct> {
   otherFamilyGalleries: Array<{ family: string; cards: GalleryCardGroup<T>[] }>;
 }
 
+/** One distinct model slot inside a family's invariant PDP series rail. */
+export interface SeriesModelEntry<T> {
+  /** Canonical representative product for this model (independent of viewed SKU). */
+  representative: T;
+  /** Total SKU count (colourways) belonging to this model in this family. */
+  variantCount: number;
+  /** Normalised model key used for active-chip matching. */
+  modelKey: string;
+}
+
+/**
+ * Orthogonal PDP navigation groups.
+ *
+ * Separating colourways (same family + normalised model) from series models
+ * (all distinct models in the same family) guarantees an equivalence-class
+ * invariant: clicking any model in `seriesModels` lands on a PDP with the
+ * exact same `seriesModels` list in the exact same order, while multi-finish
+ * models still expose every colourway so no SKU is ever unreachable.
+ */
+export interface ProductNavigationGroups<T> {
+  /** All colourways of the current product's model (same family), in-stock first. */
+  colourways: T[];
+  /** All distinct models in the current product's family, deterministic & uncapped. */
+  seriesModels: SeriesModelEntry<T>[];
+}
+
 /**
  * Canonical model key for colour-variant grouping: case- and
  * whitespace-insensitive, so `PH 2/1  Table ` and `ph 2/1 table` group
@@ -49,8 +75,8 @@ function trimmedFamily<T extends { family: string }>(product: T): string {
 }
 
 function hasDualPhotography<T extends {
-  image_day_url: string;
-  image_lit_url: string;
+  image_day_url?: string;
+  image_lit_url?: string;
 }>(product: T): boolean {
   const day = (product.image_day_url ?? "").trim();
   const lit = (product.image_lit_url ?? "").trim();
@@ -65,12 +91,17 @@ function inStockFirst<T extends { units_in_drop: number }>(items: T[]): T[] {
 }
 
 /**
- * Representative for a grouped card: prefer in-stock, then dual
- * photography, else first in DB order.
+ * Representative for a grouped card or series model entry: prefer in-stock,
+ * then dual photography, else first in DB order. Depends strictly on `group`
+ * (never on which product is currently viewed).
  */
-function pickPreferredRepresentative<T extends CatalogueProduct>(
-  group: T[],
-): T {
+function pickPreferredRepresentative<
+  T extends {
+    units_in_drop: number;
+    image_day_url?: string;
+    image_lit_url?: string;
+  },
+>(group: T[]): T {
   const inStock = group.find((item) => item.units_in_drop > 0);
   if (inStock) return inStock;
   const dual = group.find((item) => hasDualPhotography(item));
@@ -282,71 +313,72 @@ export function partitionHomepageGalleries<T extends CatalogueProduct>(
 }
 
 /**
- * PDP colourway switcher siblings.
+ * Resolves orthogonal PDP navigation groups with strict equivalence-class
+ * closure:
  *
- * Multi-colour models (same normalised model on >1 row) show exactly
- * those colourways, in-stock first. Single-colour models fall back to a
- * capped, deduplicated series list (one representative per model in the
- * same family) so a single model never renders a huge sibling rail — while
- * preserving cross-model series links for models with only one colourway.
+ * 1. `colourways`: all products sharing `(family, normalised model)`, in-stock
+ *    first. Clicking any colourway keeps the exact same `colourways` AND the
+ *    exact same `seriesModels`.
+ * 2. `seriesModels`: one deterministic canonical representative per distinct
+ *    model in `family`, preserving first-seen DB model order with no arbitrary
+ *    cap. Because selection depends only on `(family, allProducts)` and never
+ *    on the viewed SKU, clicking any model in `seriesModels` always lands on a
+ *    PDP with the exact same `seriesModels` list in the exact same order.
  */
-export function resolveProductSiblings<
+export function resolveProductNavigationGroups<
   T extends {
     slug: string;
     family: string;
     model: string;
     units_in_drop: number;
+    image_day_url?: string;
+    image_lit_url?: string;
   },
->(product: T, allProducts: T[], maxSeriesFallback = 8): T[] {
-  const modelKey = normalizeModelKey(product.model);
-  const sameModel = allProducts.filter(
-    (candidate) => normalizeModelKey(candidate.model) === modelKey,
-  );
-  if (sameModel.length > 1) {
-    return inStockFirst(sameModel);
-  }
-
+>(product: T, allProducts: T[]): ProductNavigationGroups<T> {
   const family = trimmedFamily(product);
+  const modelKey = normalizeModelKey(product.model);
+
+  const sameModel = allProducts.filter(
+    (candidate) =>
+      trimmedFamily(candidate) === family &&
+      normalizeModelKey(candidate.model) === modelKey,
+  );
+  const colourways = sameModel.some((c) => c.slug === product.slug)
+    ? inStockFirst(sameModel)
+    : inStockFirst([product, ...sameModel]);
+
   if (family === "") {
-    return sameModel.length > 0 ? sameModel : [product];
+    return { colourways, seriesModels: [] };
   }
 
   const familyMembers = allProducts.filter(
     (candidate) => trimmedFamily(candidate) === family,
   );
-  const order: string[] = [];
-  const byModel = new Map<string, T>();
+  const modelOrder: string[] = [];
+  const membersByModel = new Map<string, T[]>();
   for (const candidate of familyMembers) {
     const key = normalizeModelKey(candidate.model);
-    const existing = byModel.get(key);
-    if (!existing) {
-      byModel.set(key, candidate);
-      order.push(key);
-    } else if (key === modelKey) {
-      byModel.set(key, product);
-    } else if (
-      existing.units_in_drop <= 0 &&
-      candidate.units_in_drop > 0
-    ) {
-      byModel.set(key, candidate);
+    const existing = membersByModel.get(key);
+    if (existing) {
+      existing.push(candidate);
+    } else {
+      membersByModel.set(key, [candidate]);
+      modelOrder.push(key);
     }
   }
-  // Always keep the product itself for its own model, even when the
-  // catalogue row handed in is not the stored row for that model.
-  if (!byModel.has(modelKey)) {
-    byModel.set(modelKey, product);
-    order.push(modelKey);
-  } else if (byModel.get(modelKey) !== product) {
-    // Prefer the canonical product object for its own model slot.
-    byModel.set(modelKey, product);
+  if (!membersByModel.has(modelKey)) {
+    membersByModel.set(modelKey, [product]);
+    modelOrder.push(modelKey);
   }
 
-  const deduped = order.map((key) => byModel.get(key)!);
-  const cap = Math.max(1, Math.trunc(maxSeriesFallback));
-  if (deduped.length <= cap) return deduped;
-  const capped = deduped.slice(0, cap);
-  if (!capped.includes(product)) {
-    capped[cap - 1] = product;
-  }
-  return capped;
+  const seriesModels: SeriesModelEntry<T>[] = modelOrder.map((key) => {
+    const members = membersByModel.get(key)!;
+    return {
+      representative: pickPreferredRepresentative(members),
+      variantCount: members.length,
+      modelKey: key,
+    };
+  });
+
+  return { colourways, seriesModels };
 }

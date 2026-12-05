@@ -52,6 +52,11 @@ interface StorefrontContextValue {
    * greys Card out everywhere and forces the FPS-only path.
    */
   cardEnabled: boolean;
+  /**
+   * Dark-mode stage warm glow & Kelvin overlay toggle (`stage.lit_chrome_enabled`).
+   * `false` (default) renders clean lit photos without halo, warm cast, or Kelvin badge.
+   */
+  litChromeEnabled: boolean;
 }
 
 const StorefrontContext = createContext<StorefrontContextValue | null>(null);
@@ -68,6 +73,7 @@ export function StorefrontProvider({
   stripeFeeBps = DEFAULT_STRIPE_FEE_BPS,
   stripeFeeFixedCents = DEFAULT_STRIPE_FEE_FIXED_CENTS,
   cardEnabled = true,
+  litChromeEnabled = false,
 }: {
   children: ReactNode;
   catalogueProducts: CatalogueProduct[];
@@ -77,6 +83,7 @@ export function StorefrontProvider({
   stripeFeeBps?: number;
   stripeFeeFixedCents?: number;
   cardEnabled?: boolean;
+  litChromeEnabled?: boolean;
 }) {
   const [lit, setLitState] = useState<boolean>(true);
   const [stockMap, setStockMap] = useState<Record<string, StockInfo> | null>(null);
@@ -270,6 +277,7 @@ export function StorefrontProvider({
         siteContent,
         stripeFeeBps,
         stripeFeeFixedCents,
+        litChromeEnabled,
         cardEnabled,
       }}
     >
@@ -284,4 +292,13 @@ export function useStorefront(): StorefrontContextValue {
     throw new Error("useStorefront must be used inside <StorefrontProvider>");
   }
   return ctx;
+}
+
+/**
+ * Safe reader for `<LampStage>` (which also renders on `/admin/*` outside
+ * `<StorefrontProvider>`). Defaults to `false` when no provider is present.
+ */
+export function useLitChromeEnabled(): boolean {
+  const ctx = useContext(StorefrontContext);
+  return ctx?.litChromeEnabled ?? false;
 }

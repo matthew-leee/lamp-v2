@@ -26,7 +26,12 @@ export async function POST(
   const { key } = await params;
   const form = await request.formData();
   const action = String(form.get("action") ?? "save");
-  const value = String(form.get("value") ?? "");
+  // For checkbox-backed settings (`stage.lit_chrome_enabled`), an unchecked
+  // checkbox is omitted from FormData on `save` — persist `"false"` explicitly.
+  const value =
+    key === "stage.lit_chrome_enabled" && !form.has("value")
+      ? "false"
+      : String(form.get("value") ?? "");
 
   if (action === "revert") {
     const { ok, status, data } = await adminFetch(

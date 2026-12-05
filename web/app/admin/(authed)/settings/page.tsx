@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { adminFetch, requireAdmin } from "@/lib/admin-auth";
 import {
   DEFAULT_CARD_CHECKOUT_ENABLED,
+  DEFAULT_LIT_CHROME_ENABLED,
   parseCardCheckoutEnabled,
+  parseLitChromeEnabled,
 } from "@/lib/format";
 import AdminLogoUploadField from "@/components/admin-logo-upload-field";
 
@@ -169,6 +171,12 @@ const SETTING_DEFS: readonly SettingDef[] = [
     hint: "Verification meta token. Toggle OFF to omit.",
     envVar: "NEXT_PUBLIC_GSC_VERIFICATION",
   },
+  {
+    key: "stage.lit_chrome_enabled",
+    label: "Dark Mode Warm Glow & Kelvin Overlay",
+    hint: "Controls the 2700K radial halo, warm gradient overlay on Hero and thumbnail photos, and the Kelvin badge in dark mode. Unchecked = clean lit photos (Daylight ↔ Nocturne photo swap stays active).",
+    envVar: "NEXT_PUBLIC_LIT_CHROME_ENABLED",
+  },
 ];
 
 export default async function AdminSettingsPage({
@@ -223,6 +231,7 @@ export default async function AdminSettingsPage({
           const envVal = process.env[def.envVar]?.trim() ?? "";
           const isExplicitOff = hasOverride && overrideVal === "" && !def.noOff;
           const isCardToggle = def.key === "payment.card_enabled";
+          const isLitChromeCheckbox = def.key === "stage.lit_chrome_enabled";
           // CARD-TOGGLE-01: the card switch is a boolean, so the effective
           // column speaks plainly ("true (Card Enabled)" / "OFF (Greyed Out —
           // FPS Only)") instead of echoing a raw `1`/`yes`/empty override.
@@ -231,15 +240,23 @@ export default async function AdminSettingsPage({
             hasOverride ? overrideVal : envVal === "" ? null : envVal,
             DEFAULT_CARD_CHECKOUT_ENABLED,
           );
+          const litChromeEnabledEffective = parseLitChromeEnabled(
+            hasOverride ? overrideVal : envVal === "" ? null : envVal,
+            DEFAULT_LIT_CHROME_ENABLED,
+          );
           const currentEffective = isCardToggle
             ? cardEnabledEffective
               ? "true (Card Enabled)"
               : "OFF (Greyed Out — FPS Only)"
-            : hasOverride
-              ? isExplicitOff
-                ? "OFF (Explicitly Disabled)"
-                : overrideVal
-              : envVal || (def.key === "currency" ? "HKD" : "(unset)");
+            : isLitChromeCheckbox
+              ? litChromeEnabledEffective
+                ? "ON (Warm Glow & Kelvin Overlay Enabled)"
+                : "OFF (Clean Photo Stage — Lit Photo Swap Active)"
+              : hasOverride
+                ? isExplicitOff
+                  ? "OFF (Explicitly Disabled)"
+                  : overrideVal
+                : envVal || (def.key === "currency" ? "HKD" : "(unset)");
 
           return (
             <form
@@ -270,6 +287,15 @@ export default async function AdminSettingsPage({
                       ? "STATUS: ON (Card & FPS Enabled)"
                       : "STATUS: OFF (FPS-Only Mode — Card Greyed Out)"}
                   </span>
+                ) : isLitChromeCheckbox ? (
+                  <span
+                    className="inline-flex items-center border border-[var(--border-strong)] bg-[var(--surface-elevated)] px-3 py-1 font-mono text-xs font-semibold text-[var(--text-primary)]"
+                    role="status"
+                  >
+                    {litChromeEnabledEffective
+                      ? "STATUS: ON (Warm Glow & Kelvin Overlay Enabled)"
+                      : "STATUS: OFF (Clean Photo Stage — Lit Photo Swap Active)"}
+                  </span>
                 ) : (
                   <span className="font-mono text-xs text-[var(--color-glow)]">
                     Effective: {currentEffective}
@@ -290,6 +316,25 @@ export default async function AdminSettingsPage({
                   previewTone={def.uploadConfig.previewTone}
                   defaultTrimTransparent={def.uploadConfig.defaultTrimTransparent}
                 />
+              ) : isLitChromeCheckbox ? (
+                <label
+                  htmlFor={`setting-${def.key}`}
+                  className="flex min-h-11 cursor-pointer items-center gap-3 border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3.5 py-2.5 text-base sm:text-sm"
+                >
+                  <input
+                    id={`setting-${def.key}`}
+                    name="value"
+                    type="checkbox"
+                    value="true"
+                    suppressHydrationWarning
+                    defaultChecked={litChromeEnabledEffective}
+                    className="size-5 shrink-0 text-base accent-[var(--color-glow)] sm:text-sm"
+                  />
+                  <span>
+                    Enable warm glow halo, photo gradient overlay &amp; Kelvin
+                    badge in dark mode
+                  </span>
+                </label>
               ) : (
                 <input
                   id={`setting-${def.key}`}
@@ -340,7 +385,8 @@ export default async function AdminSettingsPage({
                     </button>
                   )
                 ) : (
-                  !def.noOff && (
+                  !def.noOff &&
+                  !isLitChromeCheckbox && (
                     <button
                       type="submit"
                       name="action"

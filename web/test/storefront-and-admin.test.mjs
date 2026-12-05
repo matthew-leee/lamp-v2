@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   DEFAULT_CARD_CHECKOUT_ENABLED,
+  DEFAULT_LIT_CHROME_ENABLED,
   DEFAULT_STRIPE_FEE_BPS,
   DEFAULT_STRIPE_FEE_FIXED_CENTS,
   buildSocialProfileUrl,
@@ -18,6 +19,7 @@ import {
   interpolateCopy,
   hasPieceCounterMentions,
   parseCardCheckoutEnabled,
+  parseLitChromeEnabled,
   parseDollarsToCents,
   parseStripeFeeBps,
   parseStripeFeeFixedCents,
@@ -3294,5 +3296,92 @@ test("Bucket A2 polish + Daylight/Nocturne alignment: palette tokens match brand
     home,
     /resolveBrandWordmark/,
     "the Hero no longer resolves a brand wordmark (logo lives in Header + Footer)",
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Dark-mode warm glow & Kelvin overlay checkbox (`stage.lit_chrome_enabled`)
+// ---------------------------------------------------------------------------
+test("parseLitChromeEnabled & resolveSiteConfig: stage.lit_chrome_enabled defaults OFF with presence-wins layering", () => {
+  assert.equal(DEFAULT_LIT_CHROME_ENABLED, false);
+  assert.equal(parseLitChromeEnabled(null), false);
+  assert.equal(parseLitChromeEnabled(undefined), false);
+  assert.equal(parseLitChromeEnabled("", true), false);
+  assert.equal(parseLitChromeEnabled("true"), true);
+  assert.equal(parseLitChromeEnabled("FALSE", true), false);
+
+  withEnv("NEXT_PUBLIC_LIT_CHROME_ENABLED", undefined, () => {
+    assert.equal(resolveSiteConfig({}).litChromeEnabled, false);
+    assert.equal(
+      resolveSiteConfig({ "stage.lit_chrome_enabled": "true" }).litChromeEnabled,
+      true,
+    );
+    assert.equal(
+      resolveSiteConfig({ "stage.lit_chrome_enabled": "false" }).litChromeEnabled,
+      false,
+    );
+    assert.equal(
+      resolveSiteConfig({ "stage.lit_chrome_enabled": "" }).litChromeEnabled,
+      false,
+    );
+  });
+
+  withEnv("NEXT_PUBLIC_LIT_CHROME_ENABLED", "true", () => {
+    assert.equal(resolveSiteConfig({}).litChromeEnabled, true);
+    assert.equal(
+      resolveSiteConfig({ "stage.lit_chrome_enabled": "false" }).litChromeEnabled,
+      false,
+    );
+    assert.equal(
+      resolveSiteConfig({ "stage.lit_chrome_enabled": "" }).litChromeEnabled,
+      false,
+    );
+  });
+});
+
+test("validateSettingValue: stage.lit_chrome_enabled accepts true, false, or empty only", () => {
+  assert.ok(SETTING_VALUE_RULES["stage.lit_chrome_enabled"]);
+  for (const good of ["true", "TRUE", "false", "False", "", "  "]) {
+    assert.equal(
+      validateSettingValue("stage.lit_chrome_enabled", good).ok,
+      true,
+      `stage.lit_chrome_enabled must accept ${JSON.stringify(good)}`,
+    );
+  }
+  for (const bad of ["1", "0", "yes", "no", "on", "off", "maybe"]) {
+    assert.equal(
+      validateSettingValue("stage.lit_chrome_enabled", bad).ok,
+      false,
+      `stage.lit_chrome_enabled must reject ${JSON.stringify(bad)}`,
+    );
+  }
+});
+
+test("admin settings & LampStage: checkbox gates halo, warm cast, and Kelvin badge while keeping lit photo swap", () => {
+  const settings = stripComments(readSource("app/admin/(authed)/settings/page.tsx"));
+  assert.match(settings, /key: "stage\.lit_chrome_enabled"/);
+  assert.match(settings, /type="checkbox"/);
+  assert.match(settings, /defaultChecked=\{litChromeEnabledEffective\}/);
+
+  const route = stripComments(readSource("app/admin/api/settings/[key]/route.ts"));
+  assert.match(
+    route,
+    /key === "stage\.lit_chrome_enabled" && !form\.has\("value"\)/,
+    "unchecked checkbox submission must persist explicit false",
+  );
+
+  const stage = stripComments(readSource("components/lamp-stage.tsx"));
+  assert.match(stage, /const hasLitEffect = validDayUrl !== "" && validLitUrl !== ""/);
+  assert.match(stage, /const showLitChrome = litChromeEnabled \?\? contextLitChromeEnabled;/);
+  assert.match(stage, /\{showLitChrome && \(\s*<div[\s\S]*?halo-2700k/);
+  assert.match(stage, /\{showLitChrome && hasLitEffect && \(\s*<div[\s\S]*?warm-photo-cast/);
+  assert.match(
+    stage,
+    /\{showLitChrome && !compact && !borderless && \(!showPhotos \|\| hasLitEffect\) && variant !== "none" && \(/,
+  );
+  // Lit photo cross-fade stays independent of showLitChrome.
+  assert.match(
+    stage,
+    /const canCrossFade =\s*hasLitEffect && primaryDay !== "" && primaryLit !== "" && primaryDay !== primaryLit;/,
   );
 });

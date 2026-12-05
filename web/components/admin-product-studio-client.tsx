@@ -118,12 +118,14 @@ export default function AdminProductStudioClient({
   initialProduct,
   allProducts,
   currency,
+  litChromeEnabled = false,
   initialBanner,
   initialError,
 }: {
   initialProduct: AdminProductFullData;
   allProducts: AdminProductSummary[];
   currency: string;
+  litChromeEnabled?: boolean;
   initialBanner: string | null;
   initialError: string | null;
 }) {
@@ -771,6 +773,7 @@ export default function AdminProductStudioClient({
               imageDayUrl={imageDayUrl}
               imageLitUrl={imageLitUrl}
               aspectClass="aspect-square"
+              litChromeEnabled={litChromeEnabled}
             />
             <p className="mt-2 text-center text-xs tracking-[0.14em] uppercase text-[var(--text-secondary)]">
               Daylight 5500K Cutout
@@ -784,6 +787,7 @@ export default function AdminProductStudioClient({
               imageDayUrl={imageDayUrl}
               imageLitUrl={imageLitUrl}
               aspectClass="aspect-square"
+              litChromeEnabled={litChromeEnabled}
             />
             <p className="mt-2 text-center text-xs tracking-[0.14em] uppercase text-[var(--color-glow)]">
               Nocturne 2700K Lit
@@ -810,6 +814,7 @@ export default function AdminProductStudioClient({
                 dimensionsText={dimensions}
                 mode="scale"
                 aspectClass="aspect-square"
+                litChromeEnabled={litChromeEnabled}
               />
             )}
             <p className="mt-2 text-center text-xs tracking-[0.14em] uppercase text-[var(--text-secondary)]">

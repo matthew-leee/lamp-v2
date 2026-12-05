@@ -159,6 +159,7 @@ export default async function LocaleLayout({
           stripeFeeBps={config.stripeFeeBps}
           stripeFeeFixedCents={config.stripeFeeFixedCents}
           cardEnabled={config.cardEnabled}
+          litChromeEnabled={config.litChromeEnabled}
         >
           <ExhibitionHeader
             lang={locale}

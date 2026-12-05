@@ -4,7 +4,7 @@ import { loadStorefrontData, readSiteCopy } from "@/lib/api";
 import { formatProductTitle, sanitizeMetadataCopy } from "@/lib/format";
 import { isLocale, t, ui, type Locale } from "@/lib/i18n";
 import ProductStoryClient from "@/components/product-story-client";
-import { resolveProductSiblings } from "@/lib/catalogue-grouping";
+import { resolveProductNavigationGroups } from "@/lib/catalogue-grouping";
 
 export const dynamic = "force-dynamic";
 export const dynamicParams = true;
@@ -101,7 +101,10 @@ export default async function ProductStoryPage({
     notFound();
   }
 
-  const siblings = resolveProductSiblings(product, catalogue.products);
+  const { colourways, seriesModels } = resolveProductNavigationGroups(
+    product,
+    catalogue.products,
+  );
 
   // LANG-01: strictly locale-specific copy — `zh-HK` never falls back to
   // English product copy.
@@ -173,7 +176,8 @@ export default async function ProductStoryPage({
       <ProductStoryClient
         lang={locale}
         product={product}
-        siblings={siblings}
+        colourways={colourways}
+        seriesModels={seriesModels}
         currency={config.currency}
         whatsappNumber={config.whatsappNumber}
         copy={copy}

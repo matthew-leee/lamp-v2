@@ -122,6 +122,23 @@ export function parseCardCheckoutEnabled(
 }
 
 /**
+ * Dark-mode warm glow & Kelvin overlay switch (`stage.lit_chrome_enabled`).
+ *
+ * Defaults to OFF (`false`) so Hero and thumbnail stages display clean lit
+ * photographs in Nocturne mode while keeping the real Daylight ↔ Nocturne
+ * photo cross-fade active. Operators can enable it live from `/admin/settings`
+ * or via `NEXT_PUBLIC_LIT_CHROME_ENABLED=true`.
+ */
+export const DEFAULT_LIT_CHROME_ENABLED = false;
+
+export function parseLitChromeEnabled(
+  raw: string | null | undefined,
+  fallback = DEFAULT_LIT_CHROME_ENABLED,
+): boolean {
+  return parseCardCheckoutEnabled(raw, fallback);
+}
+
+/**
  * Parses an operator-entered fixed Stripe fee in dollars (`2.35`, `0`) into
  * integer cents. Same layering contract as {@link parseStripeFeeBps}:
  * `null`/`undefined` -> env fallback, `""` -> `0` (explicitly OFF), and an

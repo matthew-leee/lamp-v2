@@ -94,10 +94,13 @@ Locale-keyed company and editorial copy (`site_content` table).
   - Template placeholders `{brand}`, `{pieces}`, and `{subject}` are interpolated by the caller.
 
 ### `GET /api/settings`
-Public runtime overrides (`settings` table), restricted to the 22 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
-`brand.name`, `brand.name_native`, `brand.logo_url`, `brand.logo_dark_url`, `brand.footer_logo_url`, `brand.footer_logo_dark_url`, `brand.favicon_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.card_enabled`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`.
-- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.card_enabled": "true", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35"}`.
+Public runtime overrides (`settings` table), restricted to the 23 whitelisted company keys (`PUBLIC_SETTING_KEYS` in `api/src/content.rs`; anything else is skipped and logged):
+`brand.name`, `brand.name_native`, `brand.logo_url`, `brand.logo_dark_url`, `brand.footer_logo_url`, `brand.footer_logo_dark_url`, `brand.favicon_url`, `site.url`, `contact.whatsapp`, `contact.email`, `contact.facebook`, `contact.instagram`, `contact.carousell`, `analytics.ga_measurement_id`, `analytics.gsc_verification`, `currency`, `payment.fps_id`, `payment.fps_account_name`, `payment.fps_qr_url`, `payment.card_enabled`, `payment.stripe_fee_percent`, `payment.stripe_fee_fixed`, `stage.lit_chrome_enabled`.
+- **Response `200 OK`**: Flat JSON map `{"brand.name": "...", "currency": "HKD", "payment.fps_id": "...", "payment.card_enabled": "true", "payment.stripe_fee_percent": "3.4", "payment.stripe_fee_fixed": "2.35", "stage.lit_chrome_enabled": "false"}`.
 - Resolution order (`CONFIG-01`): `settings` override (where empty string `""` on an optional key means explicitly OFF) -> `NEXT_PUBLIC_*` environment variable -> code default (`currency` defaults to `"HKD"`).
+- **Dark-mode warm glow & Kelvin overlay toggle (`stage.lit_chrome_enabled`, boolean, default `false`):**
+  - Controls whether `LampStage` renders the 2700K radial halo (`.halo-2700k`), warm gradient wash (`.warm-photo-cast`), and top-right Kelvin indicator on Hero and thumbnail images in dark mode. Real Daylight ↔ Nocturne photo cross-fade stays active regardless of this setting.
+  - Resolution order (`CONFIG-01`): `settings` override (`"true"` / `"false"` / `""` = explicit OFF) -> `NEXT_PUBLIC_LIT_CHROME_ENABLED` -> code default `false`. Save-time validation accepts only `true`/`false`/blank.
 - **Card (Stripe) checkout master switch (`payment.card_enabled`, boolean):**
   - The stored value is the string `"true"` or `"false"`; an **empty string `""` is the explicit OFF state** (presence-wins — it is never reinterpreted as "fall back to the env default", so an operator's grey-out survives a restart/redeploy).
   - Resolution order (`CONFIG-01`): `settings` override -> `CARD_CHECKOUT_ENABLED`, then `NEXT_PUBLIC_CARD_CHECKOUT_ENABLED` -> code default `true` (enabled).

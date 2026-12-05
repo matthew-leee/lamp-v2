@@ -15,7 +15,7 @@ import {
   normalizeModelKey,
   partitionHomepageGalleries,
   resolveActiveCardProduct,
-  resolveProductSiblings,
+  resolveProductNavigationGroups,
   selectHeroProducts,
 } from "../lib/catalogue-grouping.ts";
 
@@ -353,9 +353,9 @@ test("partitionHomepageGalleries: empty catalogue yields empty galleries and nev
 });
 
 // ---------------------------------------------------------------------------
-// resolveProductSiblings
+// resolveProductNavigationGroups (equivalence-class PDP grouping)
 // ---------------------------------------------------------------------------
-test("resolveProductSiblings: multi-colour model returns every colourway, in-stock first", () => {
+test("resolveProductNavigationGroups: multi-colour model returns colourways (in-stock first) AND all family models", () => {
   const zero = product({
     slug: "sku-col-zero",
     model: "Table Model Alpha",
@@ -380,81 +380,153 @@ test("resolveProductSiblings: multi-colour model returns every colourway, in-sto
     family: "ph-table",
     units_in_drop: 1,
   });
-  const siblings = resolveProductSiblings(zero, [zero, stockA, other, stockB]);
+  const { colourways, seriesModels } = resolveProductNavigationGroups(zero, [
+    zero,
+    stockA,
+    other,
+    stockB,
+  ]);
   assert.deepEqual(
-    siblings.map((p) => p.slug),
+    colourways.map((p) => p.slug),
     ["sku-col-stock-a", "sku-col-stock-b", "sku-col-zero"],
   );
+  assert.deepEqual(
+    seriesModels.map((entry) => ({
+      slug: entry.representative.slug,
+      modelKey: entry.modelKey,
+      variantCount: entry.variantCount,
+    })),
+    [
+      { slug: "sku-col-stock-a", modelKey: "table model alpha", variantCount: 3 },
+      { slug: "sku-other-model", modelKey: "table model beta", variantCount: 1 },
+    ],
+  );
 });
 
-test("resolveProductSiblings: single-colour model falls back to capped deduplicated series", () => {
-  const solo = product({
-    slug: "sku-solo",
-    model: "Table Model Solo",
-    family: "ph-table",
-    units_in_drop: 1,
-  });
-  const products = [solo];
-  // Ten other models, each with a zero-stock row before an in-stock row.
-  for (let i = 0; i < 10; i += 1) {
-    products.push(
-      product({
-        slug: `sku-series-${i}-zero`,
-        model: `Table Series Model ${i}`,
-        family: "ph-table",
-        units_in_drop: 0,
-      }),
-      product({
-        slug: `sku-series-${i}-stock`,
-        model: `Table Series Model ${i}`,
-        family: "ph-table",
-        units_in_drop: 1,
-      }),
-    );
-  }
-  const siblings = resolveProductSiblings(solo, products);
-  assert.equal(siblings.length, 8);
-  assert.ok(siblings.includes(solo), "the product itself must be included");
-  // One representative per model: the in-stock row wins for other models.
-  for (const sibling of siblings) {
-    if (sibling.slug.startsWith("sku-series-")) {
-      assert.ok(sibling.slug.endsWith("-stock"));
+test("resolveProductNavigationGroups: equivalence-class closure across single-SKU, multi-SKU, and >8-model families", () => {
+  const catalog = [];
+  // 12 distinct models in ph-table: mix of 1-SKU and multi-SKU models (0, 1, or >1 in stock)
+  catalog.push(
+    product({
+      slug: "sku-piano",
+      model: "Table Model Piano",
+      family: "ph-table",
+      units_in_drop: 1,
+    }),
+  );
+  for (let i = 0; i < 11; i += 1) {
+    if (i % 2 === 0) {
+      catalog.push(
+        product({
+          slug: `sku-multi-${i}-zero`,
+          model: `Table Series Model ${i}`,
+          family: "ph-table",
+          units_in_drop: 0,
+        }),
+        product({
+          slug: `sku-multi-${i}-stock`,
+          model: `Table Series Model ${i}`,
+          family: "ph-table",
+          units_in_drop: 2,
+        }),
+      );
+    } else {
+      catalog.push(
+        product({
+          slug: `sku-solo-${i}`,
+          model: `Table Series Model ${i}`,
+          family: "ph-table",
+          units_in_drop: 0,
+          ...dual(`sku-solo-${i}`),
+        }),
+      );
     }
   }
+  // A second family that must stay completely separate.
+  catalog.push(
+    product({
+      slug: "sku-other-fam-a",
+      model: "Wall Model A",
+      family: "ph-wall",
+      units_in_drop: 0,
+    }),
+    product({
+      slug: "sku-other-fam-b",
+      model: "Wall Model B",
+      family: "ph-wall",
+      units_in_drop: 1,
+    }),
+  );
+
+  // Every product in ph-table must produce the EXACT SAME 12-model seriesModels list.
+  const pianoGroups = resolveProductNavigationGroups(catalog[0], catalog);
   assert.equal(
-    new Set(siblings.map((p) => normalizeModelKey(p.model))).size,
-    siblings.length,
-    "series fallback must deduplicate to one row per model",
+    pianoGroups.seriesModels.length,
+    12,
+    "all 12 models in the family must be present with no 8-item truncation",
   );
+  const expectedSeriesSnapshot = pianoGroups.seriesModels.map((entry) => ({
+    slug: entry.representative.slug,
+    modelKey: entry.modelKey,
+    variantCount: entry.variantCount,
+  }));
+
+  for (const item of catalog) {
+    const groups = resolveProductNavigationGroups(item, catalog);
+    const snapshot = groups.seriesModels.map((entry) => ({
+      slug: entry.representative.slug,
+      modelKey: entry.modelKey,
+      variantCount: entry.variantCount,
+    }));
+    if (item.family === "ph-table") {
+      assert.deepEqual(
+        snapshot,
+        expectedSeriesSnapshot,
+        `seriesModels for ${item.slug} must match every other product in ph-table`,
+      );
+    }
+    // Clicking any model in seriesModels must preserve the exact same seriesModels list.
+    for (const entry of groups.seriesModels) {
+      const targetGroups = resolveProductNavigationGroups(
+        entry.representative,
+        catalog,
+      );
+      assert.deepEqual(
+        targetGroups.seriesModels.map((e) => e.representative.slug),
+        groups.seriesModels.map((e) => e.representative.slug),
+        `navigating from ${item.slug} to ${entry.representative.slug} must preserve seriesModels`,
+      );
+    }
+    // Clicking any colourway must preserve both colourways AND seriesModels.
+    for (const colour of groups.colourways) {
+      const colourGroups = resolveProductNavigationGroups(colour, catalog);
+      assert.deepEqual(
+        colourGroups.colourways.map((c) => c.slug),
+        groups.colourways.map((c) => c.slug),
+        `navigating between colourways of ${item.model} must preserve colourways`,
+      );
+      assert.deepEqual(
+        colourGroups.seriesModels.map((e) => e.representative.slug),
+        groups.seriesModels.map((e) => e.representative.slug),
+        `navigating between colourways of ${item.model} must preserve seriesModels`,
+      );
+    }
+  }
 });
 
-test("resolveProductSiblings: preserves cross-model series links for a single model", () => {
-  const piano = product({
-    slug: "sku-piano",
-    model: "Table Model Piano",
-    family: "ph-table",
-    units_in_drop: 1,
-  });
-  const alpha = product({
-    slug: "sku-alpha",
-    model: "Table Model Alpha",
-    family: "ph-table",
-    units_in_drop: 1,
-  });
-  const beta = product({
-    slug: "sku-beta",
-    model: "Table Model Beta",
-    family: "ph-table",
-    units_in_drop: 1,
-  });
-  const siblings = resolveProductSiblings(piano, [piano, alpha, beta]);
-  assert.deepEqual(
-    siblings.map((p) => p.slug),
-    ["sku-piano", "sku-alpha", "sku-beta"],
-  );
+test("resolveProductNavigationGroups: single-model family yields colourways and 1 seriesModels entry", () => {
+  const items = [
+    product({ slug: "sku-p1", model: "Portable 160", family: "panthella-160-portable", units_in_drop: 1 }),
+    product({ slug: "sku-p2", model: "Portable 160", family: "panthella-160-portable", units_in_drop: 1 }),
+    product({ slug: "sku-p3", model: "Portable 160", family: "panthella-160-portable", units_in_drop: 0 }),
+  ];
+  const { colourways, seriesModels } = resolveProductNavigationGroups(items[0], items);
+  assert.deepEqual(colourways.map((p) => p.slug), ["sku-p1", "sku-p2", "sku-p3"]);
+  assert.equal(seriesModels.length, 1);
+  assert.equal(seriesModels[0].variantCount, 3);
 });
 
-test("resolveProductSiblings: empty family returns only the product when no same-model row exists", () => {
+test("resolveProductNavigationGroups: empty family returns empty seriesModels and keeps colourways", () => {
   const lone = product({
     slug: "sku-lone",
     model: "Orphan Model",
@@ -467,7 +539,12 @@ test("resolveProductSiblings: empty family returns only the product when no same
     family: "some-family",
     units_in_drop: 1,
   });
-  assert.deepEqual(resolveProductSiblings(lone, [lone, other]), [lone]);
+  const { colourways, seriesModels } = resolveProductNavigationGroups(lone, [
+    lone,
+    other,
+  ]);
+  assert.deepEqual(colourways, [lone]);
+  assert.deepEqual(seriesModels, []);
 });
 
 // ---------------------------------------------------------------------------

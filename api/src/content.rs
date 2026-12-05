@@ -64,6 +64,11 @@ pub const PUBLIC_SETTING_KEYS: &[&str] = &[
     // state: the fee becomes 0 and the buyer pays exactly the cart subtotal.
     "payment.stripe_fee_percent",
     "payment.stripe_fee_fixed",
+    // Dark-mode stage warm glow & Kelvin overlay toggle (CONFIG-01): `"true"`
+    // enables the 2700K radial halo, warm photo wash, and Kelvin badge on
+    // LampStage surfaces; `"false"` or `""` keeps clean lit photography while
+    // preserving real Daylight <-> Nocturne photo cross-fade.
+    "stage.lit_chrome_enabled",
 ];
 
 /// Result of [`filter_public_settings`].
@@ -190,6 +195,7 @@ mod tests {
                 "payment.card_enabled",
                 "payment.stripe_fee_percent",
                 "payment.stripe_fee_fixed",
+                "stage.lit_chrome_enabled",
             ]
             .into_iter()
             .collect::<BTreeSet<_>>()

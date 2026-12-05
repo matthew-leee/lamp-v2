@@ -46,6 +46,7 @@ export default async function AdminProductStudioPage({
     ? (listRes.data as AdminProductSummary[])
     : [];
   const currency = storefront?.config.currency ?? "HKD";
+  const litChromeEnabled = storefront?.config.litChromeEnabled ?? false;
 
   return (
     <AdminProductStudioClient
@@ -53,6 +54,7 @@ export default async function AdminProductStudioPage({
       initialProduct={product}
       allProducts={allProducts}
       currency={currency}
+      litChromeEnabled={litChromeEnabled}
       initialBanner={saved ?? null}
       initialError={error ?? null}
     />

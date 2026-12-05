@@ -6,7 +6,10 @@ import { useRouter } from "next/navigation";
 import { useStorefront } from "./storefront-context";
 import LampStage from "./lamp-stage";
 import type { CatalogueProduct } from "@/lib/api";
-import { normalizeModelKey } from "@/lib/catalogue-grouping";
+import {
+  normalizeModelKey,
+  type SeriesModelEntry,
+} from "@/lib/catalogue-grouping";
 import {
   buildWhatsAppUrl,
   computeStripeFeeCents,
@@ -57,7 +60,8 @@ function IntrinsicBilingualSpan({
 interface ProductStoryClientProps {
   lang: Locale;
   product: CatalogueProduct;
-  siblings: CatalogueProduct[];
+  colourways: CatalogueProduct[];
+  seriesModels: SeriesModelEntry<CatalogueProduct>[];
   currency: string;
   whatsappNumber: string | null;
   copy: {
@@ -68,7 +72,8 @@ interface ProductStoryClientProps {
 export default function ProductStoryClient({
   lang,
   product,
-  siblings,
+  colourways,
+  seriesModels,
   currency,
   whatsappNumber,
   copy,
@@ -105,6 +110,7 @@ export default function ProductStoryClient({
   const buyNowBtnRef = useRef<HTMLElement | null>(null);
   const desktopGalleryRef = useRef<HTMLDivElement | null>(null);
   const mobileGalleryRef = useRef<HTMLDivElement | null>(null);
+  const seriesRailRef = useRef<HTMLDivElement | null>(null);
   const mobileLoopTimerRef = useRef<number | null>(null);
   const mobileLoopWrappingRef = useRef<boolean>(false);
   const lightboxDialogRef = useRef<HTMLDivElement | null>(null);
@@ -150,14 +156,9 @@ export default function ProductStoryClient({
     stripeFeeFixedCents,
   );
 
-  // PDP-01: distinct lamp models (PH 2/1, PH 3/2, PH 1/1 Piano) are NOT
-  // colourways of one another — only render colour swatches for true
-  // multi-colourway families (e.g. Panthella 160). Match the grouping helper's
-  // normalised model key so case/whitespace differences stay aligned.
+  // Normalised model key for highlighting the active model in the invariant
+  // family series rail (even when viewing a non-representative colourway).
   const productModelKey = normalizeModelKey(product.model);
-  const allSameModel = siblings.every(
-    (sib) => normalizeModelKey(sib.model) === productModelKey,
-  );
 
   // G01 recovery: a lost response on the LAST unit leaves the shopper's own
   // unpaid hold showing "sold out" while their pay attempt is still
@@ -386,7 +387,22 @@ export default function ProductStoryClient({
       ro.disconnect();
       window.removeEventListener("resize", syncDesktopGalleryHeight);
     };
-  }, [product.slug, siblings.length, isSoldOut]);
+  }, [product.slug, colourways.length, isSoldOut]);
+
+  // Keep the active model chip centered inside the horizontal series rail on
+  // navigation without ever altering vertical page scroll.
+  useEffect(() => {
+    const rail = seriesRailRef.current;
+    if (!rail) return;
+    const activeChip = rail.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!activeChip) return;
+    const targetLeft =
+      activeChip.offsetLeft - (rail.clientWidth - activeChip.offsetWidth) / 2;
+    rail.scrollTo({
+      left: Math.max(0, targetLeft),
+      behavior: "auto",
+    });
+  }, [product.slug]);
 
   const lightboxOpen = lightboxIndex !== null;
 
@@ -800,7 +816,7 @@ export default function ProductStoryClient({
         {/* 2. Right Column (Sticky on Desktop, Second on Mobile): Collector Decision & Purchase Panel */}
         <div
           ref={purchasePanelRef}
-          className="lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] lg:self-start"
+          className="min-w-0 lg:col-span-5 lg:col-start-8 lg:row-span-3 lg:sticky lg:top-[calc(var(--header-height)+1.5rem)] lg:self-start"
         >
           {/* Brand Eyebrow above H1 (Mohd hierarchy) */}
           <p className="text-xs font-medium tracking-[0.22em] uppercase text-[var(--text-secondary)]">
@@ -858,36 +874,23 @@ export default function ProductStoryClient({
             </div>
           )}
 
-          {/* Sibling Switcher: Horizontal swipeable visual swatch rail on mobile, wrap on desktop */}
-          {siblings.length > 1 && (
+          {/* Finish & Colourway Switcher (orthogonal axis 1): shown above Price/CTA
+              whenever this model has >1 finish so all colourways stay reachable. */}
+          {colourways.length > 1 && (
             <div className="mt-6">
               <p className="text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
-                {allSameModel
-                  ? resolveLocaleSiteCopy(
-                      siteContent,
-                      "product.colourwaysHeading",
-                      ui.colourwaysHeading,
-                      lang,
-                    )
-                  : resolveLocaleSiteCopy(
-                      siteContent,
-                      "product.seriesModelsHeading",
-                      ui.seriesModelsHeading,
-                      lang,
-                    )}{" "}
-                ({siblings.length})
+                {resolveLocaleSiteCopy(
+                  siteContent,
+                  "product.colourwaysHeading",
+                  ui.colourwaysHeading,
+                  lang,
+                )}{" "}
+                ({colourways.length})
               </p>
               <div className="reel-x mt-2.5 gap-2 sm:flex-wrap sm:overflow-visible">
-                {siblings.map((sib) => {
+                {colourways.map((sib) => {
                   const sibCopy = sib.content[lang] ?? {};
-                  const sibLabel = allSameModel
-                    ? sibCopy.colourway || sib.model
-                    : formatProductTitle(
-                        sib.model,
-                        sibCopy.model_alt,
-                        sibCopy.colourway,
-                        lang,
-                      );
+                  const sibLabel = sibCopy.colourway || sib.model;
                   const isCurrent = sib.slug === product.slug;
                   const sibThumb =
                     (lit ? sib.image_lit_url : sib.image_day_url) ||
@@ -1271,6 +1274,133 @@ export default function ProductStoryClient({
                       : "Continue to Payment Settlement →"}
               </button>
             </form>
+          )}
+
+          {/* Other Models in This Series (orthogonal axis 2): invariant family
+              rail placed below Delivery Note so it never pushes Price/Buy Now
+              down or inflates syncDesktopGalleryHeight. Clicking any model
+              always renders the exact same set of family models in order. */}
+          {seriesModels.length > 1 && (
+            <div
+              data-pdp-region="series-models"
+              className="mt-6 border-t border-[var(--border-hairline)] pt-5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] tracking-[0.18em] uppercase text-[var(--text-secondary)]">
+                  {resolveLocaleSiteCopy(
+                    siteContent,
+                    "product.seriesModelsHeading",
+                    ui.seriesModelsHeading,
+                    lang,
+                  )}{" "}
+                  ({seriesModels.length})
+                </p>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      seriesRailRef.current?.scrollBy({
+                        left: -260,
+                        behavior: window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches
+                          ? "auto"
+                          : "smooth",
+                      })
+                    }
+                    aria-label={
+                      lang === "zh-HK"
+                        ? "向左捲動同系列型號"
+                        : "Scroll series models left"
+                    }
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center border border-[var(--border-hairline)] bg-[var(--surface-card)] text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
+                  >
+                    ←
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      seriesRailRef.current?.scrollBy({
+                        left: 260,
+                        behavior: window.matchMedia(
+                          "(prefers-reduced-motion: reduce)",
+                        ).matches
+                          ? "auto"
+                          : "smooth",
+                      })
+                    }
+                    aria-label={
+                      lang === "zh-HK"
+                        ? "向右捲動同系列型號"
+                        : "Scroll series models right"
+                    }
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center border border-[var(--border-hairline)] bg-[var(--surface-card)] text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--color-glow)]"
+                  >
+                    →
+                  </button>
+                </div>
+              </div>
+              <div
+                ref={seriesRailRef}
+                aria-label={resolveLocaleSiteCopy(
+                  siteContent,
+                  "product.seriesModelsHeading",
+                  ui.seriesModelsHeading,
+                  lang,
+                )}
+                className="reel-x relative mt-2.5 gap-2 pb-1"
+              >
+                {seriesModels.map((entry) => {
+                  const rep = entry.representative;
+                  const repCopy = rep.content[lang] ?? {};
+                  const isCurrentModel = entry.modelKey === productModelKey;
+                  const modelLabel = formatProductTitle(
+                    rep.model,
+                    repCopy.model_alt,
+                    entry.variantCount > 1 ? undefined : repCopy.colourway,
+                    lang,
+                  );
+                  const repThumb =
+                    (lit ? rep.image_lit_url : rep.image_day_url) ||
+                    rep.image_day_url ||
+                    rep.image_lit_url;
+                  const href = isCurrentModel
+                    ? `/${lang}/products/${product.slug}`
+                    : `/${lang}/products/${rep.slug}`;
+                  return (
+                    <Link
+                      key={entry.modelKey}
+                      href={href}
+                      aria-current={isCurrentModel ? "page" : undefined}
+                      className={`flex min-h-11 items-center gap-2.5 border px-3 py-1.5 text-xs transition-all ${
+                        isCurrentModel
+                          ? "border-[var(--color-glow)] bg-[var(--text-primary)] text-[var(--surface-page)] font-medium"
+                          : "border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-primary)] hover:border-[var(--color-glow)]"
+                      }`}
+                    >
+                      {repThumb ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={repThumb}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          className="size-7 shrink-0 bg-[var(--surface-stage)] object-contain p-0.5"
+                        />
+                      ) : (
+                        <span
+                          className="inline-block size-2.5 shrink-0 rounded-full border border-black/20"
+                          style={{
+                            backgroundColor: `hsl(${rep.art_hue} 65% 65%)`,
+                          }}
+                        />
+                      )}
+                      <span className="whitespace-nowrap">{modelLabel}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
 

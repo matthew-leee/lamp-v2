@@ -41,6 +41,7 @@ export default async function AdminProductsPage({
     ? (prodsRes.data as AdminProductRow[])
     : [];
   const currency = storefront?.config.currency ?? "HKD";
+  const litChromeEnabled = storefront?.config.litChromeEnabled ?? false;
   const catalogueMap = new Map(
     (storefront?.catalogue.products ?? []).map((p) => [p.slug, p]),
   );
@@ -123,6 +124,7 @@ export default async function AdminProductsPage({
                         imageDayUrl={catProd?.image_day_url}
                         imageLitUrl={catProd?.image_lit_url}
                         aspectClass="aspect-square"
+                        litChromeEnabled={litChromeEnabled}
                       />
                     </div>
                   </td>

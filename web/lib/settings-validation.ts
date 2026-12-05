@@ -233,6 +233,10 @@ export const SETTING_VALUE_RULES: Record<string, SettingValueRule> = {
     hint: "must be true or false (or empty to disable)",
     isValid: (value) => /^(true|false)$/i.test(value),
   },
+  "stage.lit_chrome_enabled": {
+    hint: "must be true or false (or empty to disable)",
+    isValid: (value) => /^(true|false)$/i.test(value),
+  },
 };
 
 export type SettingValueVerdict = { ok: true } | { ok: false; error: string };

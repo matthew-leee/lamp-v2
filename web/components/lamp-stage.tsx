@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import type { ArtVariant } from "@/lib/api";
+import { useLitChromeEnabled } from "./storefront-context";
 
 interface LampStageProps {
   hue: number;
@@ -22,6 +23,12 @@ interface LampStageProps {
    * bordered card look the lineup galleries and the PDP depend on.
    */
   borderless?: boolean;
+  /**
+   * Optional override for dark-mode warm glow, halo, and Kelvin badge
+   * (`stage.lit_chrome_enabled`). When omitted, reads from StorefrontContext
+   * (default `false`). Never disables real Daylight <-> Nocturne photo swap.
+   */
+  litChromeEnabled?: boolean;
 }
 
 function ArchitecturalSilhouette({
@@ -154,7 +161,10 @@ export default function LampStage({
   priority = false,
   fit = "cover",
   borderless = false,
+  litChromeEnabled,
 }: LampStageProps) {
+  const contextLitChromeEnabled = useLitChromeEnabled();
+  const showLitChrome = litChromeEnabled ?? contextLitChromeEnabled;
   const [dayImgFailed, setDayImgFailed] = useState(false);
   const [litImgFailed, setLitImgFailed] = useState(false);
 
@@ -219,13 +229,15 @@ export default function LampStage({
         />
       )}
 
-      {/* 2700K radial light bloom when lit (only for dual-photo / silhouette items) */}
-      <div
-        aria-hidden="true"
-        className={`halo-2700k pointer-events-none absolute inset-0 ${
-          lit && (!showPhotos || hasLitEffect) ? "opacity-100" : "opacity-0"
-        }`}
-      />
+      {/* 2700K radial light bloom when lit (only when warm glow overlay is enabled) */}
+      {showLitChrome && (
+        <div
+          aria-hidden="true"
+          className={`halo-2700k pointer-events-none absolute inset-0 ${
+            lit && (!showPhotos || hasLitEffect) ? "opacity-100" : "opacity-0"
+          }`}
+        />
+      )}
 
       {showPhotos ? (
         <>
@@ -259,7 +271,7 @@ export default function LampStage({
               />
             </>
           )}
-          {hasLitEffect && (
+          {showLitChrome && hasLitEffect && (
             <div
               aria-hidden="true"
               className={`warm-photo-cast pointer-events-none absolute inset-0 ${
@@ -278,7 +290,7 @@ export default function LampStage({
       ) : null}
 
       {/* Top-right live Kelvin state indicator */}
-      {!compact && !borderless && (!showPhotos || hasLitEffect) && variant !== "none" && (
+      {showLitChrome && !compact && !borderless && (!showPhotos || hasLitEffect) && variant !== "none" && (
         <div className="pointer-events-none absolute right-3.5 top-3.5 z-10 flex items-center gap-1.5 px-2 py-1 text-[10px] tracking-[0.16em] uppercase text-[var(--text-secondary)]">
           <span
             className={`inline-block size-2 rounded-full transition-all duration-500 ${

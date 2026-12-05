@@ -1076,6 +1076,59 @@ fn card_checkout_setting_is_admin_writable_validated_and_publicly_served() {
     );
 }
 
+#[test]
+fn lit_chrome_setting_is_admin_writable_validated_and_publicly_served() {
+    let Some(url) = common::scratch_db_url() else {
+        return;
+    };
+    let db = ScratchDb::new(&url, "mut_lit_chrome_setting");
+    db.apply_migrations();
+    let state = boot_mutations(&db);
+    let cookie = minted_session_cookie(&state);
+    let router = admin_router(state);
+
+    let before = served_settings(&db, &router, &cookie);
+    let key = "stage.lit_chrome_enabled";
+    let uri = format!("/api/admin/settings/{key}");
+
+    for value in ["true", "false", ""] {
+        let (status, body) = call(
+            &db,
+            &router,
+            &cookie,
+            Method::PUT,
+            &uri,
+            &setting_json(value),
+        );
+        assert_eq!(status, StatusCode::OK, "{key} = {value:?}: {body}");
+        assert_setting_upsert_response(&db, &body, key, value);
+        assert_eq!(
+            served_settings(&db, &router, &cookie).get(key),
+            Some(&json!(value))
+        );
+    }
+
+    for bad in ["1", "0", "yes", "no", "on", "off", "maybe"] {
+        let (status, body) = call(&db, &router, &cookie, Method::PUT, &uri, &setting_json(bad));
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{key} = {bad:?}: {body}");
+        assert_eq!(
+            body,
+            json!({ "error": "stage.lit_chrome_enabled must be true or false (or empty to disable)" })
+                .to_string(),
+        );
+    }
+
+    let (status, body) = call(&db, &router, &cookie, Method::DELETE, &uri, "");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "deleting {key} must succeed: {body}"
+    );
+    assert_eq!(body, OK_BODY);
+    assert_eq!(served_settings(&db, &router, &cookie), before);
+    assert_eq!(audit_rows(&db).len(), 4);
+}
+
 /// The second company key with a value SHAPE (`currency`: `^[A-Z]{3}$`, the
 /// only validated value form in `validate_setting`): snapshot -> the valid
 /// form lands and serves -> the invalid form is rejected with the exact body
