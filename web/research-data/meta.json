@@ -164,6 +164,32 @@
       "url": "https://www.instagram.com/reel/DNQV_GmS7Og/"
     }
   ],
-  "plan2Status": "pending",
-  "plan2Message": "Plan 2 (Overseas White-Space L0/L1/L2, excluding 100V/120V) runs next. Send Muse Prompt 2 when ready; this tab shares the exact same live-weighting engine."
+  "plan2Status": "ready",
+  "plan2UpdatedAt": "2026-12-25",
+  "plan2Message": "12 verified L0/L1/L2 white-space brands (220–240V / USB-C only; 100V/120V excluded). Gate A caught Ambientec, Tala, Pholc, and SEEDDESIGN as already in HK (L3) — moved to the Exclusion Matrix below.",
+  "plan2FxNote": "FX open.er-api.com 2026-12-25: €1 = HK$8.39 · £1 = HK$10.02 · A$1 = HK$5.11 · US$1 = HK$7.84 · NT$1 = HK$0.238 · ₩1,000 = HK$5.87.",
+  "plan2ExcludedL3": [
+    { "name": "Ambientec", "origin": "JP", "hkEvidence": "COLOURLIVING Wan Chai (official HK dealer)", "note": "Muse #2 pick — already scored #5 (Tier A) in Plan 1!" },
+    { "name": "Tala", "origin": "UK", "hkEvidence": "Lane Crawford HK + roomette.hk", "note": "Muse #3 pick — caught via Gate A check." },
+    { "name": "Pholc", "origin": "SE", "hkEvidence": "Chillight Store (Kwun Tong showroom)", "note": "Muse #7 pick — caught via Gate A check." },
+    { "name": "SEEDDESIGN 喜的燈飾", "origin": "TW", "hkEvidence": "TriLight Zone (Lai Chi Kok) + Lane Crawford + Price.com.hk", "note": "Muse #8 pick — caught via Gate A check." },
+    { "name": "Astep", "origin": "IT / DK", "hkEvidence": "Wool Studio (Sai Ying Pun, official HK partner)", "note": "Gino Sarfatti reissues already have HK showroom." },
+    { "name": "New Works & FRAMA", "origin": "DK", "hkEvidence": "Wool Studio HK (FRAMA also has DIY €10 clone video)", "note": "Confirmed HK-present in Muse scout." },
+    { "name": "DCW éditions & Petite Friture", "origin": "FR", "hkEvidence": "HOMELESS.hk (Vertigo lookalikes noted overseas)", "note": "Confirmed HK-present in Muse scout." },
+    { "name": "Davide Groppi", "origin": "IT", "hkEvidence": "ANARTA Wan Chai + HK editorial projects", "note": "Confirmed HK-present in Muse scout." },
+    { "name": "Ross Gardam / Lee Broom / J. Adams & Co.", "origin": "AU / UK", "hkEvidence": "Archetypal HK / Soho House HK", "note": "Confirmed HK-present in Muse scout." },
+    { "name": "Bocci / Örsjö / Wästberg", "origin": "CA / SE", "hkEvidence": "HK dealer page / Chillight Store Kwun Tong", "note": "Excluded from clean white space." }
+  ],
+  "plan2RunnersUp": [
+    { "name": "Martinelli Luce", "origin": "Italy", "exampleSku": "Pipistrello / Mini (€650–1,800)", "hkPriceNote": "€650–1,800 EU (Mohd)", "channel": "Mohd / FDS (L2)", "whyOutsideCore": "Classic 220–240V Italian icon; slightly higher ticket + fragile bat-wing acrylic diffuser.", "url": "https://www.finnishdesignshop.com" },
+    { "name": "Sammode Studio", "origin": "France", "exampleSku": "Pierre Guariche / Tubular (€250–1,500+)", "hkPriceNote": "€250–1,500+ EU (FDS)", "channel": "FDS / LampTwist (L2)", "whyOutsideCore": "Industrial French aesthetic slightly narrower than warm LP domestic glow.", "url": "https://www.finnishdesignshop.com" },
+    { "name": "Atelier Areti", "origin": "Germany / Sweden", "exampleSku": "Geometric Wall / Table (£390–2,000+)", "hkPriceNote": "£390–2,000+ EU/UK (Mohd)", "channel": "La Deux B2B (L1) + Mohd", "whyOutsideCore": "Official IG handle unverified in Muse scout; trade-only B2B line.", "url": "https://www.atelierareti.com" },
+    { "name": "Hum London", "origin": "United Kingdom", "exampleSku": "Hand-painted Card/Silk Shades (£50–75+)", "hkPriceNote": "£50–75+ UK direct (L0)", "channel": "UK DTC only", "whyOutsideCore": "Decorative floral/printed British shade style diverges from LP architectural minimalism.", "url": "https://humlondon.com" }
+  ],
+  "plan2Trends": [
+    "Cordless portable as ritual object dominates 2025–2026 overseas buzz (GRAU Salt, KIMU portable, LUMIR, Moongkle, NEOZ).",
+    "Mushroom silhouettes are moving away from white plastic toward anodised metal, brass, ceramic, and hand-blown glass.",
+    "Washi/paper, pine veneer, woven fibre, and bone china carry the quiet-luxury warmth story — zero app/RGB gimmicks.",
+    "Watchout: Taiwan/Korea direct sellers lower spread on low-ticket portables; EU-stocked Mohd brands (GRAU, Original BTC, RUBN, Karman, Bover) offer cleaner parallel-import logistics."
+  ]
 }

@@ -4,44 +4,51 @@ import { useState } from "react";
 import {
   PLAN1_PRESETS,
   type DimensionDef,
+  type WeightPreset,
   normalizeWeights,
   weightsEqualDefault,
 } from "@/lib/research-scoring";
 
 interface AdminResearchWeightsProps {
   dimensions: DimensionDef[];
+  presets?: WeightPreset[];
   weights: Record<string, number>;
   onChange: (next: Record<string, number>) => void;
   onReset: () => void;
   defaultOpen?: boolean;
+  heading?: string;
+  idPrefix?: string;
 }
 
 export default function AdminResearchWeights({
   dimensions,
+  presets = PLAN1_PRESETS,
   weights,
   onChange,
   onReset,
   defaultOpen = true,
+  heading = "Scoring Weights",
+  idPrefix = "weight-slider",
 }: AdminResearchWeightsProps) {
   const [open, setOpen] = useState(defaultOpen);
   const { effective, allZero } = normalizeWeights(weights, dimensions);
   const isDefault = weightsEqualDefault(weights, dimensions);
 
   const activePreset =
-    PLAN1_PRESETS.find((preset) =>
+    presets.find((preset) =>
       dimensions.every((d) => (weights[d.id] ?? 0) === (preset.weights[d.id] ?? 0)),
     ) ?? null;
   const activePresetId = activePreset?.id ?? null;
 
   return (
     <section
-      aria-label="Adjustable scoring weights"
+      aria-label={`Adjustable ${heading.toLowerCase()}`}
       className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <h2 className="font-serif text-lg tracking-wide text-[var(--text-primary)]">
-            Scoring Weights
+            {heading}
           </h2>
           <span
             className={`inline-flex items-center px-2.5 py-0.5 text-[11px] font-medium uppercase tracking-[0.1em] ${
@@ -76,7 +83,7 @@ export default function AdminResearchWeights({
 
       {/* Preset strip always visible for instant 1-click strategy switching */}
       <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Weight presets">
-        {PLAN1_PRESETS.map((preset) => {
+        {presets.map((preset) => {
           const isActive = activePresetId === preset.id;
           return (
             <button
@@ -114,7 +121,7 @@ export default function AdminResearchWeights({
             {dimensions.map((dim) => {
               const rawVal = weights[dim.id] ?? 0;
               const pct = Math.round((effective[dim.id] ?? 0) * 1000) / 10;
-              const inputId = `weight-slider-${dim.id}`;
+              const inputId = `${idPrefix}-${dim.id}`;
               return (
                 <div key={dim.id} className="min-w-0">
                   <div className="flex items-baseline justify-between gap-2">

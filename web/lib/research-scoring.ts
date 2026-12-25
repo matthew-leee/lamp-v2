@@ -1,5 +1,7 @@
 export type ResearchTier = "A" | "B" | "C";
 
+export type WhiteSpaceLevel = "L0" | "L1" | "L2";
+
 export type BuyerSegment = "portable-entry" | "investment-renovation" | "bridge-ladder";
 
 export type BrandRelationship = "complement" | "substitute" | "upgrade" | "complement-substitute";
@@ -68,6 +70,8 @@ export interface ResearchBrand {
   origin: string;
   originCode: string;
   founded: number | null;
+  whiteSpaceLevel?: WhiteSpaceLevel;
+  whyNotInHk?: string;
   segment: BuyerSegment;
   relationship: BrandRelationship;
   powerBadge: "USB-C" | "220–240V" | "USB-C + 220–240V";
@@ -139,7 +143,17 @@ export interface ResearchMeta {
   coverageLimits: string[];
   runnersUp: ResearchBenchmarkItem[];
   plan2Status: "pending" | "ready";
+  plan2UpdatedAt?: string;
   plan2Message: string;
+  plan2FxNote?: string;
+  plan2ExcludedL3?: {
+    name: string;
+    origin: string;
+    hkEvidence: string;
+    note: string;
+  }[];
+  plan2RunnersUp?: ResearchBenchmarkItem[];
+  plan2Trends?: string[];
 }
 
 export interface ScoredBrandResult {
@@ -316,6 +330,61 @@ export const PLAN1_PRESETS: WeightPreset[] = [
       practicality: 10,
       priceLadder: 20,
       marginSupply: 5,
+      trustRisk: 10,
+    },
+  },
+];
+
+export const PLAN2_PRESETS: WeightPreset[] = [
+  {
+    id: "balanced",
+    label: "Balanced (Default)",
+    description: "Plan 2 baseline: overseas momentum (25%) & HK absence (20%) lead commercial checks.",
+    weights: {
+      overseasMomentum: 25,
+      hkWhitespace: 20,
+      aesthetic: 15,
+      practicality: 15,
+      marginSupply: 15,
+      trustRisk: 10,
+    },
+  },
+  {
+    id: "rarity",
+    label: "L0/L1 Rarity First",
+    description: "Maximises true HK white space (45%) to surface brands competitors do not carry.",
+    weights: {
+      overseasMomentum: 15,
+      hkWhitespace: 45,
+      aesthetic: 10,
+      practicality: 10,
+      marginSupply: 10,
+      trustRisk: 10,
+    },
+  },
+  {
+    id: "margin",
+    label: "Margin & Mohd First",
+    description: "Elevates Mohd EU supplier access, landed margin headroom, and low DTC leakage (40%).",
+    weights: {
+      overseasMomentum: 15,
+      hkWhitespace: 15,
+      aesthetic: 10,
+      practicality: 15,
+      marginSupply: 40,
+      trustRisk: 5,
+    },
+  },
+  {
+    id: "portable",
+    label: "Portable & HK Power",
+    description: "Favours compact USB-C / universal-plug lamps with low shipping breakage risk (30%).",
+    weights: {
+      overseasMomentum: 20,
+      hkWhitespace: 15,
+      aesthetic: 15,
+      practicality: 30,
+      marginSupply: 10,
       trustRisk: 10,
     },
   },

@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   PLAN1_DIMENSIONS,
   PLAN2_DIMENSIONS,
+  PLAN2_PRESETS,
   type BuyerSegment,
+  type DimensionDef,
   type EvidenceTier,
   type ResearchDatasetPayload,
   type ResearchTier,
   type ScoredBrandResult,
+  type WhiteSpaceLevel,
   calcSpreadPct,
   defaultWeightsFor,
   formatHkd,
@@ -27,20 +30,27 @@ import {
   PriceSpreadBarChart,
   QuadrantBubbleChart,
   StackedBreakdownChart,
+  WhiteSpaceQuadrantChart,
 } from "./admin-research-charts";
 
 type ViewKey = "overview" | "brands" | "charts" | "segments" | "whitespace" | "sources";
 
 const STORAGE_KEY = "lamp-admin-research-weights-v1";
+const PLAN2_STORAGE_KEY = "lamp-admin-research-plan2-weights-v1";
 
-const VIEW_ITEMS: { id: ViewKey; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "brands", label: "Brands (18)" },
-  { id: "charts", label: "Charts & Compare" },
-  { id: "segments", label: "Basket Map" },
-  { id: "whitespace", label: "Plan 2: White-Space" },
-  { id: "sources", label: "Sources" },
-];
+const VALID_VIEWS: ViewKey[] = ["overview", "brands", "charts", "segments", "whitespace", "sources"];
+
+const WS_LEVEL_LABELS: Record<WhiteSpaceLevel, string> = {
+  L0: "L0 · Pure Absent",
+  L1: "L1 · Trade Only",
+  L2: "L2 · Cross-Border",
+};
+
+const WS_LEVEL_CLASSES: Record<WhiteSpaceLevel, string> = {
+  L0: "bg-[#8a533b] text-[#fcf9ef]",
+  L1: "bg-[#3f5973] text-[#fcf9ef]",
+  L2: "bg-[#436352] text-[#fcf9ef]",
+};
 
 const SEGMENT_LABELS: Record<BuyerSegment, string> = {
   "bridge-ladder": "Bridge (Portable + Flagship)",
@@ -100,9 +110,11 @@ function DeltaPill({ rankDelta, scoreDelta }: { rankDelta: number; scoreDelta: n
 function MiniScoreBar({
   contributions,
   total,
+  dimensions = PLAN1_DIMENSIONS,
 }: {
   contributions: Record<string, number>;
   total: number;
+  dimensions?: DimensionDef[];
 }) {
   return (
     <div className="space-y-1">
@@ -110,7 +122,7 @@ function MiniScoreBar({
         className="flex h-2 w-full overflow-clip rounded-sm bg-[var(--surface-elevated)]"
         aria-hidden="true"
       >
-        {PLAN1_DIMENSIONS.map((dim) => {
+        {dimensions.map((dim) => {
           const val = contributions[dim.id] ?? 0;
           if (val <= 0) return null;
           return (
@@ -171,16 +183,37 @@ export default function AdminResearchClient({
 }: {
   dataset: ResearchDatasetPayload;
 }) {
-  const { meta, brands, skus, sources } = dataset;
+  const { meta, brands, skus, sources, plan2Brands, plan2Skus, plan2Sources } = dataset;
+
+  const viewItems = useMemo<{ id: ViewKey; label: string }[]>(
+    () => [
+      { id: "overview", label: "Overview" },
+      { id: "brands", label: `Brands (${brands.length})` },
+      { id: "charts", label: "Charts & Compare" },
+      { id: "segments", label: "Basket Map" },
+      {
+        id: "whitespace",
+        label:
+          plan2Brands.length > 0
+            ? `Plan 2: White-Space (${plan2Brands.length})`
+            : "Plan 2: White-Space",
+      },
+      { id: "sources", label: "Sources" },
+    ],
+    [brands.length, plan2Brands.length],
+  );
 
   const [view, setView] = useState<ViewKey>("overview");
   const [weights, setWeights] = useState<Record<string, number>>(() =>
     defaultWeightsFor(PLAN1_DIMENSIONS),
   );
+  const [plan2Weights, setPlan2Weights] = useState<Record<string, number>>(() =>
+    defaultWeightsFor(PLAN2_DIMENSIONS),
+  );
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [lightboxAsset, setLightboxAsset] = useState<{ file: string; caption: string } | null>(null);
 
-  // Brand Explorer filters & pagination
+  // Brand Explorer filters & pagination (Plan 1)
   const [brandSearch, setBrandSearch] = useState("");
   const [tierFilter, setTierFilter] = useState<"ALL" | ResearchTier>("ALL");
   const [segmentFilter, setSegmentFilter] = useState<"ALL" | BuyerSegment>("ALL");
@@ -188,6 +221,16 @@ export default function AdminResearchClient({
   const [mohdFilter, setMohdFilter] = useState<"ALL" | "YES" | "NO">("ALL");
   const [brandSort, setBrandSort] = useState<"score" | "price-asc" | "price-desc" | "breadth" | "name">("score");
   const [brandPage, setBrandPage] = useState(1);
+
+  // Plan 2 White-Space filters & pagination
+  const [p2Search, setP2Search] = useState("");
+  const [p2LevelFilter, setP2LevelFilter] = useState<"ALL" | WhiteSpaceLevel>("ALL");
+  const [p2TierFilter, setP2TierFilter] = useState<"ALL" | ResearchTier>("ALL");
+  const [p2SegmentFilter, setP2SegmentFilter] = useState<"ALL" | BuyerSegment>("ALL");
+  const [p2PowerFilter, setP2PowerFilter] = useState<"ALL" | "USB-C" | "220–240V">("ALL");
+  const [p2MohdFilter, setP2MohdFilter] = useState<"ALL" | "YES" | "NO">("ALL");
+  const [p2Sort, setP2Sort] = useState<"score" | "price-asc" | "price-desc" | "momentum" | "name">("score");
+  const [p2Page, setP2Page] = useState(1);
 
   // Comparator picks
   const [compareIds, setCompareIds] = useState<[string, string, string]>([
@@ -197,6 +240,7 @@ export default function AdminResearchClient({
   ]);
 
   // Sources Registry filters & pagination
+  const [sourceDatasetFilter, setSourceDatasetFilter] = useState<"all" | "plan1" | "plan2">("all");
   const [sourceSearch, setSourceSearch] = useState("");
   const [sourceTierFilter, setSourceTierFilter] = useState<"ALL" | EvidenceTier>("ALL");
   const [sourceStatusFilter, setSourceStatusFilter] = useState<"ALL" | "verified" | "secondary" | "unverified">("ALL");
@@ -207,13 +251,14 @@ export default function AdminResearchClient({
 
   // Restore saved weights & URL hash view after hydration
   useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw) {
+    const restoreWeights = (key: string, dims: DimensionDef[], setter: (w: Record<string, number>) => void) => {
+      try {
+        const raw = window.localStorage.getItem(key);
+        if (!raw) return;
         const parsed = JSON.parse(raw) as Record<string, unknown>;
         const next: Record<string, number> = {};
         let valid = false;
-        for (const dim of PLAN1_DIMENSIONS) {
+        for (const dim of dims) {
           const v = parsed[dim.id];
           if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) {
             next[dim.id] = v;
@@ -222,15 +267,17 @@ export default function AdminResearchClient({
             next[dim.id] = dim.defaultWeight;
           }
         }
-        if (valid) setWeights(next);
+        if (valid) setter(next);
+      } catch {
+        // Ignore storage access errors in private browsing
       }
-    } catch {
-      // Ignore storage access errors in private browsing
-    }
+    };
+    restoreWeights(STORAGE_KEY, PLAN1_DIMENSIONS, setWeights);
+    restoreWeights(PLAN2_STORAGE_KEY, PLAN2_DIMENSIONS, setPlan2Weights);
 
     const syncFromHash = () => {
       const clean = window.location.hash.replace(/^#\/?/, "") as ViewKey;
-      if (VIEW_ITEMS.some((item) => item.id === clean)) {
+      if (VALID_VIEWS.includes(clean)) {
         setView(clean);
       }
     };
@@ -303,6 +350,20 @@ export default function AdminResearchClient({
     updateWeights(defaults);
   };
 
+  const updatePlan2Weights = (next: Record<string, number>) => {
+    setPlan2Weights(next);
+    setP2Page(1);
+    try {
+      window.localStorage.setItem(PLAN2_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const resetPlan2Weights = () => {
+    updatePlan2Weights(defaultWeightsFor(PLAN2_DIMENSIONS));
+  };
+
   const switchView = (next: ViewKey) => {
     setView(next);
     if (typeof window !== "undefined") {
@@ -342,6 +403,108 @@ export default function AdminResearchClient({
     for (const s of sources) map.set(s.id, s);
     return map;
   }, [sources]);
+
+  // Plan 2 memoized scoring & lookups
+  const isCustomPlan2Weights = !weightsEqualDefault(plan2Weights, PLAN2_DIMENSIONS);
+  const { effective: plan2EffectiveWeights } = useMemo(
+    () => normalizeWeights(plan2Weights, PLAN2_DIMENSIONS),
+    [plan2Weights],
+  );
+  const plan2ScoredBrands = useMemo(
+    () => rankBrands(plan2Brands, plan2Weights, PLAN2_DIMENSIONS),
+    [plan2Brands, plan2Weights],
+  );
+  const plan2ScoredById = useMemo(() => {
+    const map = new Map<string, ScoredBrandResult>();
+    for (const r of plan2ScoredBrands) map.set(r.brand.id, r);
+    return map;
+  }, [plan2ScoredBrands]);
+  const plan2SkusByBrand = useMemo(() => {
+    const map = new Map<string, typeof plan2Skus>();
+    for (const s of plan2Skus) {
+      const list = map.get(s.brandId) ?? [];
+      list.push(s);
+      map.set(s.brandId, list);
+    }
+    return map;
+  }, [plan2Skus]);
+  const plan2SourcesById = useMemo(() => {
+    const map = new Map<string, (typeof plan2Sources)[number]>();
+    for (const s of plan2Sources) map.set(s.id, s);
+    return map;
+  }, [plan2Sources]);
+
+  const plan2TierACount = plan2ScoredBrands.filter((r) => r.tier === "A").length;
+  const plan2L0Count = plan2Brands.filter((b) => b.whiteSpaceLevel === "L0").length;
+  const plan2L1Count = plan2Brands.filter((b) => b.whiteSpaceLevel === "L1").length;
+  const plan2L2Count = plan2Brands.filter((b) => b.whiteSpaceLevel === "L2").length;
+  const plan2MohdCount = plan2Brands.filter((b) => b.mohdStocked).length;
+  const plan2ExcludedL3 = meta.plan2ExcludedL3 ?? [];
+  const plan2RunnersUp = meta.plan2RunnersUp ?? [];
+  const plan2Trends = meta.plan2Trends ?? [];
+
+  const plan2Filtered = useMemo(() => {
+    const q = p2Search.trim().toLowerCase();
+    const list = plan2ScoredBrands.filter((r) => {
+      if (p2LevelFilter !== "ALL" && r.brand.whiteSpaceLevel !== p2LevelFilter) return false;
+      if (p2TierFilter !== "ALL" && r.tier !== p2TierFilter) return false;
+      if (p2SegmentFilter !== "ALL" && r.brand.segment !== p2SegmentFilter) return false;
+      if (p2PowerFilter === "USB-C" && !r.brand.powerBadge.includes("USB-C")) return false;
+      if (p2PowerFilter === "220–240V" && !r.brand.powerBadge.includes("220–240V")) return false;
+      if (p2MohdFilter === "YES" && !r.brand.mohdStocked) return false;
+      if (p2MohdFilter === "NO" && r.brand.mohdStocked) return false;
+      if (q) {
+        const hay = [
+          r.brand.name,
+          r.brand.origin,
+          r.brand.whiteSpaceLevel ?? "",
+          r.brand.tagline,
+          r.brand.whyNotInHk ?? "",
+          ...r.brand.hkStockists,
+          ...(plan2SkusByBrand.get(r.brand.id)?.map((s) => `${s.name} ${s.designer}`) ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (p2Sort === "price-asc") {
+      return [...list].sort((a, b) => a.brand.hkPriceBandMin - b.brand.hkPriceBandMin);
+    }
+    if (p2Sort === "price-desc") {
+      return [...list].sort((a, b) => b.brand.hkPriceBandMax - a.brand.hkPriceBandMax);
+    }
+    if (p2Sort === "momentum") {
+      return [...list].sort(
+        (a, b) =>
+          (b.brand.scores.overseasMomentum?.value ?? 0) -
+            (a.brand.scores.overseasMomentum?.value ?? 0) || b.totalScore - a.totalScore,
+      );
+    }
+    if (p2Sort === "name") {
+      return [...list].sort((a, b) => a.brand.name.localeCompare(b.brand.name));
+    }
+    return list;
+  }, [
+    plan2ScoredBrands,
+    p2Search,
+    p2LevelFilter,
+    p2TierFilter,
+    p2SegmentFilter,
+    p2PowerFilter,
+    p2MohdFilter,
+    p2Sort,
+    plan2SkusByBrand,
+  ]);
+
+  const plan2Paged = paginate(plan2Filtered, p2Page, 6);
+
+  const plan2BiggestMover = useMemo(() => {
+    if (!isCustomPlan2Weights) return null;
+    return [...plan2ScoredBrands].sort((a, b) => b.rankDelta - a.rankDelta)[0] ?? null;
+  }, [plan2ScoredBrands, isCustomPlan2Weights]);
 
   // Derived KPI stats
   const tierACount = scoredBrands.filter((r) => r.tier === "A").length;
@@ -401,10 +564,18 @@ export default function AdminResearchClient({
 
   const brandPaged = paginate(filteredBrands, brandPage, 6);
 
-  // Filtered sources for Registry
+  // Filtered sources for Registry (Plan 1 + Plan 2)
+  const combinedSources = useMemo(() => {
+    const p1 = sources.map((s) => ({ ...s, dataset: "plan1" as const }));
+    const p2 = plan2Sources.map((s) => ({ ...s, dataset: "plan2" as const }));
+    if (sourceDatasetFilter === "plan1") return p1;
+    if (sourceDatasetFilter === "plan2") return p2;
+    return [...p1, ...p2];
+  }, [sources, plan2Sources, sourceDatasetFilter]);
+
   const filteredSources = useMemo(() => {
     const q = sourceSearch.trim().toLowerCase();
-    return sources.filter((s) => {
+    return combinedSources.filter((s) => {
       if (sourceTierFilter !== "ALL" && s.tier !== sourceTierFilter) return false;
       if (sourceStatusFilter !== "ALL" && s.status !== sourceStatusFilter) return false;
       if (q) {
@@ -413,15 +584,22 @@ export default function AdminResearchClient({
       }
       return true;
     });
-  }, [sources, sourceSearch, sourceTierFilter, sourceStatusFilter]);
+  }, [combinedSources, sourceSearch, sourceTierFilter, sourceStatusFilter]);
 
   const sourcePaged = paginate(filteredSources, sourcePage, 15);
 
-  const selectedResult = selectedBrandId ? scoredById.get(selectedBrandId) ?? null : null;
-  const selectedSkus = selectedResult ? skusByBrand.get(selectedResult.brand.id) ?? [] : [];
+  const plan1Hit = selectedBrandId ? scoredById.get(selectedBrandId) ?? null : null;
+  const plan2Hit = !plan1Hit && selectedBrandId ? plan2ScoredById.get(selectedBrandId) ?? null : null;
+  const selectedIsPlan2 = Boolean(plan2Hit);
+  const selectedResult = plan1Hit ?? plan2Hit;
+  const selectedDimensions = selectedIsPlan2 ? PLAN2_DIMENSIONS : PLAN1_DIMENSIONS;
+  const selectedEffectiveWeights = selectedIsPlan2 ? plan2EffectiveWeights : effectiveWeights;
+  const selectedSkus = selectedResult
+    ? (selectedIsPlan2 ? plan2SkusByBrand : skusByBrand).get(selectedResult.brand.id) ?? []
+    : [];
   const selectedSources = selectedResult
     ? selectedResult.brand.sourceIds
-        .map((id) => sourcesById.get(id))
+        .map((id) => (selectedIsPlan2 ? plan2SourcesById : sourcesById).get(id))
         .filter((s): s is (typeof sources)[number] => Boolean(s))
     : [];
 
@@ -456,7 +634,9 @@ export default function AdminResearchClient({
             Louis Poulsen–Adjacent Lighting Brands
           </h1>
           <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
-            Plan 1 complete · 18 brands screened to 220–240V / USB-C only · Updated {meta.plan1UpdatedAt} · FX{" "}
+            Plan 1 ({brands.length} HK-adjacent)
+            {plan2Brands.length > 0 ? ` + Plan 2 (${plan2Brands.length} overseas white-space)` : ""} ·
+            220–240V / USB-C only · Updated {meta.plan2UpdatedAt ?? meta.plan1UpdatedAt} · FX{" "}
             <span className="tabular-nums">€1 = HK${meta.eurToHkd.toFixed(2)}</span> ({meta.fxBaseDate}).
           </p>
         </div>
@@ -477,7 +657,7 @@ export default function AdminResearchClient({
           aria-label="Research report sections"
           className="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-[var(--border-hairline)] pb-px pr-6"
         >
-          {VIEW_ITEMS.map((item) => {
+          {viewItems.map((item) => {
             const active = view === item.id;
             return (
               <button
@@ -969,7 +1149,7 @@ export default function AdminResearchClient({
                       <button
                         type="button"
                         onClick={() => setSelectedBrandId(r.brand.id)}
-                        className="min-h-10 border border-[var(--border-strong)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--text-primary)] transition-colors hover:bg-[var(--text-primary)] hover:text-[var(--surface-page)]"
+                        className="min-h-11 border border-[var(--border-strong)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--text-primary)] transition-colors hover:bg-[var(--text-primary)] hover:text-[var(--surface-page)] sm:min-h-10"
                       >
                         Details & SKUs →
                       </button>
@@ -1252,65 +1432,597 @@ export default function AdminResearchClient({
         </div>
       )}
 
-      {/* VIEW 5: PLAN 2 PLACEHOLDER */}
+      {/* VIEW 5: PLAN 2 WHITE-SPACE INTERACTIVE DASHBOARD */}
       {view === "whitespace" && (
-        <section className="space-y-4 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-6">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-glow)]">
-            Next Phase · Ready for Drop-In
-          </p>
-          <h2 className="font-serif text-2xl text-[var(--text-primary)]">
-            Plan 2: Overseas White-Space Brands (Not Yet in HK)
-          </h2>
-          <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
-            {meta.plan2Message}
-          </p>
-
-          <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
-            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Levels Tracked</p>
-              <p className="mt-1 font-serif text-lg">L0 + L1 + L2</p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Pure absent, trade-only, and cross-border-only with zero HK local stockists.
-              </p>
-            </div>
-            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Locked Filters</p>
-              <p className="mt-1 font-serif text-lg">220–240V / USB-C</p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Includes zero-HK-awareness cult studios & established overseas icons. No 100V/120V.
-              </p>
-            </div>
-            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
-              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Default Weights</p>
-              <p className="mt-1 font-serif text-lg">25 / 20 / 15 / 15 / 15 / 10</p>
-              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Adjustable sliders plug right in once <code className="font-mono text-[11px]">plan2-brands.json</code> is populated.
-              </p>
-            </div>
-          </div>
-
-          <div className="border-t border-[var(--border-hairline)] pt-4">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
-              Planned White-Space Pillars
-            </h3>
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {PLAN2_DIMENSIONS.map((d) => (
-                <div key={d.id} className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3 text-xs">
-                  <div className="flex items-center justify-between font-medium text-[var(--text-primary)]">
-                    <span>{d.label}</span>
-                    <span className="tabular-nums">{d.defaultWeight}%</span>
-                  </div>
-                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{d.description}</p>
+        plan2Brands.length === 0 ? (
+          <section className="space-y-4 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-6">
+            <h2 className="font-serif text-2xl text-[var(--text-primary)]">
+              Plan 2: Overseas White-Space Brands (Not Yet in HK)
+            </h2>
+            <p className="max-w-2xl text-sm text-[var(--text-secondary)]">{meta.plan2Message}</p>
+          </section>
+        ) : (
+          <div className="space-y-6">
+            {/* Plan 2 Header Banner */}
+            <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 max-w-3xl">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-glow)]">
+                    Plan 2 Complete · L0 + L1 + L2 · Gate A Verified
+                  </p>
+                  <h2 className="mt-1 font-serif text-2xl text-[var(--text-primary)]">
+                    Overseas White-Space Brands (Not Yet in HK Retail)
+                  </h2>
+                  <p className="mt-1 text-sm leading-relaxed text-[var(--text-secondary)]">
+                    {meta.plan2Message}
+                  </p>
+                  {meta.plan2FxNote && (
+                    <p className="mt-1 text-[11px] text-[var(--text-secondary)]">{meta.plan2FxNote}</p>
+                  )}
                 </div>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceDatasetFilter("plan2");
+                    setSourcePage(1);
+                    switchView("sources");
+                  }}
+                  className="min-h-11 shrink-0 border border-[var(--border-strong)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] sm:min-h-9"
+                >
+                  View {plan2Sources.length} Plan 2 Sources →
+                </button>
+              </div>
+            </section>
+
+            {/* Adjustable White-Space Weights */}
+            <AdminResearchWeights
+              dimensions={PLAN2_DIMENSIONS}
+              presets={PLAN2_PRESETS}
+              weights={plan2Weights}
+              onChange={updatePlan2Weights}
+              onReset={resetPlan2Weights}
+              heading="White-Space Scoring Weights"
+              idPrefix="plan2-weight"
+              defaultOpen
+            />
+
+            {/* Dynamic KPI Strip */}
+            <section aria-label="Plan 2 white-space metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">White-Space Cohort</p>
+                <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">{plan2Brands.length}</p>
+                <p className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+                  {plan2L0Count} L0 · {plan2L1Count} L1 · {plan2L2Count} L2
+                </p>
+              </div>
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Tier A (≥ 75)</p>
+                <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--color-glow)]">{plan2TierACount}</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">
+                  {isCustomPlan2Weights ? "Live custom weights" : "Under default 25/20/15…"}
+                </p>
+              </div>
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">#1 Leader</p>
+                <p className="mt-1 truncate font-serif text-xl text-[var(--text-primary)]">
+                  {plan2ScoredBrands[0]?.brand.name ?? "—"}
+                </p>
+                <p className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+                  {plan2ScoredBrands[0]?.totalScore.toFixed(1)} pts · {plan2ScoredBrands[0]?.brand.whiteSpaceLevel}
+                </p>
+              </div>
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">On Mohd EU</p>
+                <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">{plan2MohdCount}</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">Cleanest import route</p>
+              </div>
+              <div className="col-span-2 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:col-span-1">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Gate A Caught</p>
+                <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">{plan2ExcludedL3.length}</p>
+                <p className="text-[11px] text-[var(--text-secondary)]">L3 groups already in HK</p>
+              </div>
+            </section>
+
+            {plan2BiggestMover && plan2BiggestMover.rankDelta > 0 && (
+              <div className="border border-[var(--color-glow)] bg-[var(--surface-elevated)] px-4 py-3 text-sm text-[var(--text-primary)]">
+                <strong>Biggest climber under your white-space weights:</strong>{" "}
+                {plan2BiggestMover.brand.name} jumped{" "}
+                <span className="tabular-nums font-semibold text-[#26633b]">
+                  ▲ +{plan2BiggestMover.rankDelta} places
+                </span>{" "}
+                to #{plan2BiggestMover.rank} ({plan2BiggestMover.totalScore.toFixed(1)} pts vs default{" "}
+                {plan2BiggestMover.defaultScore.toFixed(1)}).
+              </div>
+            )}
+
+            {/* Charts Pair */}
+            <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+              <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                <h3 className="font-serif text-lg text-[var(--text-primary)]">
+                  Overseas Price vs White-Space Score
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Color = HK absence level (L0 pure absent · L1 trade-only · L2 cross-border). Bubble size = overseas buzz. Click to inspect.
+                </p>
+                <div className="mt-2">
+                  <WhiteSpaceQuadrantChart
+                    scoredBrands={plan2ScoredBrands}
+                    onSelectBrand={setSelectedBrandId}
+                  />
+                </div>
+              </div>
+
+              <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                <h3 className="font-serif text-lg text-[var(--text-primary)]">
+                  Live 100-Point Breakdown ({plan2Brands.length} Brands)
+                </h3>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Reorders instantaneously as you tweak weights or switch presets above. Click any bar to inspect.
+                </p>
+                <div className="mt-2">
+                  <StackedBreakdownChart
+                    scoredBrands={plan2ScoredBrands}
+                    dimensions={PLAN2_DIMENSIONS}
+                    onSelectBrand={setSelectedBrandId}
+                    heightClass="h-[380px]"
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 2025-2026 Overseas Trends Strip */}
+            {plan2Trends.length > 0 && (
+              <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#436352]">
+                  Muse Bot + Global Retail Signal · 2025–2026
+                </p>
+                <h3 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                  What’s Moving Overseas Before HK Catches On
+                </h3>
+                <ul className="mt-3 grid grid-cols-1 gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)] md:grid-cols-2">
+                  {plan2Trends.map((trend, i) => (
+                    <li
+                      key={i}
+                      className="flex gap-2 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3"
+                    >
+                      <span
+                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-glow)]"
+                        aria-hidden="true"
+                      />
+                      <span>{trend}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* Plan 2 Filter & Sort Bar */}
+            <section
+              aria-label="Filter and sort Plan 2 white-space brands"
+              className="grid grid-cols-1 gap-3 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:grid-cols-2 lg:grid-cols-6"
+            >
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="p2-search"
+                  className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  Search brand, origin, SKU
+                </label>
+                <input
+                  id="p2-search"
+                  type="search"
+                  value={p2Search}
+                  suppressHydrationWarning
+                  onChange={(e) => {
+                    setP2Search(e.target.value);
+                    setP2Page(1);
+                  }}
+                  placeholder="e.g. GRAU, Vaarnii, L0, washi…"
+                  className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 text-base text-[var(--text-primary)] sm:min-h-10 sm:text-sm"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="p2-level-filter"
+                  className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  White-Space Level
+                </label>
+                <select
+                  id="p2-level-filter"
+                  value={p2LevelFilter}
+                  suppressHydrationWarning
+                  onChange={(e) => {
+                    setP2LevelFilter(e.target.value as "ALL" | WhiteSpaceLevel);
+                    setP2Page(1);
+                  }}
+                  className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+                >
+                  <option value="ALL">All (L0 + L1 + L2)</option>
+                  <option value="L0">L0 · Pure Absent ({plan2L0Count})</option>
+                  <option value="L1">L1 · Trade Only ({plan2L1Count})</option>
+                  <option value="L2">L2 · Cross-Border ({plan2L2Count})</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="p2-tier-filter"
+                  className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  Live Tier
+                </label>
+                <select
+                  id="p2-tier-filter"
+                  value={p2TierFilter}
+                  suppressHydrationWarning
+                  onChange={(e) => {
+                    setP2TierFilter(e.target.value as "ALL" | ResearchTier);
+                    setP2Page(1);
+                  }}
+                  className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+                >
+                  <option value="ALL">All Tiers</option>
+                  <option value="A">Tier A (≥ 75)</option>
+                  <option value="B">Tier B (60–74.9)</option>
+                  <option value="C">Tier C (&lt; 60)</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="p2-power-filter"
+                  className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  Power / Mohd / Seg
+                </label>
+                <select
+                  id="p2-power-filter"
+                  value={`${p2PowerFilter}|${p2MohdFilter}|${p2SegmentFilter}`}
+                  suppressHydrationWarning
+                  onChange={(e) => {
+                    const [pw, mh, seg] = e.target.value.split("|");
+                    setP2PowerFilter(pw as "ALL" | "USB-C" | "220–240V");
+                    setP2MohdFilter(mh as "ALL" | "YES" | "NO");
+                    setP2SegmentFilter(seg as "ALL" | BuyerSegment);
+                    setP2Page(1);
+                  }}
+                  className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+                >
+                  <option value="ALL|ALL|ALL">All (220V / USB-C)</option>
+                  <option value="USB-C|ALL|ALL">USB-C Portable</option>
+                  <option value="220–240V|ALL|ALL">220–240V Corded</option>
+                  <option value="ALL|YES|ALL">Stocked on Mohd ({plan2MohdCount})</option>
+                  <option value="ALL|NO|ALL">Direct / Non-Mohd</option>
+                  <option value="ALL|ALL|portable-entry">Entry Portable Seg</option>
+                  <option value="ALL|ALL|investment-renovation">Investment Seg</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="p2-sort"
+                  className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                >
+                  Sort by
+                </label>
+                <select
+                  id="p2-sort"
+                  value={p2Sort}
+                  suppressHydrationWarning
+                  onChange={(e) => {
+                    setP2Sort(e.target.value as typeof p2Sort);
+                    setP2Page(1);
+                  }}
+                  className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+                >
+                  <option value="score">Live Weighted Score</option>
+                  <option value="price-asc">Overseas Price (Low → High)</option>
+                  <option value="price-desc">Overseas Price (High → Low)</option>
+                  <option value="momentum">Overseas Popularity</option>
+                  <option value="name">Brand Name (A–Z)</option>
+                </select>
+              </div>
+            </section>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+              <p className="tabular-nums">
+                Showing {plan2Paged.start}–{plan2Paged.end} of {plan2Paged.totalItems} white-space brands (page{" "}
+                {plan2Paged.page} / {plan2Paged.totalPages})
+              </p>
+              {(p2Search ||
+                p2LevelFilter !== "ALL" ||
+                p2TierFilter !== "ALL" ||
+                p2SegmentFilter !== "ALL" ||
+                p2PowerFilter !== "ALL" ||
+                p2MohdFilter !== "ALL") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setP2Search("");
+                    setP2LevelFilter("ALL");
+                    setP2TierFilter("ALL");
+                    setP2SegmentFilter("ALL");
+                    setP2PowerFilter("ALL");
+                    setP2MohdFilter("ALL");
+                    setP2Page(1);
+                  }}
+                  className="inline-flex min-h-11 items-center underline hover:text-[var(--text-primary)] sm:min-h-8"
+                >
+                  Clear filters
+                </button>
+              )}
             </div>
+
+            {plan2Paged.slice.length === 0 ? (
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-8 text-center text-sm text-[var(--text-secondary)]">
+                No white-space brands match those filters.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {plan2Paged.slice.map((r) => {
+                  const ws = r.brand.whiteSpaceLevel ?? "L2";
+                  return (
+                    <article
+                      key={r.brand.id}
+                      className="row-span-5 grid grid-rows-subgrid border border-[var(--border-hairline)] bg-[var(--surface-card)] transition-colors hover:border-[var(--text-primary)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBrandId(r.brand.id)}
+                        className="block w-full text-left"
+                      >
+                        <ProductThumb file={r.brand.heroAssetFile} alt={`${r.brand.name} hero lamp`} />
+                      </button>
+
+                      <div className="px-4 pt-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="tabular-nums text-xs text-[var(--text-secondary)]">
+                            #{r.rank} · {r.brand.origin}
+                          </span>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${WS_LEVEL_CLASSES[ws]}`}
+                            >
+                              {ws}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${TIER_BADGE_CLASSES[r.tier]}`}
+                            >
+                              Tier {r.tier}
+                            </span>
+                          </div>
+                        </div>
+                        <h3 className="mt-1 font-serif text-xl text-[var(--text-primary)]">
+                          {r.brand.name}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                          {r.brand.tagline}
+                        </p>
+                      </div>
+
+                      <div className="space-y-2 px-4 pt-2">
+                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                          <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                            {WS_LEVEL_LABELS[ws]}
+                          </span>
+                          <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                            {r.brand.powerBadge}
+                          </span>
+                          <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                            {r.brand.mohdStocked ? "Mohd ✓" : "Direct"}
+                          </span>
+                        </div>
+                        {r.brand.whyNotInHk && (
+                          <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
+                            <strong className="text-[var(--text-primary)]">Why missing:</strong>{" "}
+                            {r.brand.whyNotInHk}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="px-4 pt-3">
+                        <MiniScoreBar
+                          contributions={r.contributions}
+                          total={r.totalScore}
+                          dimensions={PLAN2_DIMENSIONS}
+                        />
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <span className="tabular-nums text-xs font-medium text-[var(--text-primary)]">
+                            {formatHkdRange(r.brand.hkPriceBandMin, r.brand.hkPriceBandMax)} eq*
+                          </span>
+                          <DeltaPill rankDelta={r.rankDelta} scoreDelta={r.scoreDelta} />
+                        </div>
+                      </div>
+
+                      <div className="@container px-4 pb-4 pt-3">
+                        <div className="flex flex-col gap-2 @[260px]:flex-row @[260px]:items-center @[260px]:justify-between">
+                          <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--color-glow)]">
+                            {r.brand.verdict}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBrandId(r.brand.id)}
+                            className="min-h-11 border border-[var(--border-strong)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--text-primary)] transition-colors hover:bg-[var(--text-primary)] hover:text-[var(--surface-page)] sm:min-h-10"
+                          >
+                            Details & SKUs →
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Plan 2 Pagination Controls */}
+            {plan2Paged.totalPages > 1 && (
+              <div
+                className="flex flex-wrap items-center justify-center gap-2 pt-2"
+                role="navigation"
+                aria-label="Plan 2 brand pages"
+              >
+                <button
+                  type="button"
+                  disabled={plan2Paged.page <= 1}
+                  onClick={() => setP2Page((p) => Math.max(1, p - 1))}
+                  className="min-h-11 border border-[var(--border-hairline)] px-4 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+                >
+                  ← Prev
+                </button>
+                {Array.from({ length: plan2Paged.totalPages }, (_, i) => i + 1).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-current={plan2Paged.page === p ? "page" : undefined}
+                    onClick={() => setP2Page(p)}
+                    className={`min-h-11 min-w-11 border text-xs tabular-nums sm:min-h-10 sm:min-w-10 ${
+                      plan2Paged.page === p
+                        ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-page)]"
+                        : "border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  disabled={plan2Paged.page >= plan2Paged.totalPages}
+                  onClick={() => setP2Page((p) => Math.min(plan2Paged.totalPages, p + 1))}
+                  className="min-h-11 border border-[var(--border-hairline)] px-4 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+                >
+                  Next →
+                </button>
+              </div>
+            )}
+
+            {/* Gate A Exclusion Matrix (L3 Already in HK) */}
+            {plan2ExcludedL3.length > 0 && (
+              <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)]">
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div>
+                    <h2 id="l3-exclusion-caption" className="font-serif text-lg text-[var(--text-primary)]">
+                      Filtered Out as L3 — Already in HK ({plan2ExcludedL3.length} rows)
+                    </h2>
+                    <p className="text-[11px] text-[var(--text-secondary)]">
+                      Brands hyped by Muse or global lists that Gate A caught inside HK retail showrooms.
+                    </p>
+                  </div>
+                  <span className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)] md:hidden">
+                    Swipe table →
+                  </span>
+                </div>
+                <div
+                  tabIndex={0}
+                  role="region"
+                  aria-labelledby="l3-exclusion-caption"
+                  className="overflow-x-auto overscroll-x-contain"
+                >
+                  <table className="w-full min-w-[40rem] border-collapse text-left text-xs">
+                    <caption className="sr-only">
+                      Brands excluded from Plan 2 white space because Gate A verified active Hong Kong retail stockists
+                    </caption>
+                    <thead className="bg-[var(--surface-elevated)]">
+                      <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                        <th scope="col" className="px-4 py-2.5">Brand</th>
+                        <th scope="col" className="px-3 py-2.5">Origin</th>
+                        <th scope="col" className="px-3 py-2.5">Verified HK Presence</th>
+                        <th scope="col" className="px-4 py-2.5">Why Excluded</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-hairline)]">
+                      {plan2ExcludedL3.map((row) => (
+                        <tr key={row.name} className="align-top">
+                          <th scope="row" className="px-4 py-2.5 font-medium text-[var(--text-primary)]">
+                            {row.name}
+                          </th>
+                          <td className="whitespace-nowrap px-3 py-2.5 text-[var(--text-secondary)]">
+                            {row.origin}
+                          </td>
+                          <td className="px-3 py-2.5 text-[var(--text-primary)]">{row.hkEvidence}</td>
+                          <td className="px-4 py-2.5 text-[var(--text-secondary)]">{row.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+
+            {/* Plan 2 Runners-Up */}
+            {plan2RunnersUp.length > 0 && (
+              <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                  Plan 2 Reserves & Watchlist ({plan2RunnersUp.length})
+                </h2>
+                <ul className="mt-3 divide-y divide-[var(--border-hairline)] text-xs">
+                  {plan2RunnersUp.map((item) => {
+                    const href = safeExternalUrl(item.url);
+                    return (
+                      <li key={item.name} className="py-2.5">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          {href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="font-semibold text-[var(--text-primary)] underline"
+                            >
+                              {item.name} ({item.origin}) ↗
+                            </a>
+                          ) : (
+                            <span className="font-semibold text-[var(--text-primary)]">
+                              {item.name} ({item.origin})
+                            </span>
+                          )}
+                          <span className="tabular-nums text-[var(--text-secondary)]">
+                            {item.hkPriceNote}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[var(--text-secondary)]">
+                          {item.exampleSku} · {item.channel} — {item.whyOutsideCore}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
           </div>
-        </section>
+        )
       )}
 
       {/* VIEW 6: SOURCES & METHODOLOGY */}
       {view === "sources" && (
         <div className="space-y-6">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter sources by research plan">
+            {[
+              { id: "all" as const, label: `All Sources (${sources.length + plan2Sources.length})` },
+              { id: "plan1" as const, label: `Plan 1 · HK-Adjacent (${sources.length})` },
+              { id: "plan2" as const, label: `Plan 2 · White-Space (${plan2Sources.length})` },
+            ].map((opt) => {
+              const active = sourceDatasetFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => {
+                    setSourceDatasetFilter(opt.id);
+                    setSourcePage(1);
+                  }}
+                  className={`min-h-11 border px-3 text-xs uppercase tracking-[0.08em] transition-colors sm:min-h-9 ${
+                    active
+                      ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-page)]"
+                      : "border-[var(--border-hairline)] bg-[var(--surface-card)] text-[var(--text-secondary)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
           <section className="grid grid-cols-1 gap-3 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:grid-cols-3">
             <div>
               <label htmlFor="source-search" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
@@ -1412,7 +2124,18 @@ export default function AdminResearchClient({
                         >
                           {s.title} ↗
                         </a>
-                        <p className="mt-0.5 font-normal text-[11px] text-[var(--text-secondary)]">{s.channel}</p>
+                        <p className="mt-0.5 flex flex-wrap items-center gap-1.5 font-normal text-[11px] text-[var(--text-secondary)]">
+                          <span
+                            className={`px-1.5 py-px text-[10px] font-medium uppercase tracking-[0.06em] ${
+                              s.dataset === "plan2"
+                                ? "bg-[#3f5973]/15 text-[#2c4257]"
+                                : "bg-[#8a533b]/15 text-[#6d3f2b]"
+                            }`}
+                          >
+                            {s.dataset === "plan2" ? "Plan 2" : "Plan 1"}
+                          </span>
+                          <span>{s.channel}</span>
+                        </p>
                       </th>
                       <td className="whitespace-nowrap px-3 py-3 text-[var(--text-secondary)]">
                         {EVIDENCE_TIER_LABELS[s.tier]}
@@ -1517,6 +2240,13 @@ export default function AdminResearchClient({
             <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
+                  {selectedResult.brand.whiteSpaceLevel && (
+                    <span
+                      className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${WS_LEVEL_CLASSES[selectedResult.brand.whiteSpaceLevel]}`}
+                    >
+                      {WS_LEVEL_LABELS[selectedResult.brand.whiteSpaceLevel]}
+                    </span>
+                  )}
                   <span
                     className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${TIER_BADGE_CLASSES[selectedResult.tier]}`}
                   >
@@ -1536,8 +2266,16 @@ export default function AdminResearchClient({
                 <p className="mt-1 text-sm text-[var(--text-secondary)]">
                   {selectedResult.brand.lpPairingNote}
                 </p>
+                {selectedResult.brand.whyNotInHk && (
+                  <p className="mt-1 text-xs text-[var(--text-primary)]">
+                    <strong className="uppercase tracking-[0.08em] text-[#3f5973]">Why not in HK yet:</strong>{" "}
+                    {selectedResult.brand.whyNotInHk}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  <strong className="uppercase tracking-[0.08em]">HK Stockists:</strong>{" "}
+                  <strong className="uppercase tracking-[0.08em]">
+                    {selectedIsPlan2 ? "HK Status / Channel:" : "HK Stockists:"}
+                  </strong>{" "}
                   {selectedResult.brand.hkStockists.join(" · ")}
                 </p>
               </div>
@@ -1568,9 +2306,9 @@ export default function AdminResearchClient({
                   <DeltaPill rankDelta={selectedResult.rankDelta} scoreDelta={selectedResult.scoreDelta} />
                 </div>
                 <div className="mt-4 space-y-2.5">
-                  {PLAN1_DIMENSIONS.map((dim) => {
+                  {selectedDimensions.map((dim) => {
                     const detail = selectedResult.brand.scores[dim.id];
-                    const wPct = (effectiveWeights[dim.id] ?? 0) * 100;
+                    const wPct = (selectedEffectiveWeights[dim.id] ?? 0) * 100;
                     const contrib = selectedResult.contributions[dim.id] ?? 0;
                     return (
                       <div key={dim.id}>
@@ -1676,14 +2414,30 @@ export default function AdminResearchClient({
                       <p className="text-[11px] text-[var(--text-secondary)]">
                         {sku.designer} · {sku.category} · {sku.fragility} fragility
                       </p>
-                      <p className="tabular-nums font-medium text-[var(--text-primary)]">
-                        HK Retail: {formatHkdRange(sku.hkPriceMin, sku.hkPriceMax)}{" "}
-                        <span className="font-normal text-[var(--text-secondary)]">({sku.hkDealer})</span>
-                      </p>
-                      {sku.selfImportPriceHkd !== null && (
-                        <p className="tabular-nums text-[var(--text-secondary)]">
-                          EU/Cross-Border Ref: {formatHkd(sku.selfImportPriceHkd)}
-                          {spread !== null ? ` · Gap ${spread.toFixed(1)}%` : ""}
+                      {sku.hkPriceMin !== null ? (
+                        <>
+                          <p className="tabular-nums font-medium text-[var(--text-primary)]">
+                            HK Retail: {formatHkdRange(sku.hkPriceMin, sku.hkPriceMax)}{" "}
+                            <span className="font-normal text-[var(--text-secondary)]">({sku.hkDealer})</span>
+                          </p>
+                          {sku.selfImportPriceHkd !== null && (
+                            <p className="tabular-nums text-[var(--text-secondary)]">
+                              EU/Cross-Border Ref: {formatHkd(sku.selfImportPriceHkd)}
+                              {spread !== null ? ` · Gap ${spread.toFixed(1)}%` : ""}
+                            </p>
+                          )}
+                        </>
+                      ) : sku.selfImportPriceHkd !== null ? (
+                        <p className="tabular-nums font-medium text-[var(--text-primary)]">
+                          Overseas Ref: {formatHkd(sku.selfImportPriceHkd)}{" "}
+                          <span className="font-normal text-[var(--text-secondary)]">
+                            ({sku.selfImportSource ?? sku.hkDealer})
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="text-[var(--text-secondary)]">
+                          Pricing: <span className="font-medium text-[var(--text-primary)]">POA / Trade only</span>{" "}
+                          ({sku.hkDealer})
                         </p>
                       )}
                       {sku.selfImportNote && (
@@ -1693,18 +2447,23 @@ export default function AdminResearchClient({
                         <strong>Power:</strong> {sku.powerSpec} — {sku.plugNote}
                       </p>
                       <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
-                        {sku.hkPriceUrl && (
-                          <a href={safeExternalUrl(sku.hkPriceUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--color-glow)] underline">
+                        {sku.hkPriceUrl && safeExternalUrl(sku.hkPriceUrl) && (
+                          <a href={safeExternalUrl(sku.hkPriceUrl)!} target="_blank" rel="noreferrer" className="text-[var(--color-glow)] underline">
                             HK Listing ↗
                           </a>
                         )}
-                        {sku.mohdUrl && (
-                          <a href={safeExternalUrl(sku.mohdUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--text-primary)] underline">
+                        {sku.selfImportUrl && selectedIsPlan2 && safeExternalUrl(sku.selfImportUrl) && (
+                          <a href={safeExternalUrl(sku.selfImportUrl)!} target="_blank" rel="noreferrer" className="text-[var(--color-glow)] underline">
+                            Overseas Listing ↗
+                          </a>
+                        )}
+                        {sku.mohdUrl && safeExternalUrl(sku.mohdUrl) && (
+                          <a href={safeExternalUrl(sku.mohdUrl)!} target="_blank" rel="noreferrer" className="text-[var(--text-primary)] underline">
                             Mohd ↗
                           </a>
                         )}
-                        {sku.imageCreditUrl && (
-                          <a href={safeExternalUrl(sku.imageCreditUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--text-secondary)] underline">
+                        {sku.imageCreditUrl && safeExternalUrl(sku.imageCreditUrl) && (
+                          <a href={safeExternalUrl(sku.imageCreditUrl)!} target="_blank" rel="noreferrer" className="text-[var(--text-secondary)] underline">
                             Img: {sku.imageCredit}
                           </a>
                         )}

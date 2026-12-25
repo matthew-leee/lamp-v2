@@ -139,3 +139,91 @@ test("weighting engine math: normalization, all-zero guard, presets, rank deltas
   const contribSum = Object.values(sample.contributions).reduce((a, b) => a + b, 0);
   assert.ok(Math.abs(contribSum - sample.total) <= 0.3);
 });
+
+test("plan2 white-space dataset integrity: L0/L1/L2, voltage filter, assets, refs, presets", async () => {
+  const meta = readJson("meta.json");
+  const brands = readJson("plan2-brands.json");
+  const skus = readJson("plan2-skus.json");
+  const sources = readJson("plan2-sources.json");
+  const assetFiles = new Set(readdirSync(path.join(DATA_ROOT, "assets")));
+
+  assert.equal(meta.plan2Status, "ready");
+  assert.equal(brands.length, 12, "expected 12 verified L0/L1/L2 white-space brands");
+  assert.ok(Array.isArray(meta.plan2ExcludedL3) && meta.plan2ExcludedL3.length >= 10, "expected Gate A L3 exclusions");
+  assert.ok(Array.isArray(meta.plan2RunnersUp) && meta.plan2RunnersUp.length >= 4, "expected Plan 2 runners-up");
+  assert.ok(Array.isArray(meta.plan2Trends) && meta.plan2Trends.length >= 4, "expected Plan 2 trends");
+
+  const brandIds = new Set();
+  for (const b of brands) {
+    assert.ok(!brandIds.has(b.id), `duplicate plan2 brand id: ${b.id}`);
+    brandIds.add(b.id);
+    assert.match(b.whiteSpaceLevel, /^L[012]$/, `invalid whiteSpaceLevel on ${b.id}: ${b.whiteSpaceLevel}`);
+    assert.ok(typeof b.whyNotInHk === "string" && b.whyNotInHk.length > 15, `missing whyNotInHk on ${b.id}`);
+    assert.match(b.powerBadge, /220–240V|USB-C/, `invalid powerBadge on ${b.id}: ${b.powerBadge}`);
+    if (b.heroAssetFile) {
+      assert.ok(assetFiles.has(b.heroAssetFile), `missing plan2 hero asset for ${b.id}: ${b.heroAssetFile}`);
+    }
+    for (const key of ["overseasMomentum", "hkWhitespace", "aesthetic", "practicality", "marginSupply", "trustRisk"]) {
+      const s = b.scores[key];
+      assert.ok(s && typeof s.value === "number", `missing plan2 score ${key} on ${b.id}`);
+      assert.ok(s.value >= 0 && s.value <= 10, `out-of-range plan2 score ${key}=${s.value} on ${b.id}`);
+      assert.ok(typeof s.reason === "string" && s.reason.length > 10, `missing reason for ${key} on ${b.id}`);
+    }
+  }
+
+  const skuIds = new Set();
+  for (const s of skus) {
+    assert.ok(!skuIds.has(s.id), `duplicate plan2 sku id: ${s.id}`);
+    skuIds.add(s.id);
+    assert.ok(brandIds.has(s.brandId), `unknown plan2 brandId ${s.brandId} on sku ${s.id}`);
+    if (s.assetFile) {
+      assert.ok(assetFiles.has(s.assetFile), `missing plan2 sku asset for ${s.id}: ${s.assetFile}`);
+    }
+    assert.doesNotMatch(s.powerSpec, /\b100V only\b|\b120V only\b/i, `excluded voltage on ${s.id}`);
+  }
+  for (const b of brands) {
+    assert.ok(skuIds.has(b.heroSkuId), `missing heroSkuId ${b.heroSkuId} on ${b.id}`);
+  }
+
+  const srcIds = new Set();
+  for (const src of sources) {
+    assert.ok(!srcIds.has(src.id), `duplicate plan2 source id: ${src.id}`);
+    srcIds.add(src.id);
+    assert.match(src.url, /^https?:\/\//, `invalid URL on ${src.id}: ${src.url}`);
+  }
+  for (const b of brands) {
+    for (const sid of b.sourceIds) {
+      assert.ok(srcIds.has(sid), `plan2 brand ${b.id} references unknown source ${sid}`);
+    }
+  }
+
+  // Verify Plan 2 preset scoring math
+  const mod = await import("../lib/research-scoring.ts");
+  const { PLAN2_DIMENSIONS, PLAN2_PRESETS, defaultWeightsFor, rankBrands } = mod;
+
+  const def = defaultWeightsFor(PLAN2_DIMENSIONS);
+  const balanced = rankBrands(brands, def, PLAN2_DIMENSIONS);
+  assert.equal(balanced[0].brand.id, "grau");
+  assert.equal(balanced[0].totalScore, 85.9);
+  assert.equal(balanced[1].brand.id, "kimu");
+  assert.equal(balanced[1].totalScore, 81.5);
+
+  const rarityPreset = PLAN2_PRESETS.find((p) => p.id === "rarity");
+  const rarityRanked = rankBrands(brands, rarityPreset.weights, PLAN2_DIMENSIONS);
+  assert.equal(rarityRanked[1].brand.id, "rubn", "expected L0 RUBN to move to #2 under Rarity First");
+  assert.equal(rarityRanked[1].rankDelta, 2);
+
+  const marginPreset = PLAN2_PRESETS.find((p) => p.id === "margin");
+  const marginRanked = rankBrands(brands, marginPreset.weights, PLAN2_DIMENSIONS);
+  const karman = marginRanked.find((r) => r.brand.id === "karman");
+  assert.equal(karman.rank, 2);
+  assert.equal(karman.totalScore, 79.6);
+  assert.equal(karman.rankDelta, 4);
+
+  const portablePreset = PLAN2_PRESETS.find((p) => p.id === "portable");
+  const portableRanked = rankBrands(brands, portablePreset.weights, PLAN2_DIMENSIONS);
+  const neoz = portableRanked.find((r) => r.brand.id === "neoz");
+  assert.equal(neoz.rank, 2);
+  assert.equal(neoz.totalScore, 81.8);
+  assert.equal(neoz.rankDelta, 5);
+});

@@ -7,6 +7,7 @@ import {
   type DimensionDef,
   type ResearchSku,
   type ScoredBrandResult,
+  type WhiteSpaceLevel,
   calcSpreadPct,
   totalChannelBreadth,
 } from "@/lib/research-scoring";
@@ -15,6 +16,18 @@ const TIER_COLORS: Record<"A" | "B" | "C", string> = {
   A: "#8a533b",
   B: "#436352",
   C: "#7a7068",
+};
+
+const WS_COLORS: Record<WhiteSpaceLevel, string> = {
+  L0: "#8a533b",
+  L1: "#3f5973",
+  L2: "#436352",
+};
+
+const WS_LABELS: Record<WhiteSpaceLevel, string> = {
+  L0: "L0 · Pure Absent",
+  L1: "L1 · Trade Only",
+  L2: "L2 · Cross-Border",
 };
 
 const SHORT_BUBBLE_LABELS: Record<string, string> = {
@@ -36,6 +49,18 @@ const SHORT_BUBBLE_LABELS: Record<string, string> = {
   ilkw: "ILKW",
   muuto: "Muuto",
   anglepoise: "Anglepoise",
+  grau: "GRAU",
+  vaarnii: "Vaarnii",
+  "original-btc": "Original BTC",
+  rubn: "RUBN",
+  kimu: "KIMU",
+  karman: "Karman",
+  bover: "Bover",
+  lumir: "LUMIR",
+  neoz: "NEOZ",
+  moongkle: "Moongkle",
+  "helle-mardahl": "Helle Mardahl",
+  "articolo-studios": "Articolo",
 };
 
 function escapeHtml(raw: string | null | undefined): string {
@@ -345,14 +370,158 @@ export function EvidenceTierChart({ scoredBrands }: { scoredBrands: ScoredBrandR
   );
 }
 
+export function WhiteSpaceQuadrantChart({
+  scoredBrands,
+  onSelectBrand,
+}: {
+  scoredBrands: ScoredBrandResult[];
+  onSelectBrand: (brandId: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const { width, reducedMotion } = useChartEnvironment(ref);
+  const compact = width < 480;
+
+  const option: EChartsOption = {
+    animation: !reducedMotion,
+    animationDuration: reducedMotion ? 0 : 350,
+    grid: { left: compact ? 44 : 56, right: compact ? 18 : 28, top: compact ? 64 : 48, bottom: 50 },
+    tooltip: {
+      trigger: "item",
+      confine: true,
+      formatter: (params: unknown) => {
+        const p = params as { data?: { brand?: ScoredBrandResult; momentum?: number } };
+        const d = p.data;
+        if (!d?.brand) return "";
+        const r = d.brand;
+        const ws = r.brand.whiteSpaceLevel ?? "L2";
+        return [
+          `<strong>${escapeHtml(r.brand.name)}</strong> (${escapeHtml(r.brand.originCode)})`,
+          `Status: <strong>${escapeHtml(WS_LABELS[ws])}</strong> · ${escapeHtml(r.brand.mohdStocked ? "Mohd ✓" : "Direct")}`,
+          `Live Score: <strong>${r.totalScore.toFixed(1)}</strong> (Tier ${escapeHtml(r.tier)})`,
+          `Overseas Ref: HK$${r.brand.hkPriceBandMin.toLocaleString("en-US")}–$${r.brand.hkPriceBandMax.toLocaleString("en-US")}`,
+          `Overseas Momentum: ${typeof d.momentum === "number" ? d.momentum.toFixed(1) : "—"}/10`,
+          `<em>Tap / click to inspect SKUs & sources</em>`,
+        ].join("<br/>");
+      },
+    },
+    legend: {
+      top: 0,
+      right: 0,
+      textStyle: { color: "#6b574c", fontSize: compact ? 10 : 11 },
+    },
+    xAxis: {
+      type: "log",
+      name: compact ? "Overseas HK$ eq (log)" : "Overseas Ref Price (HK$ eq, log)",
+      nameLocation: "middle",
+      nameGap: 30,
+      min: 350,
+      max: 30000,
+      axisLabel: {
+        color: "#6b574c",
+        fontSize: 10,
+        formatter: (v: number) => `$${v >= 1000 ? `${Math.round(v / 1000)}k` : v}`,
+      },
+      splitLine: { lineStyle: { color: "#e6dccb", type: "dashed" } },
+      nameTextStyle: { color: "#6b574c", fontSize: 11 },
+    },
+    yAxis: {
+      type: "value",
+      name: "Score",
+      min: 58,
+      max: 92,
+      axisLabel: { color: "#6b574c", fontSize: 10 },
+      splitLine: { lineStyle: { color: "#e6dccb", type: "dashed" } },
+      nameTextStyle: { color: "#6b574c", fontSize: 11 },
+    },
+    series: (["L0", "L1", "L2"] as const).map((lvl) => ({
+      name: WS_LABELS[lvl],
+      type: "scatter",
+      symbolSize: (val: number[]) =>
+        Math.max(compact ? 14 : 18, ((val[2] ?? 6) - 4) * (compact ? 4.2 : 5.4)),
+      itemStyle: {
+        color: WS_COLORS[lvl],
+        opacity: 0.88,
+        borderColor: "#fcf9ef",
+        borderWidth: 1.5,
+      },
+      label: {
+        show: true,
+        position: "top",
+        distance: 5,
+        fontSize: compact ? 9 : 10,
+        color: "#2b1f1a",
+        backgroundColor: "rgba(255,253,248,0.85)",
+        padding: [1, 3],
+        borderRadius: 2,
+        formatter: (p: unknown) => {
+          const d = (p as { data?: { shortName?: string } }).data;
+          return d?.shortName ?? "";
+        },
+      },
+      labelLayout: {
+        hideOverlap: true,
+        moveOverlap: "shiftY",
+      },
+      emphasis: {
+        focus: "self",
+        label: { show: true, fontWeight: 600 },
+      },
+      markLine:
+        lvl === "L0"
+          ? {
+              silent: true,
+              symbol: "none",
+              lineStyle: { color: "#8a533b", type: "dotted", width: 1.5 },
+              label: {
+                formatter: "Tier A (75)",
+                position: "insideStartTop",
+                color: "#8a533b",
+                backgroundColor: "rgba(255,253,248,0.9)",
+                padding: [1, 4],
+                fontSize: 10,
+              },
+              data: [{ yAxis: 75 }],
+            }
+          : undefined,
+      data: scoredBrands
+        .filter((s) => (s.brand.whiteSpaceLevel ?? "L2") === lvl)
+        .map((s) => {
+          const midPrice = Math.max(400, Math.round((s.brand.hkPriceBandMin + s.brand.hkPriceBandMax) / 2));
+          const momentum = s.brand.scores.overseasMomentum?.value ?? 7;
+          return {
+            value: [midPrice, s.totalScore, momentum],
+            shortName: SHORT_BUBBLE_LABELS[s.brand.id] ?? truncateWords(s.brand.name, 12),
+            brand: s,
+            momentum,
+          };
+        }),
+    })),
+  };
+
+  return (
+    <EChartBox
+      containerRef={ref}
+      option={option}
+      heightClass="h-[380px]"
+      ariaLabel="White-space scatter chart plotting overseas price equivalent against live weighted score, grouped by L0, L1, and L2 HK absence"
+      onPointClick={(params) => {
+        const id = (params as { data?: { brand?: ScoredBrandResult } })?.data?.brand?.brand.id;
+        if (id) onSelectBrand(id);
+      }}
+    />
+  );
+}
+
 export function StackedBreakdownChart({
   scoredBrands,
   dimensions,
   onSelectBrand,
+  heightClass = "h-[490px]",
 }: {
   scoredBrands: ScoredBrandResult[];
   dimensions: DimensionDef[];
   onSelectBrand: (brandId: string) => void;
+  heightClass?: string;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const { width, reducedMotion } = useChartEnvironment(ref);
@@ -411,8 +580,8 @@ export function StackedBreakdownChart({
     <EChartBox
       containerRef={ref}
       option={option}
-      heightClass="h-[490px]"
-      ariaLabel="Stacked horizontal bar chart breaking down live 100-point scores for all 18 brands"
+      heightClass={heightClass}
+      ariaLabel={`Stacked horizontal bar chart breaking down live 100-point scores for all ${scoredBrands.length} brands`}
       onPointClick={(params) => {
         const id = (params as { data?: { brandId?: string } })?.data?.brandId;
         if (id) onSelectBrand(id);
