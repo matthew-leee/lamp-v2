@@ -6,6 +6,17 @@
     "originCode": "DE",
     "founded": 1986,
     "whiteSpaceLevel": "L1",
+    "socialAudit": {
+      "igHandle": "@grau",
+      "igFollowers": 33614,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Med",
+      "organicNote": "Real creator/home layer; official grid is giveaway/collab-led.",
+      "buzzWarning": "Simig 'Nomade' lookalike sold at US$137.93–140.23 vs €335–499 genuine; '$400 price tag?' pushback seen.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Salt / Salt Polished; Fire second",
+      "samplePostUrl": "https://www.instagram.com/reel/DHBu41NNdke/"
+    },
     "segment": "portable-entry",
     "relationship": "substitute",
     "powerBadge": "USB-C",
@@ -19,19 +30,19 @@
     "lpPairingNote": "Muse #1 white-space pick: cordless cone-disc silhouette with warm 1300K–2700K sunset dimming speaks straight to Panthella 160/250 fans without copying the mushroom cap.",
     "whyNotInHk": "Formerly Tobias Grau (project/architectural positioning). High €379–402 ticket + B2B focus kept it off MyConcept/HOMELESS consumer shelves.",
     "pros": ["Native USB-C PD cordless charging — zero plug/voltage headache", "1300K–2700K Sunset Dimming kills Nocturne 2700K demos", "Stocked on Mohd (Tobias Grau / GRAU)", "Zero HK Meta / consumer showroom overlap"],
-    "risks": ["High entry price (€379–402 ≈ HK$3,179–3,372 ex-ship) vs Panthella 160", "Lookalike 'GRAU Salt Lamp' retailer listings require channel verification", "Connox/smow ship direct to HK"],
+    "risks": ["High entry price (€335–402; Polished €499) vs Panthella 160 — '$400?' pushback in IG comments", "Simig 'Nomade' lookalike (US$137.93–140.23) marketed as similar to Salt", "Official @grau grid is giveaway/collab-inflated; Connox/smow ship direct to HK"],
     "verdict": "Drop-2 Priority",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 9.0, "reason": "Muse #1 global scout pick; organic creator unboxings + strong German/EU design retail (Connox, smow, Mohd)." },
-      "hkWhitespace": { "value": 8.6, "reason": "L1 trade-only via Polluxx; zero HK consumer showroom or HK Meta presence in Muse check." },
+      "overseasMomentum": { "value": 9.0, "reason": "Muse #1 + Prompt 3 #1 viral-ready pick; @grau 33,614 IG, Med organic creator layer + EU design retail." },
+      "hkWhitespace": { "value": 8.6, "reason": "L1 trade-only via Polluxx; zero HK consumer showroom or HK Meta sellers in Prompt 3 sample." },
       "aesthetic": { "value": 9.4, "reason": "Machined anodised aluminium cone-disc with warm Sunset Dimming rivals Ambientec & Panthella." },
       "practicality": { "value": 9.2, "reason": "Compact USB-C rechargeable metal body; ships safely, zero transformer needed." },
       "marginSupply": { "value": 7.4, "reason": "Stocked on Mohd; premium German brand avoids 25%-off FDS promo cycles, though EU shops ship direct." },
-      "trustRisk": { "value": 7.2, "reason": "Strong 1986 German heritage (Tobias Grau); verify authorised sourcing vs lookalike ads." }
+      "trustRisk": { "value": 6.8, "reason": "Strong 1986 German heritage, slightly docked for Simig 'Nomade' US$138 lookalike & '$400?' price pushback." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-grau-salt", "p2-src-grau-locator", "p2-src-mohd-p2", "p2-src-polluxx"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-grau-salt", "p2-src-grau-locator", "p2-src-mohd-p2", "p2-src-polluxx"]
   },
   {
     "id": "vaarnii",
@@ -40,6 +51,16 @@
     "originCode": "FI",
     "founded": 2021,
     "whiteSpaceLevel": "L2",
+    "socialAudit": {
+      "igHandle": "@vaarnii",
+      "igFollowers": 48655,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low–Med",
+      "organicNote": "Homes mostly via brand reposts/retailers/editorial; comment threads thin.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Hans Pendant; Hoop Table",
+      "samplePostUrl": "https://www.instagram.com/p/DVS0ponCT-q/"
+    },
     "segment": "investment-renovation",
     "relationship": "complement",
     "powerBadge": "220–240V",
@@ -56,16 +77,16 @@
     "risks": ["Not yet listed on Mohd — requires direct Vaarnii wholesale / EU dealer", "Finnish pine veneer demands moisture/humidity care notes in HK", "FDS ships directly to HK"],
     "verdict": "Strong Addition",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 3, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 3, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.6, "reason": "~49K IG followers, Oslo home reposts, DWR & FDS curation, rising Nordic press buzz." },
-      "hkWhitespace": { "value": 8.2, "reason": "L2 cross-border only via FDS; zero HK brick-and-mortar showroom or HK Meta presence." },
+      "overseasMomentum": { "value": 8.4, "reason": "@vaarnii 48,655 exact IG; DWR & FDS curation, but Prompt 3 rated organic home tours Low–Med (thin comments)." },
+      "hkWhitespace": { "value": 8.2, "reason": "L2 cross-border only via FDS; zero HK showroom or HK Meta sellers in Prompt 3 sample." },
       "aesthetic": { "value": 9.2, "reason": "Raw stepped pine veneer glows like amber candlelight — unmistakably museum-grade Nordic craft." },
       "practicality": { "value": 7.4, "reason": "Native 220–240V; Hoop Table compact, Hans 38/46 lightweight wood shades ship well." },
       "marginSupply": { "value": 6.6, "reason": "Not on Mohd; requires direct brand/FDS wholesale, and FDS competes cross-border into HK." },
       "trustRisk": { "value": 8.4, "reason": "Virtually zero Taobao clones; authentic Finnish craft story is effortless to explain." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-vaarnii-hans", "p2-src-vaarnii-hoop", "p2-src-fds-vaarnii"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-vaarnii-hans", "p2-src-vaarnii-hoop", "p2-src-fds-vaarnii"]
   },
   {
     "id": "original-btc",
@@ -74,6 +95,17 @@
     "originCode": "GB",
     "founded": 1990,
     "whiteSpaceLevel": "L2",
+    "socialAudit": {
+      "igHandle": "@originalbtc",
+      "igFollowers": 153088,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Brand/dealer-led for Hector Dome; NEXT lookalike gets livelier home content.",
+      "buzzWarning": "NEXT lookalike HK$427 (£45–48 rechargeable vs £345 non-dimmable); HK search returned 6/9 crypto, 0 lamp.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Hector Dome/Pleat/30; Alma/Blossom portable",
+      "samplePostUrl": "https://www.instagram.com/p/DhLLOWTHldU/"
+    },
     "segment": "investment-renovation",
     "relationship": "complement",
     "powerBadge": "220–240V",
@@ -87,19 +119,19 @@
     "lpPairingNote": "Translucent bone china casts the same warm, glare-free glow that pulls buyers to opal-glass PH lamps — with iconic British tactile warmth.",
     "whyNotInHk": "Under-marketed in Asia vs Scandinavian/Italian megabrands, plus 'BTC' search noise from Bitcoin obscures organic discovery.",
     "pros": ["Native UK 220–240V Type-G plug matches HK sockets directly!", "Warm translucent Stoke-on-Trent bone china craftsmanship", "Entry-to-mid prices (£125–362 ≈ HK$1,252–3,632)", "Stocked on Mohd"],
-    "risks": ["Bone china shades require double-box fragile cushioning", "NEXT £45 lookalike noted by Muse ('Hector' imitation risk)", "Bitcoin SEO noise on bare brand name"],
-    "verdict": "Strong Addition",
+    "risks": ["NEXT Hector lookalike (HK$427 / £45–48, rechargeable) silently substitutes £345 non-dimmable original", "HK 'BTC' search returns 6/9 crypto/Bitcoin hits & 0 lamp results", "Bone china shades require double-box fragile cushioning"],
+    "verdict": "Selective / Watch",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 7.6, "reason": "Established British heritage house; Muse noted creator & Neotenic editorial reels in 2026." },
-      "hkWhitespace": { "value": 8.0, "reason": "L2 cross-border only; zero confirmed dedicated HK consumer showroom or HK Meta presence." },
+      "overseasMomentum": { "value": 7.0, "reason": "@originalbtc 153,088 IG, but Prompt 3 rated Hector Dome organic Low (NEXT lookalike wins home reels)." },
+      "hkWhitespace": { "value": 8.0, "reason": "L2 cross-border only; zero HK Meta sellers for Original BTC (only NEXT lookalike online)." },
       "aesthetic": { "value": 8.6, "reason": "Translucent bone china glows softly like Danish opal glass with crisp British craft." },
       "practicality": { "value": 7.2, "reason": "Huge plus: native UK 220–240V Type-G plugs; bone china adds fragile packing care." },
       "marginSupply": { "value": 7.8, "reason": "Stocked on Mohd; approachable £215–362 range with far fewer FDS 25% discount wars." },
-      "trustRisk": { "value": 6.8, "reason": "35-year UK brand; minor imitation risk (NEXT £45 Hector lamp) & 'BTC' search collision." }
+      "trustRisk": { "value": 5.8, "reason": "Docked for NEXT HK$427 silent substitution (zero dupe callouts), non-dimmable Hector & 6/9 HK crypto SEO noise." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-obtc-hector", "p2-src-mohd-p2"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-obtc", "p2-src-obtc-hector", "p2-src-mohd-p2"]
   },
   {
     "id": "rubn",
@@ -108,6 +140,16 @@
     "originCode": "SE",
     "founded": 1951,
     "whiteSpaceLevel": "L0",
+    "socialAudit": {
+      "igHandle": "@rubnlighting",
+      "igFollowers": 25876,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Brand/retailer/trade-led; sampled Angel posts had 0 comments.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Angel Chandelier 3 & 5; Lektor rare",
+      "samplePostUrl": "https://www.instagram.com/p/DYwV3z-iIT9/"
+    },
     "segment": "investment-renovation",
     "relationship": "upgrade",
     "powerBadge": "220–240V",
@@ -124,16 +166,16 @@
     "risks": ["Low HK awareness requires editorial storytelling to convert", "Built-to-order lead times require pre-order or small drop batches", "No USB-C portable entry SKU"],
     "verdict": "High-Ticket Anchor",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 1 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 2 },
     "scores": {
-      "overseasMomentum": { "value": 6.6, "reason": "Muse reserve pick: respected Nordic architect brand stocked at Illums Bolighus & Mohd." },
-      "hkWhitespace": { "value": 9.5, "reason": "L0 pure white space — zero HK retail dealers listed on official rubn.com locator." },
+      "overseasMomentum": { "value": 6.2, "reason": "@rubnlighting 25,876 exact IG; Low organic (0 comments on sampled posts, Lektor rarely surfaced)." },
+      "hkWhitespace": { "value": 9.5, "reason": "L0 pure white space — zero HK dealers on official locator or Prompt 3 Meta sample." },
       "aesthetic": { "value": 9.0, "reason": "Understated Swedish brass, leather & warm downlight pair seamlessly with PH heirlooms." },
       "practicality": { "value": 7.6, "reason": "Native 220–240V compact table/wall metal builds; sturdy shipping." },
       "marginSupply": { "value": 7.8, "reason": "Stocked on Mohd; zero HK competitor undercutting or promo wars." },
       "trustRisk": { "value": 7.6, "reason": "Zero replica flooding; 1951 Swedish workshop pedigree adds instant credibility." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-rubn-lektor", "p2-src-rubn-stockists", "p2-src-mohd-p2"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-rubn-lektor", "p2-src-rubn-stockists", "p2-src-mohd-p2"]
   },
   {
     "id": "kimu",
@@ -142,6 +184,16 @@
     "originCode": "TW",
     "founded": 2013,
     "whiteSpaceLevel": "L2",
+    "socialAudit": {
+      "igHandle": "@kimu_design",
+      "igFollowers": 26132,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Med",
+      "organicNote": "Strong TW creator/retail momentum; much launch/crowdfunding/discount-code driven.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "New Old Portable USB-C",
+      "samplePostUrl": "https://www.instagram.com/reel/DdGvEC6BxiS/"
+    },
     "segment": "portable-entry",
     "relationship": "complement",
     "powerBadge": "USB-C",
@@ -158,16 +210,16 @@
     "risks": ["Corded KIMU editions are 110V Taiwan-spec (EXCLUDE those!)", "Not on Mohd — direct Taiwan wholesale/studio outreach needed", "Delicate paper shade requires gentle buyer care"],
     "verdict": "Drop-2 Priority",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 1, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.4, "reason": "Muse #5 pick; ~26.1K IG, Red Dot/German Design Awards, strong Taipei & Tokyo retail buzz." },
-      "hkWhitespace": { "value": 8.8, "reason": "L2 direct TW only; zero HK permanent showroom or HK Meta sightings." },
+      "overseasMomentum": { "value": 8.2, "reason": "Prompt 3 #2 viral-ready pick; @kimu_design 26,132 IG, Med organic but launch/crowdfunding driven." },
+      "hkWhitespace": { "value": 8.8, "reason": "L2 direct TW only; zero HK permanent showroom or HK/Cantonese comments in Prompt 3 sample." },
       "aesthetic": { "value": 9.0, "reason": "Signature pull-down washi + ceramic-textured metal harmonises Akari serenity with Nordic clarity." },
       "practicality": { "value": 8.0, "reason": "USB-C portable (6–18h runtime, 4-step touch dim) — corded 110V versions strictly excluded." },
       "marginSupply": { "value": 6.4, "reason": "Tiny freight from Taiwan & ~HK$1,397 price anchor, but direct B2B outreach required (no Mohd)." },
       "trustRisk": { "value": 7.8, "reason": "Award-backed original design; Traditional Chinese storytelling connects immediately with HK." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-kimu-portable", "p2-src-josuia-kimu"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-kimu", "p2-src-kimu-portable", "p2-src-josuia-kimu"]
   },
   {
     "id": "karman",
@@ -176,6 +228,16 @@
     "originCode": "IT",
     "founded": 2005,
     "whiteSpaceLevel": "L1",
+    "socialAudit": {
+      "igHandle": "@karmanitalia",
+      "igFollowers": 82100,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Brand campaign + showroom/editorial led; 0–1 comments on sampled Papiria posts.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Papiria Cordless; Ululí Ululá / Minuit",
+      "samplePostUrl": "https://www.instagram.com/p/DhPfVZrEr5r/"
+    },
     "segment": "bridge-ladder",
     "relationship": "complement",
     "powerBadge": "USB-C + 220–240V",
@@ -192,16 +254,16 @@
     "risks": ["Ceramic/linen models are fragile in freight", "Weaker organic HK awareness than Flos/Artemide", "Regional agent Huda Lighting handles trade projects"],
     "verdict": "Strong Addition",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 7.6, "reason": "Strong Salone/architect tour visibility (Muse #10) and broad Italian/EU distribution." },
-      "hkWhitespace": { "value": 8.2, "reason": "L1 trade-only via Huda Lighting; zero HK consumer showroom or HK Meta chatter." },
+      "overseasMomentum": { "value": 7.2, "reason": "@karmanitalia 82,100 IG, but Prompt 3 rated Papiria organic Low (0–1 comments, showroom-led)." },
+      "hkWhitespace": { "value": 8.2, "reason": "L1 trade-only via Huda Lighting; zero HK consumer showroom or HK Meta sellers in sample." },
       "aesthetic": { "value": 8.0, "reason": "Sculptural Italian warmth; slightly more whimsical than minimalist PH geometry." },
       "practicality": { "value": 8.0, "reason": "Papiria USB-C cordless is practical & compact; corded lines are native 220–240V." },
       "marginSupply": { "value": 8.0, "reason": "Stocked on Mohd; healthy €150–250 EU wholesale/retail spread with zero HK retail wars." },
       "trustRisk": { "value": 7.8, "reason": "Clean IP, zero dupe noise noted in Muse sample." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-karman-papiria", "p2-src-huda", "p2-src-mohd-p2"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-karman-papiria", "p2-src-huda", "p2-src-mohd-p2"]
   },
   {
     "id": "bover",
@@ -210,6 +272,16 @@
     "originCode": "ES",
     "founded": 1996,
     "whiteSpaceLevel": "L1",
+    "socialAudit": {
+      "igHandle": "@boverbarcelona",
+      "igFollowers": 85880,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Low homeowner organic, rich trade/designer presence; Platet plug-in praised.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Danona / Mei / Platet; Nans retailer-led",
+      "samplePostUrl": "https://www.instagram.com/p/DgzWXgVPxDz/"
+    },
     "segment": "investment-renovation",
     "relationship": "complement",
     "powerBadge": "220–240V",
@@ -226,16 +298,16 @@
     "risks": ["Project agents Zodiac/Huda already hold B2B relationships", "Less household recognition among HK residential buyers", "Larger Garota domes take carton volume"],
     "verdict": "Strong Addition",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.0, "reason": "~83K IG followers, Interior Design Mag editorial, strong EU/hospitality reputation." },
-      "hkWhitespace": { "value": 7.4, "reason": "L1 trade-only via Zodiac & Huda; absent from HK consumer e-shops & HK Meta." },
+      "overseasMomentum": { "value": 7.8, "reason": "@boverbarcelona 85,880 exact IG, strong designer/trade presence; Low homeowner organic." },
+      "hkWhitespace": { "value": 7.4, "reason": "L1 trade-only via Zodiac & Huda; zero HK consumer e-shops or HK Meta sellers in sample." },
       "aesthetic": { "value": 8.2, "reason": "Tactile woven warm diffusion contrasts beautifully with Nordic white/metal minimalism." },
       "practicality": { "value": 7.8, "reason": "Native 220–240V + humidity-safe woven synthetic fibres great for HK balconies/flats." },
       "marginSupply": { "value": 7.8, "reason": "Stocked on Mohd; €300–600 tier with zero HK retail price undercutting." },
       "trustRisk": { "value": 7.8, "reason": "Handwoven craft resists cheap clones; 1996 Barcelona pedigree." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-bover-mohd", "p2-src-zodiac-p2", "p2-src-huda", "p2-src-mohd-p2"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-bover-mohd", "p2-src-zodiac-p2", "p2-src-huda", "p2-src-mohd-p2"]
   },
   {
     "id": "lumir",
@@ -244,6 +316,17 @@
     "originCode": "KR",
     "founded": 2015,
     "whiteSpaceLevel": "L2",
+    "socialAudit": {
+      "igHandle": "@lumirlight",
+      "igFollowers": 35663,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Med",
+      "organicNote": "Korean creator homes, heavily ad/curator-gift seeded + 680-comment giveaway.",
+      "buzzWarning": "Most seeded brand in cohort + recent hacked-account warning on @lumirlight.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Yeolmae Mini/Fruit; R Portable",
+      "samplePostUrl": "https://www.instagram.com/reel/DGUSafmS8cK/"
+    },
     "segment": "portable-entry",
     "relationship": "substitute",
     "powerBadge": "USB-C",
@@ -257,19 +340,19 @@
     "lpPairingNote": "Muse #6 pick (~35.7K IG): OSRAM LED wide-angle optics & organic fruit shapes bring high giftability and repeat-colour appeal beside ILKW & Panthella.",
     "whyNotInHk": "Korean DTC-first export model (ships directly to HK); low retail price keeps traditional HK luxury showrooms away.",
     "pros": ["IP65 USB-C magnetic charging + OSRAM LED optics", "Affordable gift band (KRW 120k–195k ≈ HK$704–1,145 local KR; USD 195 int'l)", "Strong organic Korean homeowner reviews (#무드등)", "Zero HK brick-and-mortar store"],
-    "risks": ["KR direct store ships straight to HK (compresses spread!)", "Not on Mohd — requires Korean wholesale account", "Fruit shapes lean cute/playful vs heirloom PH"],
+    "risks": ["Heavily ad/gift seeded (680-comment giveaway) + recent hacked-account warning on @lumirlight", "KR direct store ships straight to HK (compresses spread!)", "Not on Mohd — requires Korean wholesale account"],
     "verdict": "Entry Traffic Pair",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 1, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.4, "reason": "Muse #6 pick; ~35.7K IG, long-term organic Korean home reviews & global store expansion." },
-      "hkWhitespace": { "value": 8.0, "reason": "L2 KR-direct only; zero HK physical showroom or HK Meta presence." },
+      "overseasMomentum": { "value": 7.8, "reason": "Prompt 3 #3 viral-ready (@lumirlight 35,663 IG), docked for heavy ad/gift seeding & 680-comment giveaway." },
+      "hkWhitespace": { "value": 8.0, "reason": "L2 KR-direct only; zero HK physical showroom or HK Meta sellers in sample." },
       "aesthetic": { "value": 7.6, "reason": "Refined aluminium R Portable & oat-beige glass Yeolmae read chic, though softer than Danish heritage." },
       "practicality": { "value": 9.4, "reason": "IP65 waterproof USB-C magnetic cordless; tiny durable boxes." },
       "marginSupply": { "value": 5.4, "reason": "No Mohd; direct KR site ships to HK at ~HK$704–1,145 unless buying wholesale." },
-      "trustRisk": { "value": 7.4, "reason": "Real Korean lighting engineering (OSRAM LEDs); low counterfeit confusion." }
+      "trustRisk": { "value": 6.8, "reason": "OSRAM LED craft, docked for hacked-account warning on @lumirlight & heavy giveaway seeding." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-lumir-kr", "p2-src-lumir-intl"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-lumir", "p2-src-lumir-kr", "p2-src-lumir-intl"]
   },
   {
     "id": "neoz",
@@ -278,6 +361,16 @@
     "originCode": "AU",
     "founded": 1983,
     "whiteSpaceLevel": "L1",
+    "socialAudit": {
+      "igHandle": "@neozlighting",
+      "igFollowers": 5358,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Hospitality/project/editorial-led; no consumer home tour sampled.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Piccolo; Bellingen/Victoria; Cooee 1c > 2c",
+      "samplePostUrl": "https://www.instagram.com/reel/DguUYoFh8Zg/"
+    },
     "segment": "portable-entry",
     "relationship": "complement",
     "powerBadge": "USB-C",
@@ -294,16 +387,16 @@
     "risks": ["Not on Mohd — direct Sydney B2B/hospitality sourcing required", "More hotel-utility vibe than viral IG creator darling", "Service/warranty logistics for proprietary charging trays"],
     "verdict": "Strong Addition",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 0, "hkMedia": 0, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 6.8, "reason": "Strong hospitality prestige worldwide; Muse noted limited organic homeowner IG buzz." },
-      "hkWhitespace": { "value": 8.6, "reason": "L1 hospitality trade only; zero HK consumer showroom or HK Meta presence." },
+      "overseasMomentum": { "value": 6.0, "reason": "@neozlighting only 5,358 exact IG; Low consumer organic, purely hospitality/project-led." },
+      "hkWhitespace": { "value": 8.6, "reason": "L1 hospitality trade only; zero HK consumer showroom or HK Meta sellers in sample." },
       "aesthetic": { "value": 8.2, "reason": "Clean spun brass/bronze hospitality minimalism rivals Ambientec on dining tables." },
       "practicality": { "value": 9.4, "reason": "Universal 100–240V + UK Type-G plug set included, replaceable batteries, metal build." },
       "marginSupply": { "value": 6.6, "reason": "Not on Mohd, but AU DTC/hospitality pricing (~HK$1.2k–2k) leaves room for residential curation." },
       "trustRisk": { "value": 8.2, "reason": "40-year Sydney engineering heritage; virtually zero counterfeit exposure." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-neoz-piccolo", "p2-src-neoz-cooee"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3", "p2-src-neoz-piccolo", "p2-src-neoz-cooee"]
   },
   {
     "id": "moongkle",
@@ -312,6 +405,16 @@
     "originCode": "KR",
     "founded": 2019,
     "whiteSpaceLevel": "L0",
+    "socialAudit": {
+      "igHandle": "@moongklelighting_official",
+      "igFollowers": 69161,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Med",
+      "organicNote": "Korean home-creator content; hero Beacon post was gifted.",
+      "hkMetaPresence": "None in sampled check (TW @koman_kr NT$1,850)",
+      "topPostedModels": "Beacon Portable; wood pendants/walls",
+      "samplePostUrl": "https://www.instagram.com/p/DOm47CRiTaj/"
+    },
     "segment": "portable-entry",
     "relationship": "complement",
     "powerBadge": "USB-C",
@@ -328,16 +431,16 @@
     "risks": ["KR domestic ticket (~HK$399–458) too low for standalone luxury drops", "Not on Mohd; requires Korean direct wholesale", "Shopee cross-border sellers mark up near HK$885–948"],
     "verdict": "Entry Traffic Pair",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 0, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 1, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 0, "tier2CrossBorder": 1, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.4, "reason": "Muse #12 pick; ~69.2K IG, organic creators, and Nov 2025 Taiwan pop-up proof." },
-      "hkWhitespace": { "value": 9.4, "reason": "L0 pure white space — zero HK retail store or HK Meta presence." },
+      "overseasMomentum": { "value": 8.2, "reason": "@moongklelighting_official 69,161 exact IG; close #4 viral-ready, hero Beacon post gifted." },
+      "hkWhitespace": { "value": 9.4, "reason": "L0 pure white space — zero HK retail store or HK buyer signal on TW pop-up comments." },
       "aesthetic": { "value": 7.6, "reason": "Tactile stone/ceramic base + frosted orb; charming companion rather than PH heirloom." },
       "practicality": { "value": 9.0, "reason": "Compact Ø72×H137mm USB-C rechargeable; negligible breakage & air-freight cost." },
       "marginSupply": { "value": 5.2, "reason": "KR retail ~HK$400 caps standalone dollar margin (best bundled or via wholesale)." },
       "trustRisk": { "value": 6.8, "reason": "Growing Korean brand recognition; limited HK awareness needs short storytelling." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-moongkle-tw", "p2-src-moongkle-kr"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-moongkle", "p2-src-moongkle-tw", "p2-src-moongkle-kr"]
   },
   {
     "id": "helle-mardahl",
@@ -346,6 +449,17 @@
     "originCode": "DK",
     "founded": 2018,
     "whiteSpaceLevel": "L2",
+    "socialAudit": {
+      "igHandle": "@hellemardahl",
+      "igFollowers": 223747,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Dealer/editorial/brand-led for Bon Bon lamps; recent grid mostly glassware.",
+      "buzzWarning": "223.7k follower count overstates lamp buzz — candy glassware dominates @hellemardahl.",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Bon Bon Pendant / Table (glassware dominates)",
+      "samplePostUrl": "https://www.instagram.com/p/Dck_-FDiC8c/"
+    },
     "segment": "investment-renovation",
     "relationship": "upgrade",
     "powerBadge": "220–240V",
@@ -362,16 +476,16 @@
     "risks": ["EXTREME blown-glass air-freight breakage risk", "Small-batch studio production (not on Mohd)", "Playful candy aesthetic may polarise restrained PH purists"],
     "verdict": "Selective / Watch",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 1, "hkMedia": 1, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 9.4, "reason": "Highest IG reach in Plan 2 (~230K), Dezeen spotlight, 3daysofdesign fixture." },
-      "hkWhitespace": { "value": 7.8, "reason": "L2 for lighting (M+ Shop stocks glassware only; SSENSE cross-border)." },
+      "overseasMomentum": { "value": 8.6, "reason": "@hellemardahl 223,747 exact IG, docked because glassware dominates & Bon Bon lamp buzz is Low." },
+      "hkWhitespace": { "value": 7.8, "reason": "L2 for lighting (M+ Shop stocks glassware only; SSENSE cross-border; zero HK Meta lamp sellers)." },
       "aesthetic": { "value": 8.0, "reason": "Museum-craft glass artistry, though maximalist/playful vs restrained PH austerity." },
       "practicality": { "value": 4.2, "reason": "230V compatible, but fragile mouth-blown glass makes air freight high-risk." },
       "marginSupply": { "value": 6.2, "reason": "Direct studio sourcing (no Mohd) + SSENSE shipping directly to HK." },
       "trustRisk": { "value": 7.6, "reason": "One-of-a-kind hand-blown variations defeat cheap mass counterfeits." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-hm-eu", "p2-src-mplus-hm", "p2-src-ssense-hm"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-hm", "p2-src-hm-eu", "p2-src-mplus-hm", "p2-src-ssense-hm"]
   },
   {
     "id": "articolo-studios",
@@ -380,6 +494,17 @@
     "originCode": "AU",
     "founded": 2012,
     "whiteSpaceLevel": "L1",
+    "socialAudit": {
+      "igHandle": "@articolostudios",
+      "igFollowers": 190065,
+      "observedDate": "2026-12-25",
+      "organicPresence": "Low",
+      "organicNote": "Architect/project/editorial & 3D visualisations dominate.",
+      "buzzWarning": "'Articolo Collection' name-appropriation lamp seen (unverified as Cubo copy).",
+      "hkMetaPresence": "None in sampled check",
+      "topPostedModels": "Scandal; Cubo; Fizi",
+      "samplePostUrl": "https://www.instagram.com/p/DSZUjp5jykt/"
+    },
     "segment": "investment-renovation",
     "relationship": "upgrade",
     "powerBadge": "220–240V",
@@ -396,15 +521,15 @@
     "risks": ["Trade-only exclusive distributor (La Deux) makes independent sourcing tough", "Hardwired sconces/pendants require electrician + heavy custom-crating", "Not on Mohd; estimated HK price band (unverified public retail)"],
     "verdict": "Selective / Watch",
     "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 0, "hkMedia": 0, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 0, "tier3Global": 1, "metaMuse": 2 },
+    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 0, "tier3Global": 1, "metaMuse": 3 },
     "scores": {
-      "overseasMomentum": { "value": 8.6, "reason": "~190K IG followers, global flagship expansion, architect-press darling." },
-      "hkWhitespace": { "value": 7.6, "reason": "L1 trade-only via La Deux (Kowloon industrial unit); invisible to HK online shoppers." },
+      "overseasMomentum": { "value": 8.2, "reason": "@articolostudios 190,065 exact IG; architect-press darling, but Prompt 3 rated organic Low (3D renders)." },
+      "hkWhitespace": { "value": 7.6, "reason": "L1 trade-only via La Deux (Kowloon industrial unit); zero HK Meta sellers in sample." },
       "aesthetic": { "value": 9.0, "reason": "Exceptional bronze, stone & fluted-glass materiality." },
       "practicality": { "value": 4.6, "reason": "220–240V, but heavy glass/stone hardwired sconces require crating + electrician." },
-      "marginSupply": { "value": 4.4, "reason": "Exclusive B2B showroom lock (La Deux), not on Mohd, made-to-order pricing unverified." },
-      "trustRisk": { "value": 7.2, "reason": "Zero dupe saturation, but trade-exclusivity friction applies." }
+      "marginSupply": { "value": 4.4, "reason": "Exclusive B2B showroom lock (La Deux), not on Mohd, overseas '$2,250' currency unlabelled." },
+      "trustRisk": { "value": 7.2, "reason": "Low dupe saturation, minor 'Articolo Collection' name-appropriation watch." }
     },
-    "sourceIds": ["p2-src-muse", "p2-src-articolo", "p2-src-ladeux"]
+    "sourceIds": ["p2-src-muse", "p2-src-muse-p3-articolo", "p2-src-articolo", "p2-src-ladeux"]
   }
 ]

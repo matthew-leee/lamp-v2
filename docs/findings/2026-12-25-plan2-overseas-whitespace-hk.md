@@ -7,33 +7,33 @@
   - Native `220–240V` (EU/UK/AU/KR) or `USB-C` / universal `100–240V` rechargeable editions only — **`100V` / `120V`-only corded lamps excluded**
   - Both zero-HK-awareness cult studios and established overseas icons included
 - **FX Reference (`open.er-api.com`, 2026-12-25):** `€1 = HK$8.3868` · `£1 = HK$10.0184` · `A$1 = HK$5.1080` · `US$1 = HK$7.8355` · `NT$1 = HK$0.2375` · `₩1,000 = HK$5.870`
-- **Interactive Dashboard:** `/admin/research` → **Plan 2: White-Space (12)** (live adjustable sliders, presets, L0/L1/L2 scatter & breakdown charts, product photos, Gate A exclusion matrix, and 30 cited sources).
-- **Sources Integrated:** Official brand sites, `Mohd` supplier check, `Finnish Design Shop`, `Lane Crawford`, `Chillight Store`, `La Deux`, `Polluxx`, `Huda Lighting`, `Zodiac Lighting`, `M+ Shop`, `SSENSE`, and **Muse Bot Plan 2 Meta Report** (`Designer lighting white-space report.md`).
+- **Interactive Dashboard:** `/admin/research` → **Plan 2: White-Space (12)** (live adjustable sliders, presets, L0/L1/L2 scatter & breakdown charts, product photos, Muse Prompt 3 IG/Meta audit, Gate A exclusion matrix, and 37 cited sources).
+- **Sources Integrated:** Official brand sites, `Mohd` supplier check, `Finnish Design Shop`, `Lane Crawford`, `Chillight Store`, `La Deux`, `Polluxx`, `Huda Lighting`, `Zodiac Lighting`, `M+ Shop`, `SSENSE`, **Muse Bot Plan 2 Meta Report**, and **Muse Prompt 3 12-Brand Verification Audit** (`report.md`, `2026-12-25`).
 
 > Note: `/root/Knowledge/Projects/lamp/` is mounted read-only in this environment, so this summary is saved to `docs/findings/` and the conversation artifact directory.
 
 ---
 
-## 1. Default Ranking (Balanced: 25 / 20 / 15 / 15 / 15 / 10)
+## 1. Default Ranking (Balanced: 25 / 20 / 15 / 15 / 15 / 10 — Post Muse Prompt 3)
 
 Weights: **Overseas Popularity 25% · Missing in HK 20% · LP Vibe & Craft 15% · HK Power & Shipping 15% · Margin & Supply 15% · Easy Sell & Risk 10%**.
 
-| Rank | Brand | Origin | WS Level | Mohd EU | Power | Overseas Ref (HKD eq*) | Default Score | Tier |
-|---:|---|---|---:|:---:|---|---:|---:|:---:|
-| 1 | **GRAU** | DE | L1 | Yes | USB-C | HK$3,179–3,372 | **85.9** | A |
-| 2 | **KIMU 柒木設計** | TW | L2 | No | USB-C | HK$1,397–1,500 | **81.5** | A |
-| 3 | **Vaarnii** | FI | L2 | No | 220–240V | HK$2,055–11,699 | **81.1** | A |
-| 4 | **RUBN** | SE | L0 | Yes | 220–240V | HK$4,126–10,769 | **79.7** | A |
-| 5 | **Moongkle 뭉클** | KR | L0 | No | USB-C | HK$399–948 | **79.3** | A |
-| 6 | **Karman** | IT | L1 | Yes | USB-C + 220–240V | HK$1,258–2,097 | **79.2** | A |
-| 7 | **NEOZ** | AU | L1 | No | USB-C (100–240V) | HK$1,215–1,992 | **78.7** | A |
-| 8 | **Bover** | ES | L1 | Yes | 220–240V | HK$2,516–5,032 | **78.3** | A |
-| 9 | **LUMIR** | KR | L2 | No | USB-C | HK$704–1,551 | **78.0** | A |
-| 10 | **Original BTC** | GB | L2 | Yes | 220–240V (Type-G) | HK$1,252–3,632 | **77.2** | A |
-| 11 | **Helle Mardahl** | DK | L2 | No | 220–240V | HK$10,693–15,725 | **74.3** | B |
-| 12 | **Articolo Studios** | AU | L1 | No | 220–240V | HK$12,000–28,000 (est.) | **70.9** | B |
+| Rank | Brand | Origin | WS Level | Mohd EU | IG Followers (`2026-12-25`) | Organic | Overseas Ref (HKD eq*) | Default Score | Tier |
+|---:|---|---|---:|:---:|---:|---|---:|---:|:---:|
+| 1 | **GRAU** | DE | L1 | Yes | `33,614` (`@grau`) | Med | HK$3,179–3,372 | **85.5** | A |
+| 2 | **KIMU 柒木設計** | TW | L2 | No | `26,132` (`@kimu_design`) | Med | HK$1,397–1,500 | **81.0** | A |
+| 3 | **Vaarnii** | FI | L2 | No | `48,655` (`@vaarnii`) | Low–Med | HK$2,055–11,699 | **80.6** | A |
+| 4 | **Moongkle 뭉클** | KR | L0 | No | `69,161` (`@moongklelighting_official`) | Med | HK$399–948 | **78.8** | A |
+| 5 | **RUBN** | SE | L0 | Yes | `25,876` (`@rubnlighting`) | Low | HK$4,126–10,769 | **78.7** | A |
+| 6 | **Karman** | IT | L1 | Yes | `82,100` (`@karmanitalia`) | Low | HK$1,258–2,097 | **78.2** | A |
+| 7 | **Bover** | ES | L1 | Yes | `85,880` (`@boverbarcelona`) | Low | HK$2,516–5,032 | **77.8** | A |
+| 8 | **NEOZ** | AU | L1 | No | `5,358` (`@neozlighting`) | Low | HK$1,215–1,992 | **76.7** | A |
+| 9 | **LUMIR** | KR | L2 | No | `35,663` (`@lumirlight`) | Med | HK$704–1,551 | **75.9** | A |
+| 10 | **Original BTC** | GB | L2 | Yes | `153,088` (`@originalbtc`) | Low | HK$1,252–3,632 | **74.7** | B |
+| 11 | **Helle Mardahl** | DK | L2 | No | `223,747` (`@hellemardahl`) | Low | HK$10,693–15,725 | **72.3** | B |
+| 12 | **Articolo Studios** | AU | L1 | No | `190,065` (`@articolostudios`) | Low | HK$12,000–28,000 (est.) | **69.9** | B |
 
-*\*Overseas reference prices are ex-shipping at live FX rates; Articolo Studios has POA / trade-only pricing with no public consumer listing verified.*
+*\*Overseas reference prices are ex-shipping at live FX rates; Articolo Studios has POA / trade-only pricing with overseas listing "from $2,250" (currency unlabelled).*
 
 ---
 
@@ -41,9 +41,22 @@ Weights: **Overseas Popularity 25% · Missing in HK 20% · LP Vibe & Craft 15% �
 
 | Preset Strategy | Top 5 Ranking | Key Movers vs Default |
 |---|---|---|
-| **L0/L1 Rarity First** (`15/45/10/10/10/10`) | 1. GRAU (`85.4`) · 2. **RUBN** (`84.6`) · 3. **Moongkle** (`83.5`) · 4. KIMU (`83.4`) · 5. Vaarnii (`81.4`) | Pure `L0` brands RUBN & Moongkle jump **+2 places** each |
-| **Margin & Mohd First** (`15/15/10/15/40/5`) | 1. GRAU (`82.8`) · 2. **Karman** (`79.6`) · 3. **RUBN** (`79.6`) · 4. **Bover** (`78.1`) · 5. **Original BTC** (`77.4`) | Mohd-stocked EU lines surge: Original BTC **+5**, Karman **+4**, Bover **+4** |
-| **Portable & HK Power** (`20/15/15/30/10/10`) | 1. GRAU (`87.2`) · 2. **NEOZ** (`81.8`) · 3. KIMU (`81.7`) · 4. Moongkle (`81.3`) · 5. **LUMIR** (`81.2`) | NEOZ jumps **+5** (universal UK Type-G multi-plug!), LUMIR **+4** |
+| **L0/L1 Rarity First** (`15/45/10/10/10/10`) | 1. GRAU (`85.0`) · 2. **RUBN** (`84.0`) · 3. **Moongkle** (`83.2`) · 4. KIMU (`83.1`) · 5. Vaarnii (`81.1`) | Pure `L0` **RUBN** jumps **+3** to #2; **Moongkle** climbs **+1** |
+| **Margin & Mohd First** (`15/15/10/15/40/5`) | 1. GRAU (`82.6`) · 2. **Karman** (`79.0`) · 3. **RUBN** (`79.0`) · 4. **Bover** (`77.8`) · 5. KIMU (`76.0`) | Mohd-stocked EU lines surge: **Karman +4**, **Original BTC +4** (`76.0`), **Bover +3** |
+| **Portable & HK Power** (`20/15/15/30/10/10`) | 1. GRAU (`86.8`) · 2. KIMU (`81.3`) · 3. Moongkle (`80.9`) · 4. **NEOZ** (`80.2`) · 5. Vaarnii (`80.1`) | **NEOZ +4**, **LUMIR +3** (`79.4`) |
+
+---
+
+## 2b. Muse Prompt 3 — 12-Brand IG / Meta Verification Audit (`2026-12-25`)
+
+- **Zero hidden `L3` dealers found:** All 12 Plan 2 brands returned `"None in sampled check"` for HK Meta/Threads/FB sellers (private groups, Stories & DM-only 代購 remain invisible).
+- **Top 3 viral-ready for HK:** **GRAU Salt** (strongest photo pull + real creator layer; watch `Simig "Nomade"` US$137.93–140.23 lookalike), **KIMU New Old Portable** (reel-friendly 2-style washi lantern; launch/crowdfunding driven), and **LUMIR Yeolmae/R** (compact-flat gift appeal; heavily ad/gift seeded).
+- **Artificial / risk flags:**
+  - **LUMIR:** most seeded in cohort (680-comment giveaway) + recent **hacked-account warning** on `@lumirlight`.
+  - **Original BTC:** dropped to **Tier B (`74.7`)** — **NEXT `HK$427` (`£45–48`) rechargeable lookalike** silently substitutes `£345` non-dimmable original, plus HK `"BTC"` search returned `6/9` crypto hits and `0` lamp hits.
+  - **Helle Mardahl:** `223,747` IG followers overstate lamp buzz — candy glassware dominates the grid.
+  - **NEOZ:** much smaller consumer IG reach (`5,358`) than hospitality prestige implied; `Cooee 1c` surfaced more than `2c`.
+  - **Threads CLI:** no linked account (Threads evidence is search-index based); absence of voltage/battery complaints in sampled threads does not prove zero issues.
 
 ---
 
@@ -89,4 +102,4 @@ Several brands recommended by Muse Bot or global roundups were **excluded** afte
 - **No search-volume API:** No Google Trends / Ahrefs / Keyword Planner data — verify top finalists manually in Google Trends HK.
 - **Fragility & trade exclusivity:** `Helle Mardahl` (hand-blown glass) carries extreme air-freight breakage risk; `Articolo Studios` (`La Deux` Kowloon) is trade-exclusive with POA pricing.
 - **LEGAL-01 reminder:** Parallel-import rights and trademark/reseller-disclosure risks are commercial observations only, not legal advice.
-- **Optional follow-up:** Run **Muse Prompt 3** (shortlist deep audit) on the top 4 finalists (`GRAU`, `KIMU`, `Vaarnii`, `RUBN`) for deeper IG follower/comment sentiment before placing any test order.
+- **Next optional checks:** Confirm unlabelled currency (`$` = USD vs AUD/local) on `Helle Mardahl` and `Articolo Studios`, and run a manual Google Trends HK check before placing any pilot order (Muse Prompt 3 is now integrated above).

@@ -152,6 +152,7 @@ test("plan2 white-space dataset integrity: L0/L1/L2, voltage filter, assets, ref
   assert.ok(Array.isArray(meta.plan2ExcludedL3) && meta.plan2ExcludedL3.length >= 10, "expected Gate A L3 exclusions");
   assert.ok(Array.isArray(meta.plan2RunnersUp) && meta.plan2RunnersUp.length >= 4, "expected Plan 2 runners-up");
   assert.ok(Array.isArray(meta.plan2Trends) && meta.plan2Trends.length >= 4, "expected Plan 2 trends");
+  assert.ok(Array.isArray(meta.plan2MuseAuditBullets) && meta.plan2MuseAuditBullets.length >= 4, "expected Muse Prompt 3 bullets");
 
   const brandIds = new Set();
   for (const b of brands) {
@@ -159,6 +160,10 @@ test("plan2 white-space dataset integrity: L0/L1/L2, voltage filter, assets, ref
     brandIds.add(b.id);
     assert.match(b.whiteSpaceLevel, /^L[012]$/, `invalid whiteSpaceLevel on ${b.id}: ${b.whiteSpaceLevel}`);
     assert.ok(typeof b.whyNotInHk === "string" && b.whyNotInHk.length > 15, `missing whyNotInHk on ${b.id}`);
+    assert.ok(b.socialAudit && /^@[a-z0-9_.]+$/i.test(b.socialAudit.igHandle), `invalid socialAudit.igHandle on ${b.id}`);
+    assert.ok(typeof b.socialAudit.igFollowers === "number" && b.socialAudit.igFollowers > 0, `invalid igFollowers on ${b.id}`);
+    assert.match(b.socialAudit.organicPresence, /^(Low|Low–Med|Med|High)$/, `invalid organicPresence on ${b.id}`);
+    assert.match(b.socialAudit.samplePostUrl, /^https:\/\//, `invalid samplePostUrl on ${b.id}`);
     assert.match(b.powerBadge, /220–240V|USB-C/, `invalid powerBadge on ${b.id}: ${b.powerBadge}`);
     if (b.heroAssetFile) {
       assert.ok(assetFiles.has(b.heroAssetFile), `missing plan2 hero asset for ${b.id}: ${b.heroAssetFile}`);
@@ -197,33 +202,36 @@ test("plan2 white-space dataset integrity: L0/L1/L2, voltage filter, assets, ref
     }
   }
 
-  // Verify Plan 2 preset scoring math
+  // Verify Plan 2 preset scoring math (post Muse Prompt 3 recalibration)
   const mod = await import("../lib/research-scoring.ts");
   const { PLAN2_DIMENSIONS, PLAN2_PRESETS, defaultWeightsFor, rankBrands } = mod;
 
   const def = defaultWeightsFor(PLAN2_DIMENSIONS);
   const balanced = rankBrands(brands, def, PLAN2_DIMENSIONS);
   assert.equal(balanced[0].brand.id, "grau");
-  assert.equal(balanced[0].totalScore, 85.9);
+  assert.equal(balanced[0].totalScore, 85.5);
   assert.equal(balanced[1].brand.id, "kimu");
-  assert.equal(balanced[1].totalScore, 81.5);
+  assert.equal(balanced[1].totalScore, 81.0);
+  const obtc = balanced.find((r) => r.brand.id === "original-btc");
+  assert.equal(obtc.totalScore, 74.7);
+  assert.equal(obtc.tier, "B");
 
   const rarityPreset = PLAN2_PRESETS.find((p) => p.id === "rarity");
   const rarityRanked = rankBrands(brands, rarityPreset.weights, PLAN2_DIMENSIONS);
   assert.equal(rarityRanked[1].brand.id, "rubn", "expected L0 RUBN to move to #2 under Rarity First");
-  assert.equal(rarityRanked[1].rankDelta, 2);
+  assert.equal(rarityRanked[1].rankDelta, 3);
 
   const marginPreset = PLAN2_PRESETS.find((p) => p.id === "margin");
   const marginRanked = rankBrands(brands, marginPreset.weights, PLAN2_DIMENSIONS);
   const karman = marginRanked.find((r) => r.brand.id === "karman");
   assert.equal(karman.rank, 2);
-  assert.equal(karman.totalScore, 79.6);
+  assert.equal(karman.totalScore, 79.0);
   assert.equal(karman.rankDelta, 4);
 
   const portablePreset = PLAN2_PRESETS.find((p) => p.id === "portable");
   const portableRanked = rankBrands(brands, portablePreset.weights, PLAN2_DIMENSIONS);
   const neoz = portableRanked.find((r) => r.brand.id === "neoz");
-  assert.equal(neoz.rank, 2);
-  assert.equal(neoz.totalScore, 81.8);
-  assert.equal(neoz.rankDelta, 5);
+  assert.equal(neoz.rank, 4);
+  assert.equal(neoz.totalScore, 80.2);
+  assert.equal(neoz.rankDelta, 4);
 });

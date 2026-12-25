@@ -166,7 +166,7 @@
   ],
   "plan2Status": "ready",
   "plan2UpdatedAt": "2026-12-25",
-  "plan2Message": "12 verified L0/L1/L2 white-space brands (220–240V / USB-C only; 100V/120V excluded). Gate A caught Ambientec, Tala, Pholc, and SEEDDESIGN as already in HK (L3) — moved to the Exclusion Matrix below.",
+  "plan2Message": "12 verified L0/L1/L2 white-space brands (220–240V / USB-C only; 100V/120V excluded) + Muse Prompt 3 12-brand IG/Meta audit (0 hidden L3 dealers found). Gate A caught Ambientec, Tala, Pholc, and SEEDDESIGN as already in HK (L3).",
   "plan2FxNote": "FX open.er-api.com 2026-12-25: €1 = HK$8.39 · £1 = HK$10.02 · A$1 = HK$5.11 · US$1 = HK$7.84 · NT$1 = HK$0.238 · ₩1,000 = HK$5.87.",
   "plan2ExcludedL3": [
     { "name": "Ambientec", "origin": "JP", "hkEvidence": "COLOURLIVING Wan Chai (official HK dealer)", "note": "Muse #2 pick — already scored #5 (Tier A) in Plan 1!" },
@@ -191,5 +191,11 @@
     "Mushroom silhouettes are moving away from white plastic toward anodised metal, brass, ceramic, and hand-blown glass.",
     "Washi/paper, pine veneer, woven fibre, and bone china carry the quiet-luxury warmth story — zero app/RGB gimmicks.",
     "Watchout: Taiwan/Korea direct sellers lower spread on low-ticket portables; EU-stocked Mohd brands (GRAU, Original BTC, RUBN, Karman, Bover) offer cleaner parallel-import logistics."
+  ],
+  "plan2MuseAuditBullets": [
+    "Zero hidden HK dealers found: all 12 Plan 2 brands showed 'None' in sampled HK Meta/Threads/FB checks (sampling caveat: private groups, Stories & DM-only 代購 are not visible).",
+    "Top 3 viral-ready for HK: GRAU Salt (strongest photo pull + real creator layer; watch Simig Nomade lookalike), KIMU New Old Portable (reel-friendly 2-style washi lantern), and LUMIR Yeolmae/R (giftable pear form; watch heavy ad/gift seeding).",
+    "Artificial / overstated buzz flagged: LUMIR (most seeded + 680-comment giveaway + hacked-account warning on @lumirlight), GRAU (giveaway-inflated official grid), Helle Mardahl (223.7k IG dominated by glassware, not lamps), NEOZ (5,358 IG — hospitality-only), and Original BTC (NEXT HK$427 lookalike silent substitution + 6/9 HK crypto noise).",
+    "Threads CLI had no linked account — Threads evidence is search-index based, and absence of voltage/battery complaints in sampled comments does not prove zero issues."
   ]
 }

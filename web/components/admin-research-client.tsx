@@ -52,6 +52,11 @@ const WS_LEVEL_CLASSES: Record<WhiteSpaceLevel, string> = {
   L2: "bg-[#436352] text-[#fcf9ef]",
 };
 
+function formatFollowersCompact(count: number): string {
+  if (count >= 1000) return `${(count / 1000).toFixed(count >= 100000 ? 0 : 1)}k`;
+  return String(count);
+}
+
 const SEGMENT_LABELS: Record<BuyerSegment, string> = {
   "bridge-ladder": "Bridge (Portable + Flagship)",
   "portable-entry": "Entry Portable",
@@ -442,6 +447,7 @@ export default function AdminResearchClient({
   const plan2ExcludedL3 = meta.plan2ExcludedL3 ?? [];
   const plan2RunnersUp = meta.plan2RunnersUp ?? [];
   const plan2Trends = meta.plan2Trends ?? [];
+  const plan2MuseAuditBullets = meta.plan2MuseAuditBullets ?? [];
 
   const plan2Filtered = useMemo(() => {
     const q = p2Search.trim().toLowerCase();
@@ -1570,29 +1576,58 @@ export default function AdminResearchClient({
               </div>
             </section>
 
-            {/* 2025-2026 Overseas Trends Strip */}
-            {plan2Trends.length > 0 && (
-              <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#436352]">
-                  Muse Bot + Global Retail Signal · 2025–2026
-                </p>
-                <h3 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
-                  What’s Moving Overseas Before HK Catches On
-                </h3>
-                <ul className="mt-3 grid grid-cols-1 gap-2.5 text-xs leading-relaxed text-[var(--text-secondary)] md:grid-cols-2">
-                  {plan2Trends.map((trend, i) => (
-                    <li
-                      key={i}
-                      className="flex gap-2 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3"
-                    >
-                      <span
-                        className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-glow)]"
-                        aria-hidden="true"
-                      />
-                      <span>{trend}</span>
-                    </li>
-                  ))}
-                </ul>
+            {/* 2025-2026 Overseas Trends & Muse Prompt 3 Verification Audit */}
+            {(plan2Trends.length > 0 || plan2MuseAuditBullets.length > 0) && (
+              <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {plan2Trends.length > 0 && (
+                  <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#436352]">
+                      Muse Bot + Global Retail Signal · 2025–2026
+                    </p>
+                    <h3 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                      What’s Moving Overseas Before HK Catches On
+                    </h3>
+                    <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {plan2Trends.map((trend, i) => (
+                        <li
+                          key={i}
+                          className="flex gap-2 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-2.5"
+                        >
+                          <span
+                            className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-glow)]"
+                            aria-hidden="true"
+                          />
+                          <span>{trend}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {plan2MuseAuditBullets.length > 0 && (
+                  <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#3f5973]">
+                      Muse Prompt 3 · 12-Brand IG / FB / Threads Audit
+                    </p>
+                    <h3 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                      Social Verification & Buzz-Quality Check
+                    </h3>
+                    <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {plan2MuseAuditBullets.map((note, i) => (
+                        <li
+                          key={i}
+                          className="flex gap-2 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-2.5"
+                        >
+                          <span
+                            className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#3f5973]"
+                            aria-hidden="true"
+                          />
+                          <span>{note}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </section>
             )}
 
@@ -1813,6 +1848,11 @@ export default function AdminResearchClient({
                           <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
                             {r.brand.mohdStocked ? "Mohd ✓" : "Direct"}
                           </span>
+                          {r.brand.socialAudit && (
+                            <span className="tabular-nums border border-[var(--border-hairline)] bg-[var(--surface-elevated)] px-2 py-0.5 text-[var(--text-primary)]">
+                              {r.brand.socialAudit.igHandle} · {formatFollowersCompact(r.brand.socialAudit.igFollowers)} IG · {r.brand.socialAudit.organicPresence}
+                            </span>
+                          )}
                         </div>
                         {r.brand.whyNotInHk && (
                           <p className="text-[11px] leading-snug text-[var(--text-secondary)]">
@@ -2335,6 +2375,52 @@ export default function AdminResearchClient({
               </div>
 
               <div className="space-y-4">
+                {selectedResult.brand.socialAudit && (
+                  <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#3f5973]">
+                        Meta Social Audit ({selectedResult.brand.socialAudit.observedDate})
+                      </h3>
+                      <span className="tabular-nums text-[11px] font-medium text-[var(--text-primary)]">
+                        {selectedResult.brand.socialAudit.igHandle} ·{" "}
+                        {selectedResult.brand.socialAudit.igFollowers.toLocaleString("en-US")} IG
+                      </span>
+                    </div>
+                    <dl className="mt-2 space-y-1 text-xs text-[var(--text-secondary)]">
+                      <div>
+                        <dt className="inline font-medium text-[var(--text-primary)]">Organic home-tour:</dt>{" "}
+                        <dd className="inline">
+                          {selectedResult.brand.socialAudit.organicPresence} —{" "}
+                          {selectedResult.brand.socialAudit.organicNote}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="inline font-medium text-[var(--text-primary)]">Top posted:</dt>{" "}
+                        <dd className="inline">{selectedResult.brand.socialAudit.topPostedModels}</dd>
+                      </div>
+                      <div>
+                        <dt className="inline font-medium text-[var(--text-primary)]">HK Meta check:</dt>{" "}
+                        <dd className="inline">{selectedResult.brand.socialAudit.hkMetaPresence}</dd>
+                      </div>
+                    </dl>
+                    {selectedResult.brand.socialAudit.buzzWarning && (
+                      <p className="mt-2 border border-[#a57d3e]/40 bg-[#a57d3e]/10 px-2.5 py-1.5 text-[11px] text-[#6d4b16]">
+                        <strong>Watch:</strong> {selectedResult.brand.socialAudit.buzzWarning}
+                      </p>
+                    )}
+                    {safeExternalUrl(selectedResult.brand.socialAudit.samplePostUrl) && (
+                      <a
+                        href={safeExternalUrl(selectedResult.brand.socialAudit.samplePostUrl)!}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-block text-[11px] text-[var(--color-glow)] underline"
+                      >
+                        Sample IG/Threads Post ↗
+                      </a>
+                    )}
+                  </div>
+                )}
+
                 <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#26633b]">
                     Strengths

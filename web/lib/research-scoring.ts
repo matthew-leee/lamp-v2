@@ -64,6 +64,18 @@ export interface ChannelSignal {
   hkForumsAndSocial: number; // LIHKG / HK Discuss / Carousell / Muse Meta
 }
 
+export interface SocialAudit {
+  igHandle: string;
+  igFollowers: number;
+  observedDate: string;
+  organicPresence: "Low" | "Low–Med" | "Med" | "High";
+  organicNote: string;
+  buzzWarning?: string;
+  hkMetaPresence: string;
+  topPostedModels: string;
+  samplePostUrl: string;
+}
+
 export interface ResearchBrand {
   id: string;
   name: string;
@@ -72,6 +84,7 @@ export interface ResearchBrand {
   founded: number | null;
   whiteSpaceLevel?: WhiteSpaceLevel;
   whyNotInHk?: string;
+  socialAudit?: SocialAudit;
   segment: BuyerSegment;
   relationship: BrandRelationship;
   powerBadge: "USB-C" | "220–240V" | "USB-C + 220–240V";
@@ -154,6 +167,7 @@ export interface ResearchMeta {
   }[];
   plan2RunnersUp?: ResearchBenchmarkItem[];
   plan2Trends?: string[];
+  plan2MuseAuditBullets?: string[];
 }
 
 export interface ScoredBrandResult {
