@@ -1,0 +1,1771 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  PLAN1_DIMENSIONS,
+  PLAN2_DIMENSIONS,
+  type BuyerSegment,
+  type EvidenceTier,
+  type ResearchDatasetPayload,
+  type ResearchTier,
+  type ScoredBrandResult,
+  calcSpreadPct,
+  defaultWeightsFor,
+  formatHkd,
+  formatHkdRange,
+  normalizeWeights,
+  paginate,
+  rankBrands,
+  totalChannelBreadth,
+  weightsEqualDefault,
+} from "@/lib/research-scoring";
+import AdminResearchWeights from "./admin-research-weights";
+import {
+  BrandRadarChart,
+  ChannelHeatmapChart,
+  EvidenceTierChart,
+  PriceSpreadBarChart,
+  QuadrantBubbleChart,
+  StackedBreakdownChart,
+} from "./admin-research-charts";
+
+type ViewKey = "overview" | "brands" | "charts" | "segments" | "whitespace" | "sources";
+
+const STORAGE_KEY = "lamp-admin-research-weights-v1";
+
+const VIEW_ITEMS: { id: ViewKey; label: string }[] = [
+  { id: "overview", label: "Overview" },
+  { id: "brands", label: "Brands (18)" },
+  { id: "charts", label: "Charts & Compare" },
+  { id: "segments", label: "Basket Map" },
+  { id: "whitespace", label: "Plan 2: White-Space" },
+  { id: "sources", label: "Sources" },
+];
+
+const SEGMENT_LABELS: Record<BuyerSegment, string> = {
+  "bridge-ladder": "Bridge (Portable + Flagship)",
+  "portable-entry": "Entry Portable",
+  "investment-renovation": "Investment / Renovation",
+};
+
+const EVIDENCE_TIER_LABELS: Record<EvidenceTier, string> = {
+  "tier1-hk": "Tier 1 · HK Primary",
+  "tier2-crossborder": "Tier 2 · Cross-Border",
+  "tier3-global": "Tier 3 · Global Proxy",
+  "meta-muse": "Meta · Muse Bot",
+};
+
+const TIER_BADGE_CLASSES: Record<ResearchTier, string> = {
+  A: "bg-[#8a533b] text-[#fcf9ef]",
+  B: "bg-[#436352] text-[#fcf9ef]",
+  C: "bg-[#e6dccb] text-[#2b1f1a]",
+};
+
+function assetUrl(file: string | null): string | null {
+  if (!file) return null;
+  return `/admin/api/research/asset/${encodeURIComponent(file)}`;
+}
+
+function safeExternalUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
+function DeltaPill({ rankDelta, scoreDelta }: { rankDelta: number; scoreDelta: number }) {
+  if (rankDelta === 0 && Math.abs(scoreDelta) < 0.05) {
+    return (
+      <span className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+        — vs default
+      </span>
+    );
+  }
+  const up = rankDelta > 0 || (rankDelta === 0 && scoreDelta > 0);
+  return (
+    <span
+      className={`tabular-nums inline-flex items-center gap-1 text-[11px] font-medium ${
+        up ? "text-[#26633b]" : "text-[#a3261c]"
+      }`}
+    >
+      {rankDelta !== 0 ? (rankDelta > 0 ? `▲ +${rankDelta}` : `▼ ${rankDelta}`) : "Rank ="}
+      <span>({scoreDelta >= 0 ? `+${scoreDelta.toFixed(1)}` : scoreDelta.toFixed(1)})</span>
+    </span>
+  );
+}
+
+function MiniScoreBar({
+  contributions,
+  total,
+}: {
+  contributions: Record<string, number>;
+  total: number;
+}) {
+  return (
+    <div className="space-y-1">
+      <div
+        className="flex h-2 w-full overflow-clip rounded-sm bg-[var(--surface-elevated)]"
+        aria-hidden="true"
+      >
+        {PLAN1_DIMENSIONS.map((dim) => {
+          const val = contributions[dim.id] ?? 0;
+          if (val <= 0) return null;
+          return (
+            <div
+              key={dim.id}
+              style={{ width: `${Math.min(100, val)}%`, backgroundColor: dim.color }}
+              title={`${dim.shortLabel}: ${val.toFixed(1)} pts`}
+            />
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+        <span>Weighted score</span>
+        <span className="tabular-nums font-semibold text-[var(--text-primary)]">
+          {total.toFixed(1)} / 100
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function ProductThumb({
+  file,
+  alt,
+  className = "",
+}: {
+  file: string | null;
+  alt: string;
+  className?: string;
+}) {
+  const src = assetUrl(file);
+  if (!src) {
+    return (
+      <div
+        className={`flex aspect-[4/3] w-full items-center justify-center bg-[var(--surface-elevated)] text-xs uppercase tracking-[0.14em] text-[var(--text-secondary)] ${className}`}
+      >
+        No photo
+      </div>
+    );
+  }
+  return (
+    <div className={`aspect-[4/3] w-full overflow-clip border-b border-[var(--border-hairline)] bg-[#f6f2e8] ${className}`}>
+      {/* Private authenticated route handler cannot use next/image optimization */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={alt}
+        width={720}
+        height={540}
+        className="block h-full w-full object-contain p-2"
+      />
+    </div>
+  );
+}
+
+export default function AdminResearchClient({
+  dataset,
+}: {
+  dataset: ResearchDatasetPayload;
+}) {
+  const { meta, brands, skus, sources } = dataset;
+
+  const [view, setView] = useState<ViewKey>("overview");
+  const [weights, setWeights] = useState<Record<string, number>>(() =>
+    defaultWeightsFor(PLAN1_DIMENSIONS),
+  );
+  const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
+  const [lightboxAsset, setLightboxAsset] = useState<{ file: string; caption: string } | null>(null);
+
+  // Brand Explorer filters & pagination
+  const [brandSearch, setBrandSearch] = useState("");
+  const [tierFilter, setTierFilter] = useState<"ALL" | ResearchTier>("ALL");
+  const [segmentFilter, setSegmentFilter] = useState<"ALL" | BuyerSegment>("ALL");
+  const [powerFilter, setPowerFilter] = useState<"ALL" | "USB-C" | "220–240V">("ALL");
+  const [mohdFilter, setMohdFilter] = useState<"ALL" | "YES" | "NO">("ALL");
+  const [brandSort, setBrandSort] = useState<"score" | "price-asc" | "price-desc" | "breadth" | "name">("score");
+  const [brandPage, setBrandPage] = useState(1);
+
+  // Comparator picks
+  const [compareIds, setCompareIds] = useState<[string, string, string]>([
+    "flos",
+    "audo-copenhagen",
+    "ambientec",
+  ]);
+
+  // Sources Registry filters & pagination
+  const [sourceSearch, setSourceSearch] = useState("");
+  const [sourceTierFilter, setSourceTierFilter] = useState<"ALL" | EvidenceTier>("ALL");
+  const [sourceStatusFilter, setSourceStatusFilter] = useState<"ALL" | "verified" | "secondary" | "unverified">("ALL");
+  const [sourcePage, setSourcePage] = useState(1);
+
+  const detailDialogRef = useRef<HTMLDialogElement | null>(null);
+  const lightboxDialogRef = useRef<HTMLDialogElement | null>(null);
+
+  // Restore saved weights & URL hash view after hydration
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Record<string, unknown>;
+        const next: Record<string, number> = {};
+        let valid = false;
+        for (const dim of PLAN1_DIMENSIONS) {
+          const v = parsed[dim.id];
+          if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100) {
+            next[dim.id] = v;
+            valid = true;
+          } else {
+            next[dim.id] = dim.defaultWeight;
+          }
+        }
+        if (valid) setWeights(next);
+      }
+    } catch {
+      // Ignore storage access errors in private browsing
+    }
+
+    const syncFromHash = () => {
+      const clean = window.location.hash.replace(/^#\/?/, "") as ViewKey;
+      if (VIEW_ITEMS.some((item) => item.id === clean)) {
+        setView(clean);
+      }
+    };
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+    return () => window.removeEventListener("hashchange", syncFromHash);
+  }, []);
+
+  // Sync dialog open/close and fallback light-dismiss when closedby is absent
+  useEffect(() => {
+    const dialog = detailDialogRef.current;
+    if (!dialog) return;
+    if (selectedBrandId && !dialog.open) {
+      dialog.showModal();
+    } else if (!selectedBrandId && dialog.open) {
+      dialog.close();
+    }
+  }, [selectedBrandId]);
+
+  useEffect(() => {
+    const dialog = lightboxDialogRef.current;
+    if (!dialog) return;
+    if (lightboxAsset && !dialog.open) {
+      dialog.showModal();
+    } else if (!lightboxAsset && dialog.open) {
+      dialog.close();
+    }
+  }, [lightboxAsset]);
+
+  useEffect(() => {
+    if (typeof HTMLDialogElement === "undefined" || "closedBy" in HTMLDialogElement.prototype) {
+      return;
+    }
+    const cleanups: (() => void)[] = [];
+    for (const d of [detailDialogRef.current, lightboxDialogRef.current]) {
+      if (!d) continue;
+      let pressedOutside = false;
+      const isOutside = (e: PointerEvent) => {
+        const r = d.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      const onDown = (e: PointerEvent) => {
+        pressedOutside = isOutside(e);
+      };
+      const onUp = (e: PointerEvent) => {
+        if (pressedOutside && isOutside(e)) d.close();
+      };
+      d.addEventListener("pointerdown", onDown);
+      d.addEventListener("pointerup", onUp);
+      cleanups.push(() => {
+        d.removeEventListener("pointerdown", onDown);
+        d.removeEventListener("pointerup", onUp);
+      });
+    }
+    return () => cleanups.forEach((fn) => fn());
+  }, []);
+
+  const updateWeights = (next: Record<string, number>) => {
+    setWeights(next);
+    setBrandPage(1);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const resetWeights = () => {
+    const defaults = defaultWeightsFor(PLAN1_DIMENSIONS);
+    updateWeights(defaults);
+  };
+
+  const switchView = (next: ViewKey) => {
+    setView(next);
+    if (typeof window !== "undefined") {
+      window.history.replaceState(null, "", `#/${next}`);
+    }
+  };
+
+  const isCustomWeights = !weightsEqualDefault(weights, PLAN1_DIMENSIONS);
+  const { effective: effectiveWeights } = useMemo(
+    () => normalizeWeights(weights, PLAN1_DIMENSIONS),
+    [weights],
+  );
+
+  const scoredBrands = useMemo(
+    () => rankBrands(brands, weights, PLAN1_DIMENSIONS),
+    [brands, weights],
+  );
+
+  const scoredById = useMemo(() => {
+    const map = new Map<string, ScoredBrandResult>();
+    for (const r of scoredBrands) map.set(r.brand.id, r);
+    return map;
+  }, [scoredBrands]);
+
+  const skusByBrand = useMemo(() => {
+    const map = new Map<string, typeof skus>();
+    for (const s of skus) {
+      const list = map.get(s.brandId) ?? [];
+      list.push(s);
+      map.set(s.brandId, list);
+    }
+    return map;
+  }, [skus]);
+
+  const sourcesById = useMemo(() => {
+    const map = new Map<string, (typeof sources)[number]>();
+    for (const s of sources) map.set(s.id, s);
+    return map;
+  }, [sources]);
+
+  // Derived KPI stats
+  const tierACount = scoredBrands.filter((r) => r.tier === "A").length;
+  const comparableSpreads = skus
+    .map((s) => calcSpreadPct(s.hkPriceMin, s.selfImportPriceHkd))
+    .filter((v): v is number => v !== null);
+  const avgSpread =
+    comparableSpreads.length > 0
+      ? comparableSpreads.reduce((acc, v) => acc + v, 0) / comparableSpreads.length
+      : 0;
+  const tier1SourceCount = sources.filter((s) => s.tier === "tier1-hk").length;
+  const museSourceCount = sources.filter((s) => s.tier === "meta-muse").length;
+
+  // Filtered & sorted brands for Explorer
+  const filteredBrands = useMemo(() => {
+    const q = brandSearch.trim().toLowerCase();
+    const list = scoredBrands.filter((r) => {
+      if (tierFilter !== "ALL" && r.tier !== tierFilter) return false;
+      if (segmentFilter !== "ALL" && r.brand.segment !== segmentFilter) return false;
+      if (powerFilter === "USB-C" && !r.brand.powerBadge.includes("USB-C")) return false;
+      if (powerFilter === "220–240V" && !r.brand.powerBadge.includes("220–240V")) return false;
+      if (mohdFilter === "YES" && !r.brand.mohdStocked) return false;
+      if (mohdFilter === "NO" && r.brand.mohdStocked) return false;
+      if (q) {
+        const hay = [
+          r.brand.name,
+          r.brand.origin,
+          r.brand.tagline,
+          ...r.brand.hkStockists,
+          ...(skusByBrand.get(r.brand.id)?.map((s) => `${s.name} ${s.designer}`) ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (brandSort === "price-asc") {
+      return [...list].sort((a, b) => a.brand.hkPriceBandMin - b.brand.hkPriceBandMin);
+    }
+    if (brandSort === "price-desc") {
+      return [...list].sort((a, b) => b.brand.hkPriceBandMax - a.brand.hkPriceBandMax);
+    }
+    if (brandSort === "breadth") {
+      return [...list].sort(
+        (a, b) =>
+          totalChannelBreadth(b.brand.channelSignals) - totalChannelBreadth(a.brand.channelSignals) ||
+          b.totalScore - a.totalScore,
+      );
+    }
+    if (brandSort === "name") {
+      return [...list].sort((a, b) => a.brand.name.localeCompare(b.brand.name));
+    }
+    return list;
+  }, [scoredBrands, brandSearch, tierFilter, segmentFilter, powerFilter, mohdFilter, brandSort, skusByBrand]);
+
+  const brandPaged = paginate(filteredBrands, brandPage, 6);
+
+  // Filtered sources for Registry
+  const filteredSources = useMemo(() => {
+    const q = sourceSearch.trim().toLowerCase();
+    return sources.filter((s) => {
+      if (sourceTierFilter !== "ALL" && s.tier !== sourceTierFilter) return false;
+      if (sourceStatusFilter !== "ALL" && s.status !== sourceStatusFilter) return false;
+      if (q) {
+        const hay = `${s.title} ${s.channel} ${s.url} ${s.note}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [sources, sourceSearch, sourceTierFilter, sourceStatusFilter]);
+
+  const sourcePaged = paginate(filteredSources, sourcePage, 15);
+
+  const selectedResult = selectedBrandId ? scoredById.get(selectedBrandId) ?? null : null;
+  const selectedSkus = selectedResult ? skusByBrand.get(selectedResult.brand.id) ?? [] : [];
+  const selectedSources = selectedResult
+    ? selectedResult.brand.sourceIds
+        .map((id) => sourcesById.get(id))
+        .filter((s): s is (typeof sources)[number] => Boolean(s))
+    : [];
+
+  const comparedResults = useMemo(() => {
+    const seen = new Set<string>();
+    const out: ScoredBrandResult[] = [];
+    for (const id of compareIds) {
+      if (seen.has(id)) continue;
+      const hit = scoredById.get(id);
+      if (hit) {
+        seen.add(id);
+        out.push(hit);
+      }
+    }
+    return out;
+  }, [compareIds, scoredById]);
+
+  const biggestMover = useMemo(() => {
+    if (!isCustomWeights) return null;
+    return [...scoredBrands].sort((a, b) => b.rankDelta - a.rankDelta)[0] ?? null;
+  }, [scoredBrands, isCustomWeights]);
+
+  return (
+    <div className="space-y-6 pb-10">
+      {/* Header */}
+      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-hairline)] pb-5">
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--color-glow)]">
+            Internal Market Intelligence · Hong Kong
+          </p>
+          <h1 className="mt-1 font-serif text-2xl tracking-tight text-[var(--text-primary)] sm:text-3xl">
+            Louis Poulsen–Adjacent Lighting Brands
+          </h1>
+          <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
+            Plan 1 complete · 18 brands screened to 220–240V / USB-C only · Updated {meta.plan1UpdatedAt} · FX{" "}
+            <span className="tabular-nums">€1 = HK${meta.eurToHkd.toFixed(2)}</span> ({meta.fxBaseDate}).
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 py-1.5 text-[var(--text-secondary)]">
+            100V / 120V Excluded
+          </span>
+          <span className="border border-[var(--border-hairline)] bg-[var(--surface-card)] px-3 py-1.5 text-[var(--text-secondary)]">
+            Muse Meta Integrated
+          </span>
+        </div>
+      </header>
+
+      {/* Single-row scrollable navigation tabs with edge scroll hint */}
+      <div className="relative">
+        <nav
+          aria-label="Research report sections"
+          className="flex gap-1 overflow-x-auto overscroll-x-contain border-b border-[var(--border-hairline)] pb-px pr-6"
+        >
+          {VIEW_ITEMS.map((item) => {
+            const active = view === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => switchView(item.id)}
+                className={`relative min-h-11 shrink-0 whitespace-nowrap px-4 text-xs uppercase tracking-[0.12em] transition-colors ${
+                  active
+                    ? "border-b-2 border-[var(--color-glow)] font-semibold text-[var(--text-primary)]"
+                    : "border-b-2 border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[var(--surface-page)] to-transparent sm:hidden"
+        />
+      </div>
+
+      {/* Persistent live adjustable weights panel — open by default so sliders are immediately interactive */}
+      {view !== "whitespace" && view !== "sources" && (
+        <AdminResearchWeights
+          dimensions={PLAN1_DIMENSIONS}
+          weights={weights}
+          onChange={updateWeights}
+          onReset={resetWeights}
+          defaultOpen
+        />
+      )}
+
+      {/* VIEW 1: OVERVIEW */}
+      {view === "overview" && (
+        <div className="space-y-6">
+          {/* Dynamic KPI Strip */}
+          <section aria-label="Key research metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Brands Scored</p>
+              <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">{brands.length}</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">+ 7 runners-up logged</p>
+            </div>
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Tier A (≥ 75)</p>
+              <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--color-glow)]">{tierACount}</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                {isCustomWeights ? "Live under custom weights" : "Under default baseline"}
+              </p>
+            </div>
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">#1 Leader</p>
+              <p className="mt-1 truncate font-serif text-xl text-[var(--text-primary)]">
+                {scoredBrands[0]?.brand.name ?? "—"}
+              </p>
+              <p className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+                {scoredBrands[0]?.totalScore.toFixed(1)} pts · Tier {scoredBrands[0]?.tier}
+              </p>
+            </div>
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Avg HK vs EU Gap</p>
+              <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">
+                {avgSpread.toFixed(1)}%
+              </p>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                {comparableSpreads.length} SKUs (ex-ship ref*)
+              </p>
+            </div>
+            <div className="col-span-2 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:col-span-1">
+              <p className="text-[11px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">Evidence Logged</p>
+              <p className="tabular-nums mt-1 font-serif text-2xl text-[var(--text-primary)]">{sources.length}</p>
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                {tier1SourceCount} HK primary · {museSourceCount} Muse
+              </p>
+            </div>
+          </section>
+
+          {biggestMover && biggestMover.rankDelta > 0 && (
+            <div className="border border-[var(--color-glow)] bg-[var(--surface-elevated)] px-4 py-3 text-sm text-[var(--text-primary)]">
+              <strong>Biggest climber under your custom weights:</strong> {biggestMover.brand.name} jumped{" "}
+              <span className="tabular-nums font-semibold text-[#26633b]">
+                ▲ +{biggestMover.rankDelta} places
+              </span>{" "}
+              to #{biggestMover.rank} ({biggestMover.totalScore.toFixed(1)} pts vs default {biggestMover.defaultScore.toFixed(1)}).
+            </div>
+          )}
+
+          {/* Top 4 Live Recommendations with Real Product Photos */}
+          <section aria-labelledby="top-picks-heading">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="top-picks-heading" className="font-serif text-xl text-[var(--text-primary)]">
+                Live Top 4 Picks
+              </h2>
+              <button
+                type="button"
+                onClick={() => switchView("brands")}
+                className="inline-flex min-h-11 items-center text-xs uppercase tracking-[0.12em] text-[var(--color-glow)] underline sm:min-h-8"
+              >
+                Explore all {brands.length} brands →
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {scoredBrands.slice(0, 4).map((r) => (
+                <article
+                  key={r.brand.id}
+                  className="row-span-4 grid grid-rows-subgrid border border-[var(--border-hairline)] bg-[var(--surface-card)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBrandId(r.brand.id)}
+                    className="block w-full text-left"
+                  >
+                    <ProductThumb file={r.brand.heroAssetFile} alt={`${r.brand.name} hero lamp`} />
+                  </button>
+                  <div className="px-4 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="tabular-nums text-xs font-semibold text-[var(--text-secondary)]">
+                        #{r.rank} · {r.brand.originCode}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${TIER_BADGE_CLASSES[r.tier]}`}
+                      >
+                        Tier {r.tier}
+                      </span>
+                    </div>
+                    <h3 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                      {r.brand.name}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                      {formatHkdRange(r.brand.hkPriceBandMin, r.brand.hkPriceBandMax)} · {r.brand.powerBadge}
+                    </p>
+                  </div>
+                  <div className="px-4 pt-2">
+                    <MiniScoreBar contributions={r.contributions} total={r.totalScore} />
+                    {isCustomWeights && (
+                      <div className="mt-1">
+                        <DeltaPill rankDelta={r.rankDelta} scoreDelta={r.scoreDelta} />
+                      </div>
+                    )}
+                  </div>
+                  <div className="px-4 pb-4 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBrandId(r.brand.id)}
+                      className="min-h-10 w-full border border-[var(--border-hairline)] text-xs uppercase tracking-[0.12em] text-[var(--text-primary)] transition-colors hover:border-[var(--text-primary)]"
+                    >
+                      Inspect SKUs →
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Charts Pair */}
+          <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                Price Band vs Live Score (Click a bubble)
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Bubble size = channel presence count (max 8). Re-plots instantly as you drag sliders.
+              </p>
+              <div className="mt-2">
+                <QuadrantBubbleChart scoredBrands={scoredBrands} onSelectBrand={setSelectedBrandId} />
+              </div>
+            </div>
+
+            <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                Evidence Strength by Tier (Top 12)
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Separates HK-primary data from cross-border, global proxy, and Muse Meta bot hits.
+              </p>
+              <div className="mt-2">
+                <EvidenceTierChart scoredBrands={scoredBrands} />
+              </div>
+            </div>
+          </section>
+
+          {/* Louis Poulsen Benchmark Strip */}
+          <section aria-labelledby="lp-anchor-heading" className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+            <h2 id="lp-anchor-heading" className="font-serif text-lg text-[var(--text-primary)]">
+              Anchor Benchmarks (Louis Poulsen Opening Lineup)
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              All 18 candidate brands are scored against these exact HK authorised retail price points.
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {meta.lpBenchmarks.map((lp) => (
+                <div
+                  key={lp.name}
+                  className="flex items-center gap-4 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3"
+                >
+                  <div className="h-20 w-20 shrink-0 overflow-clip border border-[var(--border-hairline)] bg-[#f6f2e8]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={assetUrl(lp.assetFile) ?? ""}
+                      alt={lp.name}
+                      width={80}
+                      height={80}
+                      className="block h-full w-full object-contain p-1"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-[var(--color-glow)]">
+                      {lp.category}
+                    </p>
+                    <p className="font-serif text-sm text-[var(--text-primary)]">{lp.name}</p>
+                    <p className="tabular-nums mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                      HK list: {formatHkdRange(lp.hkRetailMin, lp.hkRetailMax)}
+                    </p>
+                    {lp.selfImportRef && (
+                      <p className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+                        Farfetch HK: {formatHkd(lp.selfImportRef)} (duties incl.)
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Muse Meta Social Highlights & Buyer Language */}
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#436352]">
+                Muse Bot · Instagram / Facebook / Threads
+              </p>
+              <h2 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                Key HK Social Media Takeaways
+              </h2>
+              <ul className="mt-3 space-y-2 text-sm text-[var(--text-secondary)]">
+                {meta.museSummaryBullets.map((b, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-glow)]" aria-hidden="true" />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#436352]">
+                Voice of HK Buyer (Exact Phrasing)
+              </p>
+              <h2 className="mt-1 font-serif text-lg text-[var(--text-primary)]">
+                How Buyers Actually Talk
+              </h2>
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {meta.museBuyerLanguage.map((item, i) => {
+                  const href = safeExternalUrl(item.sourceUrl);
+                  return (
+                    <a
+                      key={i}
+                      href={href ?? "#"}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block border border-[var(--border-hairline)] bg-[var(--surface-page)] p-2.5 text-left transition-colors hover:border-[var(--text-primary)]"
+                    >
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[var(--color-glow)]">
+                        {item.theme}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-[var(--text-primary)]">
+                        {item.phrase}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                        {item.context} ↗
+                      </p>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* VIEW 2: PAGINATED BRAND EXPLORER */}
+      {view === "brands" && (
+        <div className="space-y-4">
+          {/* Filter bar */}
+          <section
+            aria-label="Filter and sort brands"
+            className="grid grid-cols-1 gap-3 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:grid-cols-2 lg:grid-cols-6"
+          >
+            <div className="lg:col-span-2">
+              <label htmlFor="brand-search" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Search brand, SKU, designer
+              </label>
+              <input
+                id="brand-search"
+                type="search"
+                value={brandSearch}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setBrandSearch(e.target.value);
+                  setBrandPage(1);
+                }}
+                placeholder="e.g. Flowerpot, Flos, Panton…"
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 text-base text-[var(--text-primary)] sm:min-h-10 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="tier-filter" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Live Tier
+              </label>
+              <select
+                id="tier-filter"
+                value={tierFilter}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setTierFilter(e.target.value as "ALL" | ResearchTier);
+                  setBrandPage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="ALL">All Tiers</option>
+                <option value="A">Tier A (≥ 75)</option>
+                <option value="B">Tier B (60–74.9)</option>
+                <option value="C">Tier C (&lt; 60)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="segment-filter" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Segment
+              </label>
+              <select
+                id="segment-filter"
+                value={segmentFilter}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setSegmentFilter(e.target.value as "ALL" | BuyerSegment);
+                  setBrandPage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="ALL">All Segments</option>
+                <option value="bridge-ladder">Bridge (Both)</option>
+                <option value="portable-entry">Entry Portable</option>
+                <option value="investment-renovation">Investment</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="power-filter" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Power / Mohd
+              </label>
+              <select
+                id="power-filter"
+                value={`${powerFilter}|${mohdFilter}`}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  const [pw, mh] = e.target.value.split("|");
+                  setPowerFilter(pw as "ALL" | "USB-C" | "220–240V");
+                  setMohdFilter(mh as "ALL" | "YES" | "NO");
+                  setBrandPage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="ALL|ALL">All (220V / USB-C)</option>
+                <option value="USB-C|ALL">Has USB-C Portable</option>
+                <option value="220–240V|ALL">Has 220–240V Corded</option>
+                <option value="ALL|YES">Stocked on Mohd</option>
+                <option value="ALL|NO">Not on Mohd</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="brand-sort" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Sort by
+              </label>
+              <select
+                id="brand-sort"
+                value={brandSort}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setBrandSort(e.target.value as typeof brandSort);
+                  setBrandPage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="score">Live Weighted Score</option>
+                <option value="price-asc">HK Price (Low → High)</option>
+                <option value="price-desc">HK Price (High → Low)</option>
+                <option value="breadth">Channel Breadth</option>
+                <option value="name">Brand Name (A–Z)</option>
+              </select>
+            </div>
+          </section>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+            <p className="tabular-nums">
+              Showing {brandPaged.start}–{brandPaged.end} of {brandPaged.totalItems} brands (page {brandPaged.page} / {brandPaged.totalPages})
+            </p>
+            {(brandSearch || tierFilter !== "ALL" || segmentFilter !== "ALL" || powerFilter !== "ALL" || mohdFilter !== "ALL") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBrandSearch("");
+                  setTierFilter("ALL");
+                  setSegmentFilter("ALL");
+                  setPowerFilter("ALL");
+                  setMohdFilter("ALL");
+                  setBrandPage(1);
+                }}
+                className="inline-flex min-h-11 items-center underline hover:text-[var(--text-primary)] sm:min-h-8"
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+
+          {brandPaged.slice.length === 0 ? (
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-8 text-center text-sm text-[var(--text-secondary)]">
+              No brands match those filters. Try widening your search or adjusting weights.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {brandPaged.slice.map((r) => (
+                <article
+                  key={r.brand.id}
+                  className="row-span-5 grid grid-rows-subgrid border border-[var(--border-hairline)] bg-[var(--surface-card)] transition-colors hover:border-[var(--text-primary)]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedBrandId(r.brand.id)}
+                    className="block w-full text-left"
+                  >
+                    <ProductThumb file={r.brand.heroAssetFile} alt={`${r.brand.name} hero lamp`} />
+                  </button>
+
+                  <div className="px-4 pt-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="tabular-nums text-xs text-[var(--text-secondary)]">
+                        #{r.rank} · {r.brand.origin}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${TIER_BADGE_CLASSES[r.tier]}`}
+                        >
+                          Tier {r.tier}
+                        </span>
+                      </div>
+                    </div>
+                    <h3 className="mt-1 font-serif text-xl text-[var(--text-primary)]">
+                      {r.brand.name}
+                    </h3>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {r.brand.tagline}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap content-start gap-1.5 px-4 pt-2 text-[11px]">
+                    <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                      {r.brand.powerBadge}
+                    </span>
+                    <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                      {SEGMENT_LABELS[r.brand.segment]}
+                    </span>
+                    <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                      {r.brand.mohdStocked ? "Mohd ✓" : "Non-Mohd"}
+                    </span>
+                    <span className="border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 py-0.5">
+                      {totalChannelBreadth(r.brand.channelSignals)}/8 channels
+                    </span>
+                  </div>
+
+                  <div className="px-4 pt-3">
+                    <MiniScoreBar contributions={r.contributions} total={r.totalScore} />
+                    <div className="mt-1.5 flex items-center justify-between gap-2">
+                      <span className="tabular-nums text-xs font-medium text-[var(--text-primary)]">
+                        {formatHkdRange(r.brand.hkPriceBandMin, r.brand.hkPriceBandMax)}
+                      </span>
+                      <DeltaPill rankDelta={r.rankDelta} scoreDelta={r.scoreDelta} />
+                    </div>
+                  </div>
+
+                  <div className="@container px-4 pb-4 pt-3">
+                    <div className="flex flex-col gap-2 @[260px]:flex-row @[260px]:items-center @[260px]:justify-between">
+                      <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--color-glow)]">
+                        {r.brand.verdict}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBrandId(r.brand.id)}
+                        className="min-h-10 border border-[var(--border-strong)] px-3 text-xs uppercase tracking-[0.1em] text-[var(--text-primary)] transition-colors hover:bg-[var(--text-primary)] hover:text-[var(--surface-page)]"
+                      >
+                        Details & SKUs →
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {/* Pagination Controls */}
+          {brandPaged.totalPages > 1 && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2" role="navigation" aria-label="Brand pages">
+              <button
+                type="button"
+                disabled={brandPaged.page <= 1}
+                onClick={() => setBrandPage((p) => Math.max(1, p - 1))}
+                className="min-h-11 border border-[var(--border-hairline)] px-4 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+              >
+                ← Prev
+              </button>
+              {Array.from({ length: brandPaged.totalPages }, (_, i) => i + 1).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-current={brandPaged.page === p ? "page" : undefined}
+                  onClick={() => setBrandPage(p)}
+                  className={`min-h-11 min-w-11 border text-xs tabular-nums sm:min-h-10 sm:min-w-10 ${
+                    brandPaged.page === p
+                      ? "border-[var(--text-primary)] bg-[var(--text-primary)] text-[var(--surface-page)]"
+                      : "border-[var(--border-hairline)] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={brandPaged.page >= brandPaged.totalPages}
+                onClick={() => setBrandPage((p) => Math.min(brandPaged.totalPages, p + 1))}
+                className="min-h-11 border border-[var(--border-hairline)] px-4 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+              >
+                Next →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 3: CHARTS & COMPARATOR */}
+      {view === "charts" && (
+        <div className="space-y-6">
+          <section className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+            <h2 className="font-serif text-xl text-[var(--text-primary)]">
+              Live 100-Point Score Breakdown (All 18 Brands)
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Click any legend chip to isolate pillars, or drag the sliders above to reorder live. Click any bar to inspect the brand.
+            </p>
+            <div className="mt-3">
+              <StackedBreakdownChart
+                scoredBrands={scoredBrands}
+                dimensions={PLAN1_DIMENSIONS}
+                onSelectBrand={setSelectedBrandId}
+              />
+            </div>
+          </section>
+
+          <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                HK Retail vs EU / Cross-Border Price Gap
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                *Most EU figures are ex-shipping at live FX (€1 = HK${meta.eurToHkd.toFixed(2)}); Snoopy uses Farfetch HK duties-included.
+              </p>
+              <div className="mt-2">
+                <PriceSpreadBarChart skus={skus} />
+              </div>
+            </div>
+
+            <div className="min-w-0 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                Brand × HK Channel Co-Occurrence Heatmap
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Click any cell to open that brand’s full dossier. Darkest squares indicate core stockists or multi-account hits.
+              </p>
+              <div className="mt-2">
+                <ChannelHeatmapChart scoredBrands={scoredBrands} onSelectBrand={setSelectedBrandId} />
+              </div>
+            </div>
+          </section>
+
+          {/* Side-by-side Radar Comparator */}
+          <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+            <h2 className="font-serif text-xl text-[var(--text-primary)]">
+              Side-by-Side Brand Comparator
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+              Pick up to 3 brands to compare their raw 0–10 pillars and commercial specs.
+            </p>
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[0, 1, 2].map((slot) => (
+                <div key={slot}>
+                  <label
+                    htmlFor={`compare-slot-${slot}`}
+                    className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]"
+                  >
+                    Brand {slot + 1}
+                  </label>
+                  <select
+                    id={`compare-slot-${slot}`}
+                    value={compareIds[slot]}
+                    suppressHydrationWarning
+                    onChange={(e) => {
+                      const next: [string, string, string] = [...compareIds];
+                      next[slot] = e.target.value;
+                      setCompareIds(next);
+                    }}
+                    className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+                  >
+                    {scoredBrands.map((r) => (
+                      <option key={r.brand.id} value={r.brand.id}>
+                        #{r.rank} {r.brand.name} ({r.totalScore.toFixed(1)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <div className="min-w-0">
+                <BrandRadarChart brands={comparedResults} dimensions={PLAN1_DIMENSIONS} />
+              </div>
+
+              <div
+                tabIndex={0}
+                role="region"
+                aria-label="Brand comparison specs table"
+                className="overflow-x-auto overscroll-x-contain"
+              >
+                <table className="w-full min-w-[26rem] border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[var(--border-strong)]">
+                      <th className="py-2 pr-3 font-medium uppercase tracking-[0.08em] text-[var(--text-secondary)]">Metric</th>
+                      {comparedResults.map((r) => (
+                        <th key={r.brand.id} className="py-2 pr-3 font-serif text-sm text-[var(--text-primary)]">
+                          {r.brand.name}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">Live Score / Tier</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="tabular-nums py-2 pr-3 font-semibold">
+                          {r.totalScore.toFixed(1)} (Tier {r.tier})
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">Origin</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="py-2 pr-3">{r.brand.origin}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">HK Price Band</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="tabular-nums py-2 pr-3">
+                          {formatHkdRange(r.brand.hkPriceBandMin, r.brand.hkPriceBandMax)}
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">Power</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="py-2 pr-3">{r.brand.powerBadge}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">Mohd Supplier</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="py-2 pr-3">{r.brand.mohdStocked ? "Yes ✓" : "No"}</td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">HK Channels</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="tabular-nums py-2 pr-3">
+                          {totalChannelBreadth(r.brand.channelSignals)} / 8
+                        </td>
+                      ))}
+                    </tr>
+                    <tr>
+                      <th className="py-2 pr-3 font-normal text-[var(--text-secondary)]">Verdict</th>
+                      {comparedResults.map((r) => (
+                        <td key={r.brand.id} className="py-2 pr-3 text-[var(--color-glow)]">{r.brand.verdict}</td>
+                      ))}
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* VIEW 4: CUSTOMER & BASKET MAP */}
+      {view === "segments" && (
+        <div className="space-y-6">
+          {(["bridge-ladder", "portable-entry", "investment-renovation"] as BuyerSegment[]).map((seg) => {
+            const members = scoredBrands.filter((r) => r.brand.segment === seg);
+            const subtitle =
+              seg === "bridge-ladder"
+                ? "Highest LTV brands — span BOTH Panthella-tier acquisition (~HK$1.6–2.9k) and PH-tier heirloom spend (~HK$6k–13k+)."
+                : seg === "portable-entry"
+                  ? "Compact, giftable, cordless companions capturing renters, desk setups, and first-time buyers."
+                  : "Dining pendants, reading icons, and statement tables monetising flat renovations alongside PH 2/1 & PH 3/2.";
+            return (
+              <section
+                key={seg}
+                className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5"
+              >
+                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+                  <div>
+                    <h2 className="font-serif text-xl text-[var(--text-primary)]">{SEGMENT_LABELS[seg]}</h2>
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{subtitle}</p>
+                  </div>
+                  <span className="tabular-nums text-xs uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                    {members.length} brands
+                  </span>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {members.map((r) => (
+                    <button
+                      key={r.brand.id}
+                      type="button"
+                      onClick={() => setSelectedBrandId(r.brand.id)}
+                      className="flex items-center gap-3 border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3 text-left transition-colors hover:border-[var(--text-primary)]"
+                    >
+                      <div className="h-16 w-16 shrink-0 overflow-clip border border-[var(--border-hairline)] bg-[#f6f2e8]">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={assetUrl(r.brand.heroAssetFile) ?? ""}
+                          alt={r.brand.name}
+                          width={64}
+                          height={64}
+                          className="block h-full w-full object-contain p-1"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-serif text-base text-[var(--text-primary)]">
+                            {r.brand.name}
+                          </span>
+                          <span
+                            className={`shrink-0 px-1.5 py-0.5 text-[10px] font-semibold ${TIER_BADGE_CLASSES[r.tier]}`}
+                          >
+                            {r.totalScore.toFixed(0)}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] uppercase tracking-[0.06em] text-[var(--color-glow)]">
+                          <span>{r.brand.relationship.replace("-", " + ")}</span>{" "}
+                          <span className="whitespace-nowrap">· {r.brand.powerBadge}</span>
+                        </p>
+                        <p className="tabular-nums text-[11px] text-[var(--text-secondary)]">
+                          {formatHkdRange(r.brand.hkPriceBandMin, r.brand.hkPriceBandMax)}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* VIEW 5: PLAN 2 PLACEHOLDER */}
+      {view === "whitespace" && (
+        <section className="space-y-4 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-glow)]">
+            Next Phase · Ready for Drop-In
+          </p>
+          <h2 className="font-serif text-2xl text-[var(--text-primary)]">
+            Plan 2: Overseas White-Space Brands (Not Yet in HK)
+          </h2>
+          <p className="max-w-2xl text-sm leading-relaxed text-[var(--text-secondary)]">
+            {meta.plan2Message}
+          </p>
+
+          <div className="grid grid-cols-1 gap-3 pt-2 sm:grid-cols-3">
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Levels Tracked</p>
+              <p className="mt-1 font-serif text-lg">L0 + L1 + L2</p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Pure absent, trade-only, and cross-border-only with zero HK local stockists.
+              </p>
+            </div>
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Locked Filters</p>
+              <p className="mt-1 font-serif text-lg">220–240V / USB-C</p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Includes zero-HK-awareness cult studios & established overseas icons. No 100V/120V.
+              </p>
+            </div>
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-4">
+              <p className="text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">Default Weights</p>
+              <p className="mt-1 font-serif text-lg">25 / 20 / 15 / 15 / 15 / 10</p>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Adjustable sliders plug right in once <code className="font-mono text-[11px]">plan2-brands.json</code> is populated.
+              </p>
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border-hairline)] pt-4">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+              Planned White-Space Pillars
+            </h3>
+            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {PLAN2_DIMENSIONS.map((d) => (
+                <div key={d.id} className="border border-[var(--border-hairline)] bg-[var(--surface-page)] p-3 text-xs">
+                  <div className="flex items-center justify-between font-medium text-[var(--text-primary)]">
+                    <span>{d.label}</span>
+                    <span className="tabular-nums">{d.defaultWeight}%</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{d.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* VIEW 6: SOURCES & METHODOLOGY */}
+      {view === "sources" && (
+        <div className="space-y-6">
+          <section className="grid grid-cols-1 gap-3 border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="source-search" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Search sources
+              </label>
+              <input
+                id="source-search"
+                type="search"
+                value={sourceSearch}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setSourceSearch(e.target.value);
+                  setSourcePage(1);
+                }}
+                placeholder="Dealer, brand, URL, note…"
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-3 text-base sm:min-h-10 sm:text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="source-tier" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Evidence tier
+              </label>
+              <select
+                id="source-tier"
+                value={sourceTierFilter}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setSourceTierFilter(e.target.value as "ALL" | EvidenceTier);
+                  setSourcePage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="ALL">All Tiers</option>
+                <option value="tier1-hk">Tier 1 · HK Primary</option>
+                <option value="tier2-crossborder">Tier 2 · Cross-Border</option>
+                <option value="tier3-global">Tier 3 · Global Proxy</option>
+                <option value="meta-muse">Meta · Muse Bot</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="source-status" className="block text-[11px] uppercase tracking-[0.1em] text-[var(--text-secondary)]">
+                Verification status
+              </label>
+              <select
+                id="source-status"
+                value={sourceStatusFilter}
+                suppressHydrationWarning
+                onChange={(e) => {
+                  setSourceStatusFilter(e.target.value as typeof sourceStatusFilter);
+                  setSourcePage(1);
+                }}
+                className="mt-1 min-h-11 w-full border border-[var(--border-hairline)] bg-[var(--surface-page)] px-2 text-base sm:min-h-10 sm:text-sm"
+              >
+                <option value="ALL">All Statuses</option>
+                <option value="verified">Verified</option>
+                <option value="secondary">Secondary</option>
+                <option value="unverified">Unverified</option>
+              </select>
+            </div>
+          </section>
+
+          <section className="border border-[var(--border-hairline)] bg-[var(--surface-card)]">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+              <h2 id="sources-caption" className="font-serif text-lg text-[var(--text-primary)]">
+                Source Registry ({sourcePaged.totalItems} entries · page {sourcePaged.page}/{sourcePaged.totalPages})
+              </h2>
+              <span className="text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)] md:hidden">
+                Swipe table →
+              </span>
+            </div>
+            <div
+              tabIndex={0}
+              role="region"
+              aria-labelledby="sources-caption"
+              className="overflow-x-auto overscroll-x-contain"
+            >
+              <table className="w-full min-w-[44rem] border-collapse text-left text-xs">
+                <caption className="sr-only">
+                  Source registry listing URL, evidence tier, verification status, date observed, and notes
+                </caption>
+                <thead className="bg-[var(--surface-elevated)]">
+                  <tr className="border-b border-[var(--border-hairline)] text-[10px] uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                    <th scope="col" className="px-4 py-2.5">Source</th>
+                    <th scope="col" className="px-3 py-2.5">Tier</th>
+                    <th scope="col" className="px-3 py-2.5">Status</th>
+                    <th scope="col" className="px-3 py-2.5">Observed</th>
+                    <th scope="col" className="px-4 py-2.5">Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-hairline)]">
+                  {sourcePaged.slice.map((s) => (
+                    <tr key={s.id} className="align-top">
+                      <th scope="row" className="px-4 py-3 font-medium text-[var(--text-primary)]">
+                        <a
+                          href={safeExternalUrl(s.url) ?? "#"}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="underline decoration-[var(--border-hairline)] hover:decoration-[var(--color-glow)]"
+                        >
+                          {s.title} ↗
+                        </a>
+                        <p className="mt-0.5 font-normal text-[11px] text-[var(--text-secondary)]">{s.channel}</p>
+                      </th>
+                      <td className="whitespace-nowrap px-3 py-3 text-[var(--text-secondary)]">
+                        {EVIDENCE_TIER_LABELS[s.tier]}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-3">
+                        <span
+                          className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+                            s.status === "verified"
+                              ? "bg-[#26633b]/15 text-[#26633b]"
+                              : s.status === "secondary"
+                                ? "bg-[#a57d3e]/15 text-[#7a5820]"
+                                : "bg-[#a3261c]/15 text-[#a3261c]"
+                          }`}
+                        >
+                          {s.status}
+                        </span>
+                      </td>
+                      <td className="tabular-nums whitespace-nowrap px-3 py-3 text-[var(--text-secondary)]">
+                        {s.accessedDate}
+                      </td>
+                      <td className="px-4 py-3 text-[var(--text-secondary)]">{s.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {sourcePaged.totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 border-t border-[var(--border-hairline)] p-3">
+                <button
+                  type="button"
+                  disabled={sourcePaged.page <= 1}
+                  onClick={() => setSourcePage((p) => Math.max(1, p - 1))}
+                  className="min-h-11 border border-[var(--border-hairline)] px-3 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+                >
+                  ← Prev
+                </button>
+                <span className="tabular-nums text-xs text-[var(--text-secondary)]">
+                  Page {sourcePaged.page} of {sourcePaged.totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={sourcePaged.page >= sourcePaged.totalPages}
+                  onClick={() => setSourcePage((p) => Math.min(sourcePaged.totalPages, p + 1))}
+                  className="min-h-11 border border-[var(--border-hairline)] px-3 text-xs uppercase tracking-[0.1em] disabled:opacity-40 sm:min-h-10"
+                >
+                  Next →
+                </button>
+              </div>
+            )}
+          </section>
+
+          <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                Notable Benchmarks Outside Core 18
+              </h2>
+              <ul className="mt-3 divide-y divide-[var(--border-hairline)] text-xs">
+                {meta.runnersUp.map((item) => (
+                  <li key={item.name} className="py-2.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <a href={safeExternalUrl(item.url) ?? "#"} target="_blank" rel="noreferrer" className="font-semibold text-[var(--text-primary)] underline">
+                        {item.name} ({item.origin}) ↗
+                      </a>
+                      <span className="tabular-nums text-[var(--text-secondary)]">{item.hkPriceNote}</span>
+                    </div>
+                    <p className="mt-0.5 text-[var(--text-secondary)]">
+                      {item.exampleSku} — {item.whyOutsideCore}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4 sm:p-5">
+              <h2 className="font-serif text-lg text-[var(--text-primary)]">
+                Coverage Limits & Caveats
+              </h2>
+              <ul className="mt-3 space-y-2 text-xs leading-relaxed text-[var(--text-secondary)]">
+                {meta.coverageLimits.map((lim, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#a57d3e]" aria-hidden="true" />
+                    <span>{lim}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* NATIVE <dialog> BRAND DETAIL DRAWER */}
+      <dialog
+        ref={detailDialogRef}
+        closedby="any"
+        aria-labelledby="brand-dialog-title"
+        onClose={() => setSelectedBrandId(null)}
+        className="research-dialog m-auto max-h-[90dvh] w-[min(96vw,58rem)] overflow-y-auto border border-[var(--border-strong)] bg-[var(--surface-page)] p-0 text-[var(--text-primary)] shadow-2xl backdrop:bg-black/50"
+      >
+        {selectedResult && (
+          <div className="p-5 sm:p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] ${TIER_BADGE_CLASSES[selectedResult.tier]}`}
+                  >
+                    Tier {selectedResult.tier}
+                  </span>
+                  <span className="tabular-nums text-xs text-[var(--text-secondary)]">
+                    Rank #{selectedResult.rank} · {selectedResult.brand.origin}
+                    {selectedResult.brand.founded ? ` · Est. ${selectedResult.brand.founded}` : ""}
+                  </span>
+                  <span className="text-xs font-medium text-[var(--color-glow)]">
+                    {selectedResult.brand.verdict}
+                  </span>
+                </div>
+                <h1 id="brand-dialog-title" className="mt-1 font-serif text-2xl sm:text-3xl">
+                  {selectedResult.brand.name}
+                </h1>
+                <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                  {selectedResult.brand.lpPairingNote}
+                </p>
+                <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                  <strong className="uppercase tracking-[0.08em]">HK Stockists:</strong>{" "}
+                  {selectedResult.brand.hkStockists.join(" · ")}
+                </p>
+              </div>
+              <form method="dialog" className="shrink-0">
+                <button
+                  type="submit"
+                  autoFocus
+                  aria-label="Close brand details"
+                  className="min-h-11 whitespace-nowrap shrink-0 border border-[var(--border-hairline)] px-3 text-xs uppercase tracking-[0.1em] hover:border-[var(--text-primary)] sm:min-h-10"
+                >
+                  Close ✕
+                </button>
+              </form>
+            </div>
+
+            {/* Live Score Breakdown */}
+            <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-xs uppercase tracking-[0.12em] text-[var(--text-secondary)]">
+                    Live Weighted Score
+                  </span>
+                  <span className="tabular-nums font-serif text-3xl text-[var(--text-primary)]">
+                    {selectedResult.totalScore.toFixed(1)}
+                  </span>
+                </div>
+                <div className="mt-1">
+                  <DeltaPill rankDelta={selectedResult.rankDelta} scoreDelta={selectedResult.scoreDelta} />
+                </div>
+                <div className="mt-4 space-y-2.5">
+                  {PLAN1_DIMENSIONS.map((dim) => {
+                    const detail = selectedResult.brand.scores[dim.id];
+                    const wPct = (effectiveWeights[dim.id] ?? 0) * 100;
+                    const contrib = selectedResult.contributions[dim.id] ?? 0;
+                    return (
+                      <div key={dim.id}>
+                        <div className="flex items-baseline justify-between text-xs">
+                          <span className="font-medium text-[var(--text-primary)]">
+                            {dim.label}{" "}
+                            <span className="tabular-nums text-[var(--text-secondary)]">({wPct.toFixed(1)}%)</span>
+                          </span>
+                          <span className="tabular-nums text-[var(--text-secondary)]">
+                            {detail?.value.toFixed(1)}/10 → <strong>{contrib.toFixed(1)}</strong> pts
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 w-full overflow-clip bg-[var(--surface-elevated)]">
+                          <div
+                            style={{ width: `${(detail?.value ?? 0) * 10}%`, backgroundColor: dim.color }}
+                            className="h-full"
+                          />
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">{detail?.reason}</p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#26633b]">
+                    Strengths
+                  </h3>
+                  <ul className="mt-2 space-y-1.5 text-xs text-[var(--text-primary)]">
+                    {selectedResult.brand.pros.map((p, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span aria-hidden="true" className="text-[#26633b]">+</span>
+                        <span>{p}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-4">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#a3261c]">
+                    Risks & Watchouts
+                  </h3>
+                  <ul className="mt-2 space-y-1.5 text-xs text-[var(--text-primary)]">
+                    {selectedResult.brand.risks.map((rk, i) => (
+                      <li key={i} className="flex gap-2">
+                        <span aria-hidden="true" className="text-[#a3261c]">!</span>
+                        <span>{rk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {selectedSkus[0]?.assetFile && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLightboxAsset({
+                        file: selectedSkus[0].assetFile as string,
+                        caption: `${selectedResult.brand.name} — ${selectedSkus[0].name} (${selectedSkus[0].imageCredit})`,
+                      })
+                    }
+                    className="block w-full border border-[var(--border-hairline)] bg-[var(--surface-card)] p-2 text-left transition-colors hover:border-[var(--text-primary)]"
+                  >
+                    <ProductThumb file={selectedSkus[0].assetFile} alt={selectedSkus[0].name} />
+                    <p className="mt-1.5 px-1 text-[11px] text-[var(--text-secondary)]">
+                      Hero SKU: {selectedSkus[0].name} (click to enlarge)
+                    </p>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Hero SKUs Grid */}
+            <h3 className="mt-6 font-serif text-lg text-[var(--text-primary)]">
+              Hero SKUs & Live Pricing
+            </h3>
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {selectedSkus.map((sku) => {
+                const spread = calcSpreadPct(sku.hkPriceMin, sku.selfImportPriceHkd);
+                return (
+                  <div
+                    key={sku.id}
+                    className="border border-[var(--border-hairline)] bg-[var(--surface-card)] p-3"
+                  >
+                    <button
+                      type="button"
+                      disabled={!sku.assetFile}
+                      onClick={() =>
+                        sku.assetFile &&
+                        setLightboxAsset({
+                          file: sku.assetFile,
+                          caption: `${selectedResult.brand.name} — ${sku.name} (${sku.imageCredit})`,
+                        })
+                      }
+                      className="block w-full disabled:cursor-default"
+                    >
+                      <ProductThumb file={sku.assetFile} alt={sku.name} />
+                    </button>
+                    <div className="mt-2 space-y-1 text-xs">
+                      <p className="font-serif text-base text-[var(--text-primary)]">{sku.name}</p>
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        {sku.designer} · {sku.category} · {sku.fragility} fragility
+                      </p>
+                      <p className="tabular-nums font-medium text-[var(--text-primary)]">
+                        HK Retail: {formatHkdRange(sku.hkPriceMin, sku.hkPriceMax)}{" "}
+                        <span className="font-normal text-[var(--text-secondary)]">({sku.hkDealer})</span>
+                      </p>
+                      {sku.selfImportPriceHkd !== null && (
+                        <p className="tabular-nums text-[var(--text-secondary)]">
+                          EU/Cross-Border Ref: {formatHkd(sku.selfImportPriceHkd)}
+                          {spread !== null ? ` · Gap ${spread.toFixed(1)}%` : ""}
+                        </p>
+                      )}
+                      {sku.selfImportNote && (
+                        <p className="text-[11px] text-[var(--text-secondary)]">{sku.selfImportNote}</p>
+                      )}
+                      <p className="text-[11px] text-[var(--text-secondary)]">
+                        <strong>Power:</strong> {sku.powerSpec} — {sku.plugNote}
+                      </p>
+                      <div className="flex flex-wrap gap-3 pt-1 text-[11px]">
+                        {sku.hkPriceUrl && (
+                          <a href={safeExternalUrl(sku.hkPriceUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--color-glow)] underline">
+                            HK Listing ↗
+                          </a>
+                        )}
+                        {sku.mohdUrl && (
+                          <a href={safeExternalUrl(sku.mohdUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--text-primary)] underline">
+                            Mohd ↗
+                          </a>
+                        )}
+                        {sku.imageCreditUrl && (
+                          <a href={safeExternalUrl(sku.imageCreditUrl) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--text-secondary)] underline">
+                            Img: {sku.imageCredit}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Sources */}
+            <h3 className="mt-6 font-serif text-lg text-[var(--text-primary)]">
+              Cited Sources ({selectedSources.length})
+            </h3>
+            <ul className="mt-2 space-y-1.5 text-xs">
+              {selectedSources.map((s) => (
+                <li key={s.id} className="flex flex-wrap items-baseline gap-2">
+                  <a href={safeExternalUrl(s.url) ?? "#"} target="_blank" rel="noreferrer" className="text-[var(--color-glow)] underline">
+                    {s.title} ↗
+                  </a>
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    ({EVIDENCE_TIER_LABELS[s.tier]} · {s.status} · {s.accessedDate})
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </dialog>
+
+      {/* NATIVE <dialog> IMAGE LIGHTBOX */}
+      <dialog
+        ref={lightboxDialogRef}
+        closedby="any"
+        aria-label="Product photo preview"
+        onClose={() => setLightboxAsset(null)}
+        className="research-dialog m-auto max-h-[92dvh] w-[min(94vw,46rem)] overflow-auto border border-[var(--border-strong)] bg-white p-4 text-[var(--text-primary)] backdrop:bg-black/70"
+      >
+        {lightboxAsset && (
+          <div>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs text-[var(--text-secondary)]">{lightboxAsset.caption}</p>
+              <form method="dialog" className="shrink-0">
+                <button
+                  type="submit"
+                  autoFocus
+                  className="min-h-11 whitespace-nowrap border border-[var(--border-hairline)] px-3 text-xs uppercase tracking-[0.1em] sm:min-h-10"
+                >
+                  Close ✕
+                </button>
+              </form>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={assetUrl(lightboxAsset.file) ?? ""}
+              alt={lightboxAsset.caption}
+              className="mx-auto block max-h-[75dvh] w-auto object-contain"
+            />
+          </div>
+        )}
+      </dialog>
+    </div>
+  );
+}

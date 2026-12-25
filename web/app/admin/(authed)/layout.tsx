@@ -94,6 +94,12 @@ export default async function AdminAuthedLayout({
                 Audit Log
               </Link>
               <Link
+                href="/admin/research"
+                className="hover:text-[var(--text-primary)]"
+              >
+                Research
+              </Link>
+              <Link
                 href="/en"
                 className="text-[var(--color-glow)] underline"
               >

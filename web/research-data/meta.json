@@ -1,0 +1,169 @@
+{
+  "plan1UpdatedAt": "2026-12-25",
+  "fxBaseDate": "2026-12-24",
+  "eurToHkd": 8.3656,
+  "usdToHkd": 7.8344,
+  "lpBenchmarks": [
+    {
+      "name": "Panthella 160 Portable V3",
+      "category": "Entry Portable",
+      "hkRetailMin": 1900,
+      "hkRetailMax": 2800,
+      "houseDirectRef": 1615,
+      "selfImportRef": 1746,
+      "assetFile": "lp-panthella-160.webp",
+      "url": "https://www.myconcept.com.hk/products/panthella-160-portable-table-lamp"
+    },
+    {
+      "name": "PH 2/1 Table Lamp",
+      "category": "Flagship Table",
+      "hkRetailMin": 8400,
+      "hkRetailMax": 9400,
+      "houseDirectRef": 7180,
+      "selfImportRef": null,
+      "assetFile": "lp-ph21.webp",
+      "url": "https://www.myconcept.com.hk/products/louis-poulsen-ph-21-table"
+    },
+    {
+      "name": "PH 3/2 Table Lamp",
+      "category": "Flagship Table",
+      "hkRetailMin": 12200,
+      "hkRetailMax": 13300,
+      "houseDirectRef": 10980,
+      "selfImportRef": null,
+      "assetFile": "lp-ph32.webp",
+      "url": "https://www.myconcept.com.hk/products/ph-3-2-table"
+    }
+  ],
+  "museSummaryBullets": [
+    "HK organic social evidence is thin and creator-led: zero HK organic FB/Threads posts named another lamp brand beside LP, while Instagram surfaced 2 concrete HK creator/home pairings and several select-shop grids.",
+    "Portable/gift tier (~HK$1k–3.5k): clearest HK Meta pairings are Ozeki/Noguchi Akari, ILKW Snowman, Audo Copenhagen Hashira Portable (same HK 代購 grid as Panthella), Artemide Melampo Night/Tolomeo Micro, and &Tradition Flowerpot VP9.",
+    "Table/pendant tier (~HK$6k+): HK Meta evidence is mainly dealer assortment — Occhio, Lodes, and Moooi at MyConcept; Secto Design, Ateljé Lyktan, and UrbanCraft at Manks.",
+    "Real HK buyer language focuses on value, origin, and ambience — not plug type or parallel-import warranty: voltage appeared primarily as seller reassurance."
+  ],
+  "museBuyerLanguage": [
+    {
+      "theme": "Worth it?",
+      "phrase": "「想問下Ph80 portable 充電版 Chrome 值唔值得入手？」",
+      "context": "HK buyer comment under creator review",
+      "sourceUrl": "https://www.instagram.com/reel/DWgaS97j73i/"
+    },
+    {
+      "theme": "Where to buy?",
+      "phrase": "「我想買燈去什麼地方買🙏」",
+      "context": "HK buyer comment on LP explainer reel",
+      "sourceUrl": "https://www.instagram.com/reel/DWgaS97j73i/"
+    },
+    {
+      "theme": "All-in HK cost",
+      "phrase": "「會郵寄嗎? 幾錢in total? 香港區？」",
+      "context": "HK buyer comment on authorised-dealer reel",
+      "sourceUrl": "https://www.instagram.com/reel/DeP5yJpT_8l/"
+    },
+    {
+      "theme": "Origin vs price",
+      "phrase": "「平平地$2000-$3000買到支大廠Panthella，定加多少少錢買返丹麥做嘅版本？」",
+      "context": "HK creator comparing PRC-made portable vs Danish-made wired",
+      "sourceUrl": "https://www.instagram.com/reel/DWgaS97j73i/"
+    },
+    {
+      "theme": "Material surprise",
+      "phrase": "「膠燈都可以咁靚？」",
+      "context": "HK creator surprise that Panthella uses acrylic, not glass",
+      "sourceUrl": "https://www.instagram.com/reel/DWgaS97j73i/"
+    },
+    {
+      "theme": "Mood / ambience",
+      "phrase": "磨菇燈 / 氣氛燈 / 柔和唔刺眼 / 新屋 / 現貨 vs 預訂",
+      "context": "Recurring HK giveaway & comment phrasing",
+      "sourceUrl": "https://www.instagram.com/p/DgpeMvlBuU4/"
+    },
+    {
+      "theme": "Small-flat constraint",
+      "phrase": "Hong Kong small home only fits PH 5 Mini (paraphrase)",
+      "context": "HK organic Threads homeowner post",
+      "sourceUrl": "https://www.threads.com/@momonga.1714/post/Db2MiYMgeF1"
+    },
+    {
+      "theme": "Seller reassurance",
+      "phrase": "「直接對應香港市電電壓，無需變壓器」 / 「原裝歐洲規格正貨｜香港開箱驗收」",
+      "context": "Common HK seller trust phrasing (no buyer plug-type questions seen)",
+      "sourceUrl": "https://www.instagram.com/p/DgfPoa4o3pA/"
+    }
+  ],
+  "coverageLimits": [
+    "No Google Trends / Ahrefs / Keyword Planner API access — relative HK search volume is unverified without a manual Google Trends HK export.",
+    "Muse Meta scan was sampled (not exhaustive): no linked Threads account, creator sponsorship disclosure often absent, and Carousell/IG DMs hide real realised sale prices.",
+    "Several EU self-import prices (e.g. Mohd / FDS / Nordic Nest) fluctuate with sales (20–25% promo codes) and exclude HK courier/customs unless explicitly marked duties-included (Farfetch HK).",
+    "Exact Akari EU (220–240V) HK local authorised retail pricing was not publicly listed; EU ~€359–695 benchmark shown with Type-C plug adapter caveat.",
+    "Electrical hard filter enforced: 100V JP and 120V US-only corded lamps are excluded; only native 220–240V or USB-C rechargeable editions are scored.",
+    "LEGAL-01 reminder: parallel-import rights and trademark/reseller-disclosure risk are commercial observations only, not legal advice."
+  ],
+  "runnersUp": [
+    {
+      "name": "Occhio",
+      "origin": "Germany",
+      "exampleSku": "Mito Sospeso 40/60; Luna Pura Table",
+      "hkPriceNote": "HK$9,980–57,080 (MyConcept)",
+      "channel": "MyConcept (116 SKUs) + Muse IG",
+      "whyOutsideCore": "Ultra-luxury architectural tier requiring ceiling wiring/dimmer consultation; well above opening HK$1.6k–13.3k envelope.",
+      "url": "https://www.myconcept.com.hk/collections/lighting-designer-lighting-lighting-shop"
+    },
+    {
+      "name": "Lodes",
+      "origin": "Italy",
+      "exampleSku": "Sky-Fall Medium Pendant",
+      "hkPriceNote": "HK$8,980–10,980 (MyConcept)",
+      "channel": "MyConcept (105 SKUs) + Muse pendant guide",
+      "whyOutsideCore": "Strong pendant trade brand, but weaker portable/consumer pull and higher blown-glass fragility.",
+      "url": "https://www.myconcept.com.hk/products/lodes-skyfall-medium"
+    },
+    {
+      "name": "Moooi",
+      "origin": "Netherlands",
+      "exampleSku": "Raimond II R43; Pet Lights",
+      "hkPriceNote": "HK$6,080–21,480 (MyConcept)",
+      "channel": "MyConcept (44 SKUs) + Muse pendant guide",
+      "whyOutsideCore": "Theatrical statement tier with oversized fragile chandelier shipping and narrower overlap with minimalist PH taste.",
+      "url": "https://www.myconcept.com.hk/collections/moooi"
+    },
+    {
+      "name": "Tom Dixon",
+      "origin": "United Kingdom",
+      "exampleSku": "Melt Portable LED; Melt Mini",
+      "hkPriceNote": "HK$2,300–10,160 (Tom Dixon HK / Lane Crawford / Farfetch)",
+      "channel": "Brand HK store + Lane Crawford + Mohd",
+      "whyOutsideCore": "Active dedicated HK online flagship (direct brand store competes head-on) and heavy replica saturation.",
+      "url": "https://www.tomdixononline.hk"
+    },
+    {
+      "name": "Le Klint",
+      "origin": "Denmark",
+      "exampleSku": "Candlelight Portable; Model 375 Table",
+      "hkPriceNote": "~€189–650 EU (HK local stock sporadic)",
+      "channel": "Mohd + FDS + Muse DK retail essay",
+      "whyOutsideCore": "Pleated paper/foil shades are high-creasing shipping risks; routed as a strong Plan 2 watch candidate for HK retail gap.",
+      "url": "https://www.leklint.com"
+    },
+    {
+      "name": "Ateljé Lyktan",
+      "origin": "Sweden",
+      "exampleSku": "Flindt Wall",
+      "hkPriceNote": "Price not listed (Manks FB reel)",
+      "channel": "Manks Facebook assortment (Muse)",
+      "whyOutsideCore": "Architectural/contract wall focus with limited HK consumer search visibility.",
+      "url": "https://www.facebook.com/reel/1966005234129533/"
+    },
+    {
+      "name": "IKEA & Zara Home",
+      "origin": "Sweden / Spain",
+      "exampleSku": "SOLVINDEN / Varmblixt / Monochrome Touch",
+      "hkPriceNote": "HK$69.9–449",
+      "channel": "Muse IG HK creator price-ladder reels",
+      "whyOutsideCore": "Mass-market price-ladder reference points only, not designer lighting peers.",
+      "url": "https://www.instagram.com/reel/DNQV_GmS7Og/"
+    }
+  ],
+  "plan2Status": "pending",
+  "plan2Message": "Plan 2 (Overseas White-Space L0/L1/L2, excluding 100V/120V) runs next. Send Muse Prompt 2 when ready; this tab shares the exact same live-weighting engine."
+}

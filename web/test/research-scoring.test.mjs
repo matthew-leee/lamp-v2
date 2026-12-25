@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+
+const WEB_ROOT = path.resolve(import.meta.dirname, "..");
+const DATA_ROOT = path.join(WEB_ROOT, "research-data");
+
+function readJson(file) {
+  return JSON.parse(readFileSync(path.join(DATA_ROOT, file), "utf8"));
+}
+
+test("plan1 dataset integrity: unique IDs, valid refs, scores 0-10, all assets present", () => {
+  const meta = readJson("meta.json");
+  const brands = readJson("plan1-brands.json");
+  const skus = readJson("plan1-skus.json");
+  const sources = readJson("plan1-sources.json");
+  const assetFiles = new Set(readdirSync(path.join(DATA_ROOT, "assets")));
+
+  assert.equal(brands.length, 18, "expected 18 core Plan 1 brands");
+
+  const brandIds = new Set();
+  for (const b of brands) {
+    assert.ok(!brandIds.has(b.id), `duplicate brand id: ${b.id}`);
+    brandIds.add(b.id);
+    if (b.heroAssetFile) {
+      assert.ok(assetFiles.has(b.heroAssetFile), `missing hero asset for ${b.id}: ${b.heroAssetFile}`);
+    }
+    for (const key of ["overlap", "aesthetic", "practicality", "priceLadder", "marginSupply", "trustRisk"]) {
+      const s = b.scores[key];
+      assert.ok(s && typeof s.value === "number", `missing score ${key} on ${b.id}`);
+      assert.ok(s.value >= 0 && s.value <= 10, `out-of-range score ${key}=${s.value} on ${b.id}`);
+      assert.ok(typeof s.reason === "string" && s.reason.length > 10, `missing reason for ${key} on ${b.id}`);
+    }
+    // Hard electrical filter: never ship 100V/120V-only corded lamps
+    assert.match(b.powerBadge, /220–240V|USB-C/, `invalid powerBadge on ${b.id}: ${b.powerBadge}`);
+  }
+
+  const skuIds = new Set();
+  for (const s of skus) {
+    assert.ok(!skuIds.has(s.id), `duplicate sku id: ${s.id}`);
+    skuIds.add(s.id);
+    assert.ok(brandIds.has(s.brandId), `unknown brandId ${s.brandId} on sku ${s.id}`);
+    if (s.assetFile) {
+      assert.ok(assetFiles.has(s.assetFile), `missing sku asset for ${s.id}: ${s.assetFile}`);
+    }
+    assert.doesNotMatch(s.powerSpec, /\b100V only\b|\b120V only\b/i, `excluded voltage on ${s.id}`);
+  }
+
+  for (const b of brands) {
+    assert.ok(skuIds.has(b.heroSkuId), `missing heroSkuId ${b.heroSkuId} on ${b.id}`);
+  }
+
+  const srcIds = new Set();
+  for (const src of sources) {
+    assert.ok(!srcIds.has(src.id), `duplicate source id: ${src.id}`);
+    srcIds.add(src.id);
+    assert.match(src.url, /^https?:\/\//, `invalid URL on ${src.id}: ${src.url}`);
+  }
+
+  for (const b of brands) {
+    for (const sid of b.sourceIds) {
+      assert.ok(srcIds.has(sid), `brand ${b.id} references unknown source ${sid}`);
+    }
+  }
+
+  for (const lp of meta.lpBenchmarks) {
+    assert.ok(assetFiles.has(lp.assetFile), `missing LP benchmark asset: ${lp.assetFile}`);
+  }
+});
+
+test("private asset handler blocks unauthenticated access and path traversal", () => {
+  const routeText = readFileSync(
+    path.join(WEB_ROOT, "app", "admin", "api", "research", "asset", "[filename]", "route.ts"),
+    "utf8",
+  );
+  assert.match(routeText, /verifyAdminSession\(\)/, "must check admin session");
+  assert.match(routeText, /status:\s*401/, "must return 401 when unauthenticated");
+  assert.match(routeText, /FILENAME_RE\.test/, "must validate filename with strict allowlist regex");
+  assert.match(routeText, /lstat\(resolved\)/, "must reject symlinks/non-files");
+  assert.match(routeText, /realpath\(resolved\)/, "must verify realpath containment");
+  assert.match(routeText, /Cache-Control": "private, no-store"/, "must prevent shared/persistent caching");
+});
+
+test("weighting engine math: normalization, all-zero guard, presets, rank deltas", async () => {
+  // Dynamically test via compiled/pure TS logic mirrored carefully? Better: import TS directly in Node 24!
+  const mod = await import("../lib/research-scoring.ts");
+  const {
+    PLAN1_DIMENSIONS,
+    PLAN1_PRESETS,
+    defaultWeightsFor,
+    normalizeWeights,
+    computeWeightedScore,
+    rankBrands,
+    paginate,
+    calcSpreadPct,
+    tierFromScore,
+  } = mod;
+
+  const def = defaultWeightsFor(PLAN1_DIMENSIONS);
+  const norm = normalizeWeights(def, PLAN1_DIMENSIONS);
+  const sumEff = Object.values(norm.effective).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(sumEff - 1) < 1e-9);
+  assert.equal(norm.allZero, false);
+
+  const zeroNorm = normalizeWeights(
+    { overlap: 0, aesthetic: 0, practicality: 0, priceLadder: 0, marginSupply: 0, trustRisk: 0 },
+    PLAN1_DIMENSIONS,
+  );
+  assert.equal(zeroNorm.allZero, true);
+  assert.ok(Math.abs(zeroNorm.effective.overlap - 1 / 6) < 1e-9);
+
+  const brands = readJson("plan1-brands.json");
+  const balanced = rankBrands(brands, def, PLAN1_DIMENSIONS);
+  assert.equal(balanced[0].brand.id, "flos");
+  assert.equal(balanced[0].totalScore, 84.8);
+  assert.equal(balanced[0].rankDelta, 0);
+
+  const marginPreset = PLAN1_PRESETS.find((p) => p.id === "margin");
+  const marginRanked = rankBrands(brands, marginPreset.weights, PLAN1_DIMENSIONS);
+  const ambientec = marginRanked.find((r) => r.brand.id === "ambientec");
+  assert.ok(ambientec.rankDelta > 0, `expected Ambientec to climb under Margin First, got delta=${ambientec.rankDelta}`);
+  assert.equal(ambientec.totalScore, 81.8);
+
+  const p2 = paginate(brands, 2, 6);
+  assert.equal(p2.slice.length, 6);
+  assert.equal(p2.start, 7);
+  assert.equal(p2.end, 12);
+  assert.equal(p2.totalPages, 3);
+
+  assert.equal(calcSpreadPct(2000, 1500), 25);
+  assert.equal(calcSpreadPct(null, 1500), null);
+  assert.equal(tierFromScore(75), "A");
+  assert.equal(tierFromScore(60), "B");
+  assert.equal(tierFromScore(59.9), "C");
+
+  // Single score contribution sum matches total within rounding tolerance
+  const sample = computeWeightedScore(brands[0].scores, norm.effective, PLAN1_DIMENSIONS);
+  const contribSum = Object.values(sample.contributions).reduce((a, b) => a + b, 0);
+  assert.ok(Math.abs(contribSum - sample.total) <= 0.3);
+});

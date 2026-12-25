@@ -410,3 +410,13 @@ html[data-atmosphere="night"] .brand-logo-night {
     scroll-behavior: auto;
   }
 }
+
+/* Native <dialog> scroll containment for /admin/research drawers & lightbox */
+dialog.research-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.research-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
