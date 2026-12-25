@@ -14,10 +14,10 @@
     "selfImportPriceHkd": 3346,
     "selfImportSource": "GRAU EU / Connox / smow (€399)",
     "selfImportUrl": "https://grau.art/products/salt",
-    "selfImportNote": "EUR 335–402 (ref €399 × 8.3868; Polished €499), ex-shipping to HK. Muse Prompt 3 flagged Simig 'Nomade' lookalike at US$137.93–140.23.",
+    "selfImportNote": "EUR 335–402 (ref €399 × 8.3868; Polished €499), ex-shipping to HK. Muse Prompt 3 flagged Simig 'Nomade' lookalike at US$137.93–140.23. Live check 2026-12-25: GRAU/Tobias Grau NOT listed on Mohd /en/brands.html.",
     "material": "Anodised aluminium & glass optic",
     "fragility": "low",
-    "mohdUrl": "https://shop.mohd.it/en/",
+    "mohdUrl": null,
     "assetFile": "p2-grau-salt.webp",
     "imageCredit": "GRAU official",
     "imageCreditUrl": "https://grau.art/products/salt"
@@ -36,14 +36,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 7926,
     "selfImportSource": "Vaarnii EU (€945; Hans 14 €345)",
-    "selfImportUrl": "https://vaarnii.com",
+    "selfImportUrl": "https://vaarnii.com/products/1002-hans-pendant",
     "selfImportNote": "EUR 945 × 8.3868 ex-shipping (Hans 14 ≈ HK$2,893; 38 ≈ HK$6,248).",
     "material": "Finnish pine veneer",
     "fragility": "medium",
     "mohdUrl": null,
     "assetFile": "p2-vaarnii-hans.webp",
     "imageCredit": "Vaarnii official",
-    "imageCreditUrl": "https://vaarnii.com"
+    "imageCreditUrl": "https://vaarnii.com/products/1002-hans-pendant"
   },
   {
     "id": "p2-vaarnii-hoop",
@@ -59,14 +59,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 2055,
     "selfImportSource": "Vaarnii EU (€245 Small / €345 Med)",
-    "selfImportUrl": "https://vaarnii.com",
+    "selfImportUrl": "https://vaarnii.com/products/018-hoop-table-lamp",
     "selfImportNote": "EUR 245 × 8.3868 ex-shipping (Med ≈ HK$2,893).",
     "material": "Finnish pine veneer & steel",
     "fragility": "medium",
     "mohdUrl": null,
     "assetFile": "p2-vaarnii-hoop.webp",
     "imageCredit": "Vaarnii official",
-    "imageCreditUrl": "https://vaarnii.com"
+    "imageCreditUrl": "https://vaarnii.com/products/018-hoop-table-lamp"
   },
   {
     "id": "p2-originalbtc-hector",
@@ -82,14 +82,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 3632,
     "selfImportSource": "Original BTC UK (£362.50)",
-    "selfImportUrl": "https://www.originalbtc.com",
+    "selfImportUrl": "https://originalbtc.com/products/hector-medium-dome-table-light",
     "selfImportNote": "GBP 362.50 × 10.0184 ex-shipping (base Hector table from £215–345; non-dimmable). Muse Prompt 3 noted NEXT lookalike at HK$427 (£45–48, rechargeable).",
     "material": "Hand-cast bone china & braided cord",
     "fragility": "high",
-    "mohdUrl": "https://shop.mohd.it/en/",
+    "mohdUrl": "https://shop.mohd.it/en/brands/original-btc.html",
     "assetFile": "p2-originalbtc-hector.webp",
     "imageCredit": "Original BTC official",
-    "imageCreditUrl": "https://www.originalbtc.com"
+    "imageCreditUrl": "https://originalbtc.com/products/hector-medium-dome-table-light"
   },
   {
     "id": "p2-rubn-lektor",
@@ -105,14 +105,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 4126,
     "selfImportSource": "RUBN Official EU (€492)",
-    "selfImportUrl": "https://rubn.com",
+    "selfImportUrl": "https://rubn.com/products/lektor-table",
     "selfImportNote": "EUR 492 × 8.3868 ex-shipping (Angel Chandelier €1,124–1,284 ≈ HK$9,427–10,769).",
     "material": "Solid brass / lacquered aluminium",
     "fragility": "low",
-    "mohdUrl": "https://shop.mohd.it/en/",
+    "mohdUrl": "https://shop.mohd.it/en/lektor-table-lamp.html",
     "assetFile": "p2-rubn-lektor.webp",
     "imageCredit": "RUBN official",
-    "imageCreditUrl": "https://rubn.com"
+    "imageCreditUrl": "https://rubn.com/products/lektor-table"
   },
   {
     "id": "p2-kimu-portable",
@@ -128,7 +128,7 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 1397,
     "selfImportSource": "KIMU Shop TW (NT$5,880)",
-    "selfImportUrl": "https://www.kimushoptw.com",
+    "selfImportUrl": "https://www.kimushoptw.com/pages/the-new-old-portable",
     "selfImportNote": "TWD 5,880 × 0.2375 ex-shipping from Taiwan.",
     "material": "Washi paper & ceramic-textured metal",
     "fragility": "medium",
@@ -155,7 +155,7 @@
     "selfImportNote": "EUR 150–250 (mid €200 × 8.3868) ex-shipping.",
     "material": "Aluminium & textured paper-effect diffuser",
     "fragility": "low",
-    "mohdUrl": "https://shop.mohd.it/en/",
+    "mohdUrl": "https://shop.mohd.it/en/brands/karman.html",
     "assetFile": "p2-karman-papiria.webp",
     "imageCredit": "Karman official",
     "imageCreditUrl": "https://www.karmanitalia.it/en/products/papiria"
@@ -174,14 +174,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 3774,
     "selfImportSource": "Bover EU / Mohd (mid €450)",
-    "selfImportUrl": "https://shop.mohd.it/en/",
+    "selfImportUrl": "https://shop.mohd.it/en/nans-s3l-suspension-lamp.html",
     "selfImportNote": "EUR 300–600 typical entry series (mid €450 × 8.3868) ex-shipping.",
     "material": "Handwoven synthetic fibre & aluminium",
     "fragility": "low",
-    "mohdUrl": "https://shop.mohd.it/en/",
+    "mohdUrl": "https://shop.mohd.it/en/brands/bover.html",
     "assetFile": "p2-bover-nans.webp",
     "imageCredit": "Mohd / Bover",
-    "imageCreditUrl": "https://shop.mohd.it/en/"
+    "imageCreditUrl": "https://shop.mohd.it/en/nans-s3l-suspension-lamp.html"
   },
   {
     "id": "p2-lumir-r",
@@ -197,14 +197,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 1145,
     "selfImportSource": "LUMIR KR (KRW 195k chrome; 120k std)",
-    "selfImportUrl": "https://lumir.co.kr",
+    "selfImportUrl": "https://lumir.co.kr/article/user-guide/1002/1463/",
     "selfImportNote": "KRW 195,000 × 0.005870 ex-shipping (standard KRW 120k ≈ HK$704; SeoulLife US$195 ≈ HK$1,528).",
     "material": "Die-cast aluminium & optical lens",
     "fragility": "low",
     "mohdUrl": null,
     "assetFile": "p2-lumir-r.webp",
     "imageCredit": "SeoulLife / LUMIR",
-    "imageCreditUrl": "https://seoullife.net"
+    "imageCreditUrl": "https://seoullife.net/products/seoullife-lumir-r-portable-camping-lamp-table-lamp-ip65-waterproof"
   },
   {
     "id": "p2-lumir-fruit",
@@ -220,14 +220,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 969,
     "selfImportSource": "LUMIR KR (KRW 165k; std 135k)",
-    "selfImportUrl": "https://lumir.co.kr",
+    "selfImportUrl": "https://lumir.co.kr/article/user-guide/1002/1463/",
     "selfImportNote": "KRW 165,000 × 0.005870 ex-shipping (SeoulLife int'l US$198 ≈ HK$1,551).",
     "material": "Glass / resin diffuser & metal base",
     "fragility": "medium",
     "mohdUrl": null,
     "assetFile": "p2-lumir-fruit.webp",
     "imageCredit": "SeoulLife / LUMIR",
-    "imageCreditUrl": "https://seoullife.net"
+    "imageCreditUrl": "https://seoullife.net/products/lumir-fruit-portable-camping-lamp-usb-chargeable"
   },
   {
     "id": "p2-neoz-cooee",
@@ -243,14 +243,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 1215,
     "selfImportSource": "NEOZ AU (AUD 237.95; retail 270–390)",
-    "selfImportUrl": "https://www.neoz.com",
+    "selfImportUrl": "https://www.neoz.com/products/cooee-2c-replacement-body",
     "selfImportNote": "AUD 237.95 × 5.1080 ex-shipping (Piccolo AUD 254.95 ≈ HK$1,302). Note: Cooee 1c appears more often than 2c on @neozlighting IG.",
     "material": "Anodised aluminium / brass",
     "fragility": "low",
     "mohdUrl": null,
     "assetFile": "p2-neoz-cooee.webp",
     "imageCredit": "NEOZ official",
-    "imageCreditUrl": "https://www.neoz.com"
+    "imageCreditUrl": "https://www.neoz.com/products/cooee-2c-replacement-body"
   },
   {
     "id": "p2-neoz-piccolo",
@@ -266,14 +266,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 1302,
     "selfImportSource": "NEOZ AU (AUD 254.95)",
-    "selfImportUrl": "https://www.neoz.com",
+    "selfImportUrl": "https://www.neoz.com/products/piccolo",
     "selfImportNote": "AUD 254.95 × 5.1080 ex-shipping.",
     "material": "Machined brass / bronze / steel",
     "fragility": "low",
     "mohdUrl": null,
     "assetFile": "p2-neoz-piccolo.webp",
     "imageCredit": "NEOZ official",
-    "imageCreditUrl": "https://www.neoz.com"
+    "imageCreditUrl": "https://www.neoz.com/products/piccolo"
   },
   {
     "id": "p2-moongkle-beacon",
@@ -289,14 +289,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 458,
     "selfImportSource": "KR retail (KRW 68k–78k; int'l US$113–121)",
-    "selfImportUrl": "https://www.koman.tw",
+    "selfImportUrl": "https://www.koman.tw/products/moongkle-beacon",
     "selfImportNote": "KRW 78,000 × 0.005870 ex-shipping (Taiwan @koman_kr NT$1,850 ≈ HK$439 web anchor; Shopee int'l ≈ HK$885–948).",
     "material": "Stone-textured base & frosted globe",
     "fragility": "low",
     "mohdUrl": null,
     "assetFile": "p2-moongkle-beacon.webp",
     "imageCredit": "Sono Lighting / Moongkle",
-    "imageCreditUrl": "https://m.sonolighting.com"
+    "imageCreditUrl": "https://m.sonolighting.com/product/%EB%AD%89%ED%81%B4-%EB%B9%84%EC%BB%A8-%EB%AC%B4%EB%93%9C%EB%93%B1%EB%94%94%EB%B0%8D-%EC%83%89%EB%B3%80%ED%99%98/13458/"
   },
   {
     "id": "p2-hellemardahl-bonbon",
@@ -312,14 +312,14 @@
     "hkPriceUrl": null,
     "selfImportPriceHkd": 12958,
     "selfImportSource": "Helle Mardahl EU (€1,545)",
-    "selfImportUrl": "https://hellemardahl.eu",
+    "selfImportUrl": "https://hellemardahl.eu/products/bon-bon-table-lamp",
     "selfImportNote": "EUR 1,545 × 8.3868 ex-shipping (Mini Pendant €1,275 ≈ HK$10,693; Muse Prompt 3 saw $1,675 table / $2,400 26cm pendant — currency unlabelled).",
     "material": "Hand-blown coloured glass & brass",
     "fragility": "high",
     "mohdUrl": null,
     "assetFile": "p2-hellemardahl-bonbon.webp",
     "imageCredit": "Helle Mardahl official",
-    "imageCreditUrl": "https://hellemardahl.eu"
+    "imageCreditUrl": "https://hellemardahl.eu/products/bon-bon-table-lamp"
   },
   {
     "id": "p2-articolo-cubo",

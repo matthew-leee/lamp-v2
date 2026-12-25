@@ -6,9 +6,11 @@ import type { ECharts, EChartsOption } from "echarts";
 import {
   type DimensionDef,
   type ResearchSku,
+  type ResearchSource,
   type ScoredBrandResult,
   type WhiteSpaceLevel,
   calcSpreadPct,
+  computeEvidenceTierCounts,
   totalChannelBreadth,
 } from "@/lib/research-scoring";
 
@@ -306,11 +308,18 @@ export function QuadrantBubbleChart({
   );
 }
 
-export function EvidenceTierChart({ scoredBrands }: { scoredBrands: ScoredBrandResult[] }) {
+export function EvidenceTierChart({
+  scoredBrands,
+  sourcesById,
+}: {
+  scoredBrands: ScoredBrandResult[];
+  sourcesById: Map<string, ResearchSource>;
+}) {
   const ref = useRef<HTMLDivElement | null>(null);
   const { width, reducedMotion } = useChartEnvironment(ref);
   const compact = width < 440;
   const top12 = scoredBrands.slice(0, 12).reverse();
+  const countsList = top12.map((r) => computeEvidenceTierCounts(r.brand.sourceIds, sourcesById));
 
   const option: EChartsOption = {
     animation: !reducedMotion,
@@ -320,6 +329,7 @@ export function EvidenceTierChart({ scoredBrands }: { scoredBrands: ScoredBrandR
     legend: { top: 0, textStyle: { color: "#6b574c", fontSize: 10 } },
     xAxis: {
       type: "value",
+      minInterval: 1,
       axisLabel: { color: "#6b574c", fontSize: 10 },
       splitLine: { lineStyle: { color: "#e6dccb", type: "dashed" } },
     },
@@ -334,28 +344,28 @@ export function EvidenceTierChart({ scoredBrands }: { scoredBrands: ScoredBrandR
         type: "bar",
         stack: "ev",
         itemStyle: { color: "#8a533b" },
-        data: top12.map((r) => r.brand.evidenceTierCounts.tier1Hk),
+        data: countsList.map((c) => c.tier1Hk),
       },
       {
         name: "Tier 2 Cross-Border",
         type: "bar",
         stack: "ev",
         itemStyle: { color: "#3f5973" },
-        data: top12.map((r) => r.brand.evidenceTierCounts.tier2CrossBorder),
+        data: countsList.map((c) => c.tier2CrossBorder),
       },
       {
         name: "Tier 3 Global",
         type: "bar",
         stack: "ev",
         itemStyle: { color: "#a57d3e" },
-        data: top12.map((r) => r.brand.evidenceTierCounts.tier3Global),
+        data: countsList.map((c) => c.tier3Global),
       },
       {
         name: "Muse Meta",
         type: "bar",
         stack: "ev",
         itemStyle: { color: "#436352" },
-        data: top12.map((r) => r.brand.evidenceTierCounts.metaMuse),
+        data: countsList.map((c) => c.metaMuse),
       },
     ],
   };
@@ -365,7 +375,7 @@ export function EvidenceTierChart({ scoredBrands }: { scoredBrands: ScoredBrandR
       containerRef={ref}
       option={option}
       heightClass="h-[380px]"
-      ariaLabel="Stacked horizontal bar chart showing evidence tier counts for top 12 brands"
+      ariaLabel="Stacked horizontal bar chart showing cited Source Registry tier counts for top 12 brands"
     />
   );
 }

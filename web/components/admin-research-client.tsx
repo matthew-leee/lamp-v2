@@ -839,10 +839,10 @@ export default function AdminResearchClient({
                 Evidence Strength by Tier (Top 12)
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                Separates HK-primary data from cross-border, global proxy, and Muse Meta bot hits.
+                Counts match each brand’s cited Source Registry records 1-to-1.
               </p>
               <div className="mt-2">
-                <EvidenceTierChart scoredBrands={scoredBrands} />
+                <EvidenceTierChart scoredBrands={scoredBrands} sourcesById={sourcesById} />
               </div>
             </div>
           </section>

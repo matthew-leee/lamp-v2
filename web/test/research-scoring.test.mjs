@@ -235,3 +235,51 @@ test("plan2 white-space dataset integrity: L0/L1/L2, voltage filter, assets, ref
   assert.equal(neoz.totalScore, 80.2);
   assert.equal(neoz.rankDelta, 4);
 });
+
+test("source rigor: zero bare homepage URLs (except login-gated allowlist) and 1-to-1 evidenceTierCounts", async () => {
+  const { computeEvidenceTierCounts } = await import("../lib/research-scoring.ts");
+  const meta = readJson("meta.json");
+  const p1Brands = readJson("plan1-brands.json");
+  const p1Skus = readJson("plan1-skus.json");
+  const p1Sources = readJson("plan1-sources.json");
+  const p2Brands = readJson("plan2-brands.json");
+  const p2Skus = readJson("plan2-skus.json");
+  const p2Sources = readJson("plan2-sources.json");
+
+  const isBare = (u) =>
+    typeof u === "string" &&
+    /^https?:\/\/[^/]+\/?((en|en-us|en-hk|en-gb|zh-hk|zh-tw|it)\/?)?(index\.(html|php)|home)?\/?$/i.test(u);
+  const BARE_ALLOWLIST = new Set(["src-xhs-lamps"]); // native login-gated app — no public deep link
+
+  for (const s of [...p1Sources, ...p2Sources]) {
+    if (BARE_ALLOWLIST.has(s.id)) continue;
+    assert.ok(!isBare(s.url), `bare homepage URL in source ${s.id}: ${s.url}`);
+  }
+  for (const k of [...p1Skus, ...p2Skus]) {
+    for (const field of ["hkPriceUrl", "selfImportUrl", "mohdUrl", "imageCreditUrl"]) {
+      if (k[field]) {
+        assert.ok(!isBare(k[field]), `bare homepage URL in sku ${k.id}.${field}: ${k[field]}`);
+      }
+    }
+  }
+  for (const r of [...meta.runnersUp, ...(meta.plan2RunnersUp ?? [])]) {
+    assert.ok(!isBare(r.url), `bare homepage URL in runner-up ${r.name}: ${r.url}`);
+  }
+
+  const p1Map = new Map(p1Sources.map((s) => [s.id, s]));
+  for (const b of p1Brands) {
+    assert.deepEqual(
+      b.evidenceTierCounts,
+      computeEvidenceTierCounts(b.sourceIds, p1Map),
+      `plan1 evidenceTierCounts drift on ${b.id}`,
+    );
+  }
+  const p2Map = new Map(p2Sources.map((s) => [s.id, s]));
+  for (const b of p2Brands) {
+    assert.deepEqual(
+      b.evidenceTierCounts,
+      computeEvidenceTierCounts(b.sourceIds, p2Map),
+      `plan2 evidenceTierCounts drift on ${b.id}`,
+    );
+  }
+});

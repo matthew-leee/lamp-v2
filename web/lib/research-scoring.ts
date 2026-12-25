@@ -564,6 +564,22 @@ export function totalChannelBreadth(c: ChannelSignal): number {
   return count;
 }
 
+export function computeEvidenceTierCounts(
+  sourceIds: string[],
+  sourcesById: Map<string, ResearchSource>,
+): ResearchBrand["evidenceTierCounts"] {
+  const counts = { tier1Hk: 0, tier2CrossBorder: 0, tier3Global: 0, metaMuse: 0 };
+  for (const id of new Set(sourceIds)) {
+    const src = sourcesById.get(id);
+    if (!src) continue;
+    if (src.tier === "tier1-hk") counts.tier1Hk += 1;
+    else if (src.tier === "tier2-crossborder") counts.tier2CrossBorder += 1;
+    else if (src.tier === "tier3-global") counts.tier3Global += 1;
+    else if (src.tier === "meta-muse") counts.metaMuse += 1;
+  }
+  return counts;
+}
+
 export function formatHkd(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "—";
   return `HK$${Math.round(value).toLocaleString("en-US")}`;

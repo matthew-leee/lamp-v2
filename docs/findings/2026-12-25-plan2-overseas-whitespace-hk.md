@@ -20,7 +20,7 @@ Weights: **Overseas Popularity 25% · Missing in HK 20% · LP Vibe & Craft 15% �
 
 | Rank | Brand | Origin | WS Level | Mohd EU | IG Followers (`2026-12-25`) | Organic | Overseas Ref (HKD eq*) | Default Score | Tier |
 |---:|---|---|---:|:---:|---:|---|---:|---:|:---:|
-| 1 | **GRAU** | DE | L1 | Yes | `33,614` (`@grau`) | Med | HK$3,179–3,372 | **85.5** | A |
+| 1 | **GRAU** | DE | L1 | No* | `33,614` (`@grau`) | Med | HK$3,179–3,372 | **85.5** | A |
 | 2 | **KIMU 柒木設計** | TW | L2 | No | `26,132` (`@kimu_design`) | Med | HK$1,397–1,500 | **81.0** | A |
 | 3 | **Vaarnii** | FI | L2 | No | `48,655` (`@vaarnii`) | Low–Med | HK$2,055–11,699 | **80.6** | A |
 | 4 | **Moongkle 뭉클** | KR | L0 | No | `69,161` (`@moongklelighting_official`) | Med | HK$399–948 | **78.8** | A |
@@ -81,8 +81,8 @@ Several brands recommended by Muse Bot or global roundups were **excluded** afte
 
 ## 4. Mohd EU Supplier Check (Import Feasibility)
 
-- **Confirmed on Mohd (5 of 12 Plan 2 core brands):** `GRAU` (ex-Tobias Grau), `Original BTC`, `RUBN`, `Karman`, `Bover` *(plus L3 exclusions Tala/Pholc and reserves Martinelli Luce/Atelier Areti).*
-- **Absent on Mohd (direct outreach required):** `Vaarnii`, `KIMU`, `LUMIR`, `Moongkle`, `NEOZ`, `Helle Mardahl`, `Articolo Studios`.
+- **Confirmed on Mohd (4 of 12 Plan 2 core brands — verified live HTTP 200 on `/en/brands.html`, `2026-12-25`):** `Original BTC`, `RUBN`, `Karman`, `Bover` *(plus L3 exclusions Tala/Pholc and reserves Martinelli Luce/Atelier Areti).*
+- **Absent on Mohd (direct outreach required):** `GRAU` / `Tobias Grau` *(corrected `2026-12-25`: both `/brands/grau.html` and `/brands/tobias-grau.html` return 404 — raw `marginSupply` score left unchanged pending your review)*, `Vaarnii`, `KIMU`, `LUMIR`, `Moongkle`, `NEOZ`, `Helle Mardahl`, `Articolo Studios`.
 
 ---
 
@@ -90,7 +90,7 @@ Several brands recommended by Muse Bot or global roundups were **excluded** afte
 
 1. **Cordless portable as ritual object** leads 2025–2026 overseas momentum (`GRAU Salt`, `KIMU` portable, `LUMIR`, `Moongkle`, `NEOZ`).
 2. **Mushroom silhouettes are shifting** away from white plastic toward anodised metal, brass, ceramic, washi paper, and hand-blown glass.
-3. **Cleanest Drop-2 pilot trio:** **GRAU** (`Salt Portable`, USB-C, Mohd), **RUBN** (`Lektor Table`, pure `L0`, Mohd), and **Original BTC** (`Hector Medium Dome`, native UK Type-G plug, Mohd) or **Karman** (`Papiria`, USB-C entry, Mohd).
+3. **Cleanest Drop-2 pilot trio:** **GRAU** (`Salt Portable`, USB-C, direct EU retail — not on Mohd), **RUBN** (`Lektor Table`, pure `L0`, Mohd), and **Original BTC** (`Hector Medium Dome`, native UK Type-G plug, Mohd — watch NEXT lookalike) or **Karman** (`Papiria`, USB-C entry, Mohd).
 4. **Best Asian storytelling differentiator:** **KIMU 柒木設計** (`New Old Portable`, USB-C only — strictly exclude 110V TW corded editions!).
 5. **High-margin watchout:** Taiwan/Korea direct sellers (`LUMIR`, `Moongkle`) ship directly to HK at low retail prices, compressing standalone margins — better suited for bundles/entry gifts than flagship drops.
 

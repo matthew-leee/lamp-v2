@@ -14,22 +14,74 @@
     "heroSkuId": "at-vp9",
     "heroAssetFile": "andtradition-vp9.webp",
     "tagline": "Verner Panton's Flowerpot VP9/VP3 — closest sibling to Panthella 160 in HK.",
-    "hkStockists": ["HOMELESS.hk", "IG Select Shop (@tacktackstudio)"],
+    "hkStockists": [
+      "HOMELESS.hk",
+      "IG Select Shop (@tacktackstudio)"
+    ],
     "lpPairingNote": "Created by Verner Panton (same designer as Panthella). Appears beside Panthella 160 in HK IG pre-orders, Reddit threads, and XHS home setups.",
-    "pros": ["Same iconic designer (Verner Panton) as Panthella", "Massive colourway pull for repeat buyers & gifting", "Compact USB-C VP9 + corded 220–240V VP3/VP1 ladder", "Stocked on Mohd"],
-    "risks": ["Heavy Taobao/replica flooding in HK", "Frequent FDS 20–25% off promos push self-import near HK$1,220", "HOMELESS already stocks wide colour range at HK$1,740"],
+    "pros": [
+      "Same iconic designer (Verner Panton) as Panthella",
+      "Massive colourway pull for repeat buyers & gifting",
+      "Compact USB-C VP9 + corded 220–240V VP3/VP1 ladder",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Heavy Taobao/replica flooding in HK",
+      "Frequent FDS 20–25% off promos push self-import near HK$1,220",
+      "HOMELESS already stocks wide colour range at HK$1,740"
+    ],
     "verdict": "Drop-2 Priority",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 2, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 3, "tier2CrossBorder": 2, "tier3Global": 3, "metaMuse": 1 },
-    "scores": {
-      "overlap": { "value": 9.2, "reason": "Top Panthella sibling across HK select shop (@tacktackstudio), HOMELESS, Home Journal, XHS, and Reddit." },
-      "aesthetic": { "value": 9.0, "reason": "Identical Verner Panton mid-century lineage; glossy domes shine in Daylight & Nocturne photos." },
-      "practicality": { "value": 8.8, "reason": "USB-C VP9 weighs little and ships safely; VP1/VP3 run native 220–240V." },
-      "priceLadder": { "value": 9.2, "reason": "VP9 (HK$1,740) sits right beside Panthella 160 while VP3/VP2 climb to HK$5,545." },
-      "marginSupply": { "value": 5.2, "reason": "Stocked on Mohd, but FDS discounts VP9 down to ~€146 (~HK$1,221 ex-ship) vs HK$1,740 local." },
-      "trustRisk": { "value": 4.4, "reason": "One of the most duplicated silhouettes in HK/China; requires strong authenticity proof." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 2,
+      "hkForumsAndSocial": 2
     },
-    "sourceIds": ["src-hl-vp9", "src-muse-tacktack", "src-fds-vp9", "src-mohd-catalog", "src-hj-brands", "src-reddit-lp", "src-xhs-lamps"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 2,
+      "tier3Global": 2,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 9.2,
+        "reason": "Top Panthella sibling across HK select shop (@tacktackstudio), HOMELESS, Home Journal, XHS, and Reddit."
+      },
+      "aesthetic": {
+        "value": 9.0,
+        "reason": "Identical Verner Panton mid-century lineage; glossy domes shine in Daylight & Nocturne photos."
+      },
+      "practicality": {
+        "value": 8.8,
+        "reason": "USB-C VP9 weighs little and ships safely; VP1/VP3 run native 220–240V."
+      },
+      "priceLadder": {
+        "value": 9.2,
+        "reason": "VP9 (HK$1,740) sits right beside Panthella 160 while VP3/VP2 climb to HK$5,545."
+      },
+      "marginSupply": {
+        "value": 5.2,
+        "reason": "Stocked on Mohd, but FDS discounts VP9 down to ~€146 (~HK$1,221 ex-ship) vs HK$1,740 local."
+      },
+      "trustRisk": {
+        "value": 4.4,
+        "reason": "One of the most duplicated silhouettes in HK/China; requires strong authenticity proof."
+      }
+    },
+    "sourceIds": [
+      "src-hl-vp9",
+      "src-muse-tacktack",
+      "src-fds-vp9",
+      "src-mohd-catalog",
+      "src-hj-brands",
+      "src-reddit-lp",
+      "src-xhs-lamps"
+    ]
   },
   {
     "id": "artemide",
@@ -46,22 +98,76 @@
     "heroSkuId": "art-tolomeo-micro",
     "heroAssetFile": "artemide-tolomeo-micro.webp",
     "tagline": "MyConcept's #1 SKU count (289); Tolomeo Micro & Nessino flank LP directly.",
-    "hkStockists": ["MyConcept", "Lane Crawford"],
+    "hkStockists": [
+      "MyConcept",
+      "Lane Crawford"
+    ],
     "lpPairingNote": "MyConcept ranks Tolomeo Micro (HK$2,900) in its top-5 'Most Chosen' right under PH 5 & Panthella, and positions Melampo Night beside Panthella 250.",
-    "pros": ["Highest HK dealer SKU depth alongside LP (289 items at MyConcept)", "Span from HK$2,000 Eclisse / HK$2,700 Nessino up to HK$9,200+ Pirce", "High brand authority among HK architects and XHS buyers", "Stocked on Mohd"],
-    "risks": ["Tolomeo articulated arms need careful box packing", "Nessino polycarbonate feels lighter than glass icons", "Eclisse/Nessino widely replicated online"],
+    "pros": [
+      "Highest HK dealer SKU depth alongside LP (289 items at MyConcept)",
+      "Span from HK$2,000 Eclisse / HK$2,700 Nessino up to HK$9,200+ Pirce",
+      "High brand authority among HK architects and XHS buyers",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Tolomeo articulated arms need careful box packing",
+      "Nessino polycarbonate feels lighter than glass icons",
+      "Eclisse/Nessino widely replicated online"
+    ],
     "verdict": "Drop-2 Priority",
-    "channelSignals": { "dealerMyConcept": 2, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 1, "crossBorderFdsMohd": 2, "hkMedia": 2, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 5, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 2 },
-    "scores": {
-      "overlap": { "value": 9.4, "reason": "Explicitly co-merchandised with LP in MyConcept's top-5 chosen list, table-lamp guide, and pendant guide." },
-      "aesthetic": { "value": 8.6, "reason": "Iconic Italian engineering (Tolomeo) and Space-Age warmth (Nessino, Eclisse) complement Danish glare-free forms." },
-      "practicality": { "value": 7.6, "reason": "Native 220–240V compact desk/bedside footprints fit HK flats well; articulated arms add modest packing care." },
-      "priceLadder": { "value": 9.4, "reason": "Covers HK$2,000 entry (Eclisse), HK$2,700–3,600 (Nessino/Tolomeo Micro), and HK$9k–13k pendants." },
-      "marginSupply": { "value": 7.0, "reason": "Stocked on Mohd; Tolomeo Micro HK$2,900 vs FDS ~€200–250 (~HK$1,673–2,091 ex-ship) leaves solid room." },
-      "trustRisk": { "value": 6.4, "reason": "Strong HK brand recognition; Nessino faces dupes while Tolomeo machined aluminum is harder to fake." }
+    "channelSignals": {
+      "dealerMyConcept": 2,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 1,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 2,
+      "hkForumsAndSocial": 2
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-tolomeo", "src-mc-nessino", "src-muse-mc-guide", "src-mohd-catalog", "src-lc-home", "src-hj-brands", "src-reddit-lp", "src-xhs-lamps"]
+    "evidenceTierCounts": {
+      "tier1Hk": 6,
+      "tier2CrossBorder": 1,
+      "tier3Global": 2,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 9.4,
+        "reason": "Explicitly co-merchandised with LP in MyConcept's top-5 chosen list, table-lamp guide, and pendant guide."
+      },
+      "aesthetic": {
+        "value": 8.6,
+        "reason": "Iconic Italian engineering (Tolomeo) and Space-Age warmth (Nessino, Eclisse) complement Danish glare-free forms."
+      },
+      "practicality": {
+        "value": 7.6,
+        "reason": "Native 220–240V compact desk/bedside footprints fit HK flats well; articulated arms add modest packing care."
+      },
+      "priceLadder": {
+        "value": 9.4,
+        "reason": "Covers HK$2,000 entry (Eclisse), HK$2,700–3,600 (Nessino/Tolomeo Micro), and HK$9k–13k pendants."
+      },
+      "marginSupply": {
+        "value": 7.0,
+        "reason": "Stocked on Mohd; Tolomeo Micro HK$2,900 vs FDS ~€200–250 (~HK$1,673–2,091 ex-ship) leaves solid room."
+      },
+      "trustRisk": {
+        "value": 6.4,
+        "reason": "Strong HK brand recognition; Nessino faces dupes while Tolomeo machined aluminum is harder to fake."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-tolomeo",
+      "src-mc-nessino",
+      "src-muse-mc-guide",
+      "src-mohd-catalog",
+      "src-lc-home",
+      "src-hj-brands",
+      "src-reddit-lp",
+      "src-xhs-lamps"
+    ]
   },
   {
     "id": "flos",
@@ -78,22 +184,78 @@
     "heroSkuId": "flos-bellhop",
     "heroAssetFile": "flos-bellhop.webp",
     "tagline": "Blue-chip Italian icon (Bellhop portable + Snoopy) spanning every major HK showroom.",
-    "hkStockists": ["COLOURLIVING", "Zodiac Lighting", "Lane Crawford", "Archetypal"],
+    "hkStockists": [
+      "COLOURLIVING",
+      "Zodiac Lighting",
+      "Lane Crawford",
+      "Archetypal"
+    ],
     "lpPairingNote": "Most cited non-Nordic equal to Louis Poulsen in HK media (M+ museum, Home Journal) and luxury retail (Bellhop HK$2.3k vs Panthella, Snoopy HK$11.1k vs PH 3/2).",
-    "pros": ["Bellhop portable is durable, USB-C, and sits right beside Panthella 160/250", "Snoopy (HK$11,100) rivals PH 3/2 in collector prestige", "High HK awareness across Lane Crawford, ColourLiving, Zodiac, and M+", "Stocked on Mohd"],
-    "risks": ["Snoopy marble base is very heavy (air-freight cost)", "Farfetch HK discounts Bellhop/Snoopy near HK retail", "Multiple strong authorised HK dealers"],
+    "pros": [
+      "Bellhop portable is durable, USB-C, and sits right beside Panthella 160/250",
+      "Snoopy (HK$11,100) rivals PH 3/2 in collector prestige",
+      "High HK awareness across Lane Crawford, ColourLiving, Zodiac, and M+",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Snoopy marble base is very heavy (air-freight cost)",
+      "Farfetch HK discounts Bellhop/Snoopy near HK retail",
+      "Multiple strong authorised HK dealers"
+    ],
     "verdict": "Drop-2 Priority",
-    "channelSignals": { "dealerMyConcept": 1, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 2, "dealerLaneCrawford": 2, "crossBorderFdsMohd": 2, "hkMedia": 2, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 6, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 8.9, "reason": "Cross-stocked across ColourLiving, Lane Crawford, Zodiac, Archetypal, and named in MyConcept's HK brand guide." },
-      "aesthetic": { "value": 9.5, "reason": "Castiglioni & Barber-Osgerby icons carry equal museum-grade prestige to Poul Henningsen." },
-      "practicality": { "value": 7.8, "reason": "Bellhop is ultra-practical USB-C polycarbonate; Snoopy is heavy Carrara marble (freight cost)." },
-      "priceLadder": { "value": 9.5, "reason": "Mirror-image ladder to LP: Bellhop portable HK$2,300–2,700 and Snoopy table HK$11,100." },
-      "marginSupply": { "value": 7.4, "reason": "Stocked on Mohd; healthy Bellhop spread (~€196–218 vs HK$2,300–2,700) though Farfetch HK watches closely." },
-      "trustRisk": { "value": 6.8, "reason": "Strong HK dealer network; Bellhop has replicas, Snoopy's marble weight deters cheap fakes." }
+    "channelSignals": {
+      "dealerMyConcept": 1,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 2,
+      "dealerLaneCrawford": 2,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 2,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-cl-bellhop", "src-cl-snoopy", "src-mc-blog-en", "src-lc-home", "src-zodiac", "src-hj-brands", "src-fds-bellhop", "src-mohd-catalog", "src-xhs-lamps"]
+    "evidenceTierCounts": {
+      "tier1Hk": 6,
+      "tier2CrossBorder": 2,
+      "tier3Global": 1,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 8.9,
+        "reason": "Cross-stocked across ColourLiving, Lane Crawford, Zodiac, Archetypal, and named in MyConcept's HK brand guide."
+      },
+      "aesthetic": {
+        "value": 9.5,
+        "reason": "Castiglioni & Barber-Osgerby icons carry equal museum-grade prestige to Poul Henningsen."
+      },
+      "practicality": {
+        "value": 7.8,
+        "reason": "Bellhop is ultra-practical USB-C polycarbonate; Snoopy is heavy Carrara marble (freight cost)."
+      },
+      "priceLadder": {
+        "value": 9.5,
+        "reason": "Mirror-image ladder to LP: Bellhop portable HK$2,300–2,700 and Snoopy table HK$11,100."
+      },
+      "marginSupply": {
+        "value": 7.4,
+        "reason": "Stocked on Mohd; healthy Bellhop spread (~€196–218 vs HK$2,300–2,700) though Farfetch HK watches closely."
+      },
+      "trustRisk": {
+        "value": 6.8,
+        "reason": "Strong HK dealer network; Bellhop has replicas, Snoopy's marble weight deters cheap fakes."
+      }
+    },
+    "sourceIds": [
+      "src-cl-bellhop",
+      "src-cl-snoopy",
+      "src-mc-blog-en",
+      "src-lc-home",
+      "src-zodiac",
+      "src-hj-brands",
+      "src-fds-bellhop",
+      "src-mohd-catalog",
+      "src-xhs-lamps"
+    ]
   },
   {
     "id": "audo-copenhagen",
@@ -110,22 +272,76 @@
     "heroSkuId": "audo-carrie",
     "heroAssetFile": "audo-carrie.webp",
     "tagline": "Formerly Menu — Hashira & Carrie portables plus JWDA table bridge entry to luxury.",
-    "hkStockists": ["MyConcept", "HOMELESS.hk", "COLOURLIVING", "IG 代購 (@ssteno_o)"],
+    "hkStockists": [
+      "MyConcept",
+      "HOMELESS.hk",
+      "COLOURLIVING",
+      "IG 代購 (@ssteno_o)"
+    ],
     "lpPairingNote": "Only brand seen across ALL three of MyConcept, HOMELESS, ColourLiving, PLUS an HK IG 代購 grid (@ssteno_o) sitting directly next to Panthella 160.",
-    "pros": ["Broadest HK channel co-occurrence with LP (3 major retailers + IG 代購)", "Carrie & Hashira portables give warm linen/glass hygge glow", "JWDA (HK$2,170–4,580) uses concrete/marble + brass dimmer dial", "Stocked on Mohd"],
-    "risks": ["Rebrand from 'Menu' slightly splits older search awareness", "Hashira linen/glass shades require careful cushioning", "HK$1,400 IG 代購 pricing compresses Carrie/Hashira margins"],
+    "pros": [
+      "Broadest HK channel co-occurrence with LP (3 major retailers + IG 代購)",
+      "Carrie & Hashira portables give warm linen/glass hygge glow",
+      "JWDA (HK$2,170–4,580) uses concrete/marble + brass dimmer dial",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Rebrand from 'Menu' slightly splits older search awareness",
+      "Hashira linen/glass shades require careful cushioning",
+      "HK$1,400 IG 代購 pricing compresses Carrie/Hashira margins"
+    ],
     "verdict": "Drop-2 Priority",
-    "channelSignals": { "dealerMyConcept": 2, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 2, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 5, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 2 },
-    "scores": {
-      "overlap": { "value": 9.3, "reason": "Co-stocked at MyConcept (JWDA, Circular), HOMELESS (Carrie, Hashira), ColourLiving (Carrie), and Muse @ssteno_o." },
-      "aesthetic": { "value": 8.6, "reason": "Soft minimalist Nordic tactile materials (linen, travertine, brass, opal glass) fit HK quiet-luxury interiors." },
-      "practicality": { "value": 8.4, "reason": "Carrie & Hashira are USB-C rechargeable; JWDA is compact 220–240V desk scale." },
-      "priceLadder": { "value": 8.8, "reason": "Carrie (HK$1,730) & Hashira (HK$1,990) match Panthella; Circular/floor pieces climb to HK$6k–17k." },
-      "marginSupply": { "value": 6.6, "reason": "Stocked on Mohd; ColourLiving Carrie (HK$2,280–2,640) offers headroom vs EU ~€160–200, though @ssteno_o prices tight." },
-      "trustRisk": { "value": 7.4, "reason": "Lower counterfeit noise than Flowerpot/Akari; Menu→Audo naming needs brief buyer clarity." }
+    "channelSignals": {
+      "dealerMyConcept": 2,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 2,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 2
     },
-    "sourceIds": ["src-hl-carrie", "src-hl-hashira", "src-mc-lighting", "src-cl-carrie", "src-muse-ssteno", "src-muse-mc-pendant", "src-mohd-catalog"]
+    "evidenceTierCounts": {
+      "tier1Hk": 5,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 9.3,
+        "reason": "Co-stocked at MyConcept (JWDA, Circular), HOMELESS (Carrie, Hashira), ColourLiving (Carrie), and Muse @ssteno_o."
+      },
+      "aesthetic": {
+        "value": 8.6,
+        "reason": "Soft minimalist Nordic tactile materials (linen, travertine, brass, opal glass) fit HK quiet-luxury interiors."
+      },
+      "practicality": {
+        "value": 8.4,
+        "reason": "Carrie & Hashira are USB-C rechargeable; JWDA is compact 220–240V desk scale."
+      },
+      "priceLadder": {
+        "value": 8.8,
+        "reason": "Carrie (HK$1,730) & Hashira (HK$1,990) match Panthella; Circular/floor pieces climb to HK$6k–17k."
+      },
+      "marginSupply": {
+        "value": 6.6,
+        "reason": "Stocked on Mohd; ColourLiving Carrie (HK$2,280–2,640) offers headroom vs EU ~€160–200, though @ssteno_o prices tight."
+      },
+      "trustRisk": {
+        "value": 7.4,
+        "reason": "Lower counterfeit noise than Flowerpot/Akari; Menu→Audo naming needs brief buyer clarity."
+      }
+    },
+    "sourceIds": [
+      "src-hl-carrie",
+      "src-hl-hashira",
+      "src-mc-lighting",
+      "src-cl-carrie",
+      "src-muse-ssteno",
+      "src-muse-mc-pendant",
+      "src-mohd-catalog"
+    ]
   },
   {
     "id": "oluce",
@@ -142,22 +358,73 @@
     "heroSkuId": "oluce-atollo",
     "heroAssetFile": "oluce-atollo.webp",
     "tagline": "Vico Magistretti's 1977 Atollo — the gold-standard mushroom heirloom alternative to PH.",
-    "hkStockists": ["MyConcept", "COLOURLIVING"],
+    "hkStockists": [
+      "MyConcept",
+      "COLOURLIVING"
+    ],
     "lpPairingNote": "Stocked beside LP at MyConcept (79 SKUs) and Flos at ColourLiving. Frequently cross-shopped on Reddit and FDS against Panthella/PH table lamps.",
-    "pros": ["Strongest PH-tier margin headroom (Atollo HK$7,650–11,000+ vs EU ~€753–887+)", "Compasso d'Oro museum icon with unmistakable silhouette", "Metal version (L0239) is durable to ship vs opal glass", "Stocked on Mohd"],
-    "risks": ["No low-price portable acquisition SKU", "Opal glass variants are fragile and need double-box freight", "Satin gold/bronze replicas circulate widely"],
+    "pros": [
+      "Strongest PH-tier margin headroom (Atollo HK$7,650–11,000+ vs EU ~€753–887+)",
+      "Compasso d'Oro museum icon with unmistakable silhouette",
+      "Metal version (L0239) is durable to ship vs opal glass",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "No low-price portable acquisition SKU",
+      "Opal glass variants are fragile and need double-box freight",
+      "Satin gold/bronze replicas circulate widely"
+    ],
     "verdict": "High-Ticket Anchor",
-    "channelSignals": { "dealerMyConcept": 2, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 2, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 3, "tier2CrossBorder": 2, "tier3Global": 2, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 7.6, "reason": "Core MyConcept (79 SKUs) & ColourLiving icon; repeatedly paired with LP on Reddit and FDS." },
-      "aesthetic": { "value": 9.3, "reason": "Geometric bronze/gold/opal mushroom sculpture rivals PH 3/2 in architectural authority and night glow." },
-      "practicality": { "value": 6.8, "reason": "Native 220–240V; metal L0239 ships well, opal glass L023 needs fragile handling." },
-      "priceLadder": { "value": 7.8, "reason": "Squarely matches PH 2/1 & PH 3/2 revenue band (HK$7.6k–13k+); lacks portable entry SKU." },
-      "marginSupply": { "value": 8.4, "reason": "Stocked on Mohd; wide HK retail vs EU spread and fewer aggressive local discount wars than portables." },
-      "trustRisk": { "value": 6.6, "reason": "Strong collector respect; metal finish replicas exist so provenance/finish photos matter." }
+    "channelSignals": {
+      "dealerMyConcept": 2,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 2,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-oluce", "src-cl-atollo", "src-fds-atollo", "src-mohd-catalog", "src-reddit-lp"]
+    "evidenceTierCounts": {
+      "tier1Hk": 3,
+      "tier2CrossBorder": 2,
+      "tier3Global": 1,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 7.6,
+        "reason": "Core MyConcept (79 SKUs) & ColourLiving icon; repeatedly paired with LP on Reddit and FDS."
+      },
+      "aesthetic": {
+        "value": 9.3,
+        "reason": "Geometric bronze/gold/opal mushroom sculpture rivals PH 3/2 in architectural authority and night glow."
+      },
+      "practicality": {
+        "value": 6.8,
+        "reason": "Native 220–240V; metal L0239 ships well, opal glass L023 needs fragile handling."
+      },
+      "priceLadder": {
+        "value": 7.8,
+        "reason": "Squarely matches PH 2/1 & PH 3/2 revenue band (HK$7.6k–13k+); lacks portable entry SKU."
+      },
+      "marginSupply": {
+        "value": 8.4,
+        "reason": "Stocked on Mohd; wide HK retail vs EU spread and fewer aggressive local discount wars than portables."
+      },
+      "trustRisk": {
+        "value": 6.6,
+        "reason": "Strong collector respect; metal finish replicas exist so provenance/finish photos matter."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-oluce",
+      "src-cl-atollo",
+      "src-fds-atollo",
+      "src-mohd-catalog",
+      "src-reddit-lp"
+    ]
   },
   {
     "id": "gubi",
@@ -174,22 +441,71 @@
     "heroSkuId": "gubi-multi-lite-portable",
     "heroAssetFile": "gubi-multi-lite-portable.webp",
     "tagline": "Multi-Lite rotating-shade icon & Bestlite — Danish sculptural luxury next to PH.",
-    "hkStockists": ["COLOURLIVING", "Nature Evolution"],
+    "hkStockists": [
+      "COLOURLIVING",
+      "Nature Evolution"
+    ],
     "lpPairingNote": "Named in Reddit's top 3 Danish alternatives to Louis Poulsen; Multi-Lite portable/table/pendant stocked at ColourLiving alongside Flos & Oluce.",
-    "pros": ["Rotating brass/metal shades let buyers shape glare-free light interactively", "Multi-Lite Pendant/Table (HK$9,400) matches PH 2/1 / PH 5 revenue band", "Metal shade construction resists shipping breakage", "Stocked on Mohd"],
-    "risks": ["Multi-Lite Portable at HK$4,700 sits above Panthella's impulse sweet spot", "Lower HK mass-market social volume than Flos/Artemide"],
+    "pros": [
+      "Rotating brass/metal shades let buyers shape glare-free light interactively",
+      "Multi-Lite Pendant/Table (HK$9,400) matches PH 2/1 / PH 5 revenue band",
+      "Metal shade construction resists shipping breakage",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Multi-Lite Portable at HK$4,700 sits above Panthella's impulse sweet spot",
+      "Lower HK mass-market social volume than Flos/Artemide"
+    ],
     "verdict": "High-Ticket Anchor",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 2, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 2, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 7.0, "reason": "Strong ColourLiving presence beside Flos/Oluce and Reddit consensus Danish peer to LP." },
-      "aesthetic": { "value": 9.1, "reason": "Louis Weisdorf 1972 brass geometry photographs brilliantly lit & unlit; screams Danish collector taste." },
-      "practicality": { "value": 7.6, "reason": "Metal shades travel safely; Multi-Lite Portable is USB-C and corded models are 220–240V." },
-      "priceLadder": { "value": 8.4, "reason": "Portable (HK$4,700) to Table/Pendant (HK$9,400) bridges mid-premium directly into PH 2/1 territory." },
-      "marginSupply": { "value": 7.8, "reason": "Stocked on Mohd; Multi-Lite Pendant HK$9,400 vs EU ~€450–600 (~HK$3,765–5,019 ex-ship) is compelling." },
-      "trustRisk": { "value": 7.2, "reason": "Complex rotating brass rings deter cheap convincing dupes; moderate HK distributor overlap." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 2,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-cl-multilite-p", "src-cl-multilite-pd", "src-ne-multilite", "src-mohd-catalog", "src-reddit-lp"]
+    "evidenceTierCounts": {
+      "tier1Hk": 3,
+      "tier2CrossBorder": 1,
+      "tier3Global": 1,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 7.0,
+        "reason": "Strong ColourLiving presence beside Flos/Oluce and Reddit consensus Danish peer to LP."
+      },
+      "aesthetic": {
+        "value": 9.1,
+        "reason": "Louis Weisdorf 1972 brass geometry photographs brilliantly lit & unlit; screams Danish collector taste."
+      },
+      "practicality": {
+        "value": 7.6,
+        "reason": "Metal shades travel safely; Multi-Lite Portable is USB-C and corded models are 220–240V."
+      },
+      "priceLadder": {
+        "value": 8.4,
+        "reason": "Portable (HK$4,700) to Table/Pendant (HK$9,400) bridges mid-premium directly into PH 2/1 territory."
+      },
+      "marginSupply": {
+        "value": 7.8,
+        "reason": "Stocked on Mohd; Multi-Lite Pendant HK$9,400 vs EU ~€450–600 (~HK$3,765–5,019 ex-ship) is compelling."
+      },
+      "trustRisk": {
+        "value": 7.2,
+        "reason": "Complex rotating brass rings deter cheap convincing dupes; moderate HK distributor overlap."
+      }
+    },
+    "sourceIds": [
+      "src-cl-multilite-p",
+      "src-cl-multilite-pd",
+      "src-ne-multilite",
+      "src-mohd-catalog",
+      "src-reddit-lp"
+    ]
   },
   {
     "id": "ambientec",
@@ -206,22 +522,71 @@
     "heroSkuId": "amb-turn",
     "heroAssetFile": "ambientec-turn.webp",
     "tagline": "Machined-brass & crystal cordless jewels from Japan — quiet-luxury upgrade from Panthella.",
-    "hkStockists": ["COLOURLIVING (official HK stockist)"],
+    "hkStockists": [
+      "COLOURLIVING (official HK stockist)"
+    ],
     "lpPairingNote": "Hero of XHS 'quiet luxury / fine-dining' mood lighting right beside Panthella & Akari. Official HK stockist ColourLiving also carries Flos, Oluce, and Gubi.",
-    "pros": ["100% USB-C universal 100–240V charging — zero transformer headache", "Very hard to counterfeit machined solid metal & hand-cut crystal", "High AOV (HK$3,200–10,250) in tiny, dense, low-volume gift boxes", "Stocked on Mohd (EU distribution!)"],
-    "risks": ["Single primary HK dealer (ColourLiving) raises brand-exclusivity awareness", "Smaller consumer recognition than Danish/Italian icons outside XHS/design crowd", "Turn+ crystal glass needs foam cushioning"],
+    "pros": [
+      "100% USB-C universal 100–240V charging — zero transformer headache",
+      "Very hard to counterfeit machined solid metal & hand-cut crystal",
+      "High AOV (HK$3,200–10,250) in tiny, dense, low-volume gift boxes",
+      "Stocked on Mohd (EU distribution!)"
+    ],
+    "risks": [
+      "Single primary HK dealer (ColourLiving) raises brand-exclusivity awareness",
+      "Smaller consumer recognition than Danish/Italian icons outside XHS/design crowd",
+      "Turn+ crystal glass needs foam cushioning"
+    ],
     "verdict": "Strong Addition",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 2, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 6.4, "reason": "Co-stocked at ColourLiving with Flos/Oluce/Gubi and huge XHS overlap with Panthella/Akari buyers." },
-      "aesthetic": { "value": 9.4, "reason": "Peak tactile luxury: warm dimmed candlelight optics & solid brass weight excel in Nocturne 2700K shots." },
-      "practicality": { "value": 8.6, "reason": "Compact cordless USB-C (universal 100–240V charger); dense footprint ideal for HK dining/bar ledges." },
-      "priceLadder": { "value": 8.0, "reason": "Bridges Panthella 250 upgrade (Xtal HK$3,200) into PH-entry pricing (Turn HK$5,200–6,900, Turn+ HK$7,200)." },
-      "marginSupply": { "value": 8.4, "reason": "Stocked on Mohd; Turn HK$5,200–6,900 vs EU ~€330–400 (~HK$2,761–3,346 ex-ship) offers exceptional spread." },
-      "trustRisk": { "value": 8.6, "reason": "Machined metal & crystal tolerances defeat cheap dupes; prestigious IP66 Japanese build." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 2,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-cl-amb-turn", "src-cl-amb-xtal", "src-amb-stockist", "src-mohd-catalog", "src-xhs-lamps"]
+    "evidenceTierCounts": {
+      "tier1Hk": 3,
+      "tier2CrossBorder": 1,
+      "tier3Global": 1,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.4,
+        "reason": "Co-stocked at ColourLiving with Flos/Oluce/Gubi and huge XHS overlap with Panthella/Akari buyers."
+      },
+      "aesthetic": {
+        "value": 9.4,
+        "reason": "Peak tactile luxury: warm dimmed candlelight optics & solid brass weight excel in Nocturne 2700K shots."
+      },
+      "practicality": {
+        "value": 8.6,
+        "reason": "Compact cordless USB-C (universal 100–240V charger); dense footprint ideal for HK dining/bar ledges."
+      },
+      "priceLadder": {
+        "value": 8.0,
+        "reason": "Bridges Panthella 250 upgrade (Xtal HK$3,200) into PH-entry pricing (Turn HK$5,200–6,900, Turn+ HK$7,200)."
+      },
+      "marginSupply": {
+        "value": 8.4,
+        "reason": "Stocked on Mohd; Turn HK$5,200–6,900 vs EU ~€330–400 (~HK$2,761–3,346 ex-ship) offers exceptional spread."
+      },
+      "trustRisk": {
+        "value": 8.6,
+        "reason": "Machined metal & crystal tolerances defeat cheap dupes; prestigious IP66 Japanese build."
+      }
+    },
+    "sourceIds": [
+      "src-cl-amb-turn",
+      "src-cl-amb-xtal",
+      "src-amb-stockist",
+      "src-mohd-catalog",
+      "src-xhs-lamps"
+    ]
   },
   {
     "id": "verpan",
@@ -238,22 +603,70 @@
     "heroSkuId": "ver-pantop-portable",
     "heroAssetFile": "verpan-pantop-portable.webp",
     "tagline": "Verner Panton's official sister house — Pantop Portable is a playful Panthella cousin.",
-    "hkStockists": ["HOMELESS.hk"],
+    "hkStockists": [
+      "HOMELESS.hk"
+    ],
     "lpPairingNote": "Recommended by Reddit and Taiwan/Danish retail guides as the direct Verner Panton continuation beyond Louis Poulsen's Panthella.",
-    "pros": ["Same designer story (Verner Panton) converts Panthella fans effortlessly", "Compact bell silhouette at HK$1,598–2,025 directly matches Panthella 160", "Chrome variant aligns with metallic Panthella collector tastes", "Stocked on Mohd"],
-    "risks": ["Thin local spread: HOMELESS HK$1,598 already matches EU ~€155–188 (~HK$1,297–1,573)", "Weak organic HK Meta co-occurrence so far"],
+    "pros": [
+      "Same designer story (Verner Panton) converts Panthella fans effortlessly",
+      "Compact bell silhouette at HK$1,598–2,025 directly matches Panthella 160",
+      "Chrome variant aligns with metallic Panthella collector tastes",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Thin local spread: HOMELESS HK$1,598 already matches EU ~€155–188 (~HK$1,297–1,573)",
+      "Weak organic HK Meta co-occurrence so far"
+    ],
     "verdict": "Strong Addition",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 3, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 6.8, "reason": "Direct Verner Panton link; strong TW/DK retail & Reddit pairing, modest HK-specific organic evidence." },
-      "aesthetic": { "value": 8.4, "reason": "Vibrant glossy Panton bell forms photograph cheerfully alongside Panthella 160." },
-      "practicality": { "value": 8.8, "reason": "Lightweight USB-C Pantop Portable + 220–240V Ø23 corded table/pendant." },
-      "priceLadder": { "value": 7.8, "reason": "Matches Panthella 160 entry band (HK$1,598–2,750); larger VP Globe climbs much higher." },
-      "marginSupply": { "value": 5.4, "reason": "Stocked on Mohd, but HOMELESS HK$1,598 leaves very narrow margin vs EU ~€155–188 ex-ship." },
-      "trustRisk": { "value": 6.8, "reason": "Less dupe-saturated than Flowerpot, though lower HK household recognition." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-hl-pantop", "src-verpan-eu", "src-mohd-catalog", "src-reddit-lp", "src-muse-report"]
+    "evidenceTierCounts": {
+      "tier1Hk": 1,
+      "tier2CrossBorder": 2,
+      "tier3Global": 1,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.8,
+        "reason": "Direct Verner Panton link; strong TW/DK retail & Reddit pairing, modest HK-specific organic evidence."
+      },
+      "aesthetic": {
+        "value": 8.4,
+        "reason": "Vibrant glossy Panton bell forms photograph cheerfully alongside Panthella 160."
+      },
+      "practicality": {
+        "value": 8.8,
+        "reason": "Lightweight USB-C Pantop Portable + 220–240V Ø23 corded table/pendant."
+      },
+      "priceLadder": {
+        "value": 7.8,
+        "reason": "Matches Panthella 160 entry band (HK$1,598–2,750); larger VP Globe climbs much higher."
+      },
+      "marginSupply": {
+        "value": 5.4,
+        "reason": "Stocked on Mohd, but HOMELESS HK$1,598 leaves very narrow margin vs EU ~€155–188 ex-ship."
+      },
+      "trustRisk": {
+        "value": 6.8,
+        "reason": "Less dupe-saturated than Flowerpot, though lower HK household recognition."
+      }
+    },
+    "sourceIds": [
+      "src-hl-pantop",
+      "src-verpan-eu",
+      "src-mohd-catalog",
+      "src-reddit-lp",
+      "src-muse-report"
+    ]
   },
   {
     "id": "secto-design",
@@ -270,22 +683,70 @@
     "heroSkuId": "secto-octo-4240",
     "heroAssetFile": "secto-octo-4240.webp",
     "tagline": "Hand-pressed Finnish birch pendants — warm Japandi dining partner to PH table lamps.",
-    "hkStockists": ["Manks (Wong Chuk Hang)"],
+    "hkStockists": [
+      "Manks (Wong Chuk Hang)"
+    ],
     "lpPairingNote": "Featured directly alongside Louis Poulsen in Manks' HK Facebook lighting reel (Muse report, 2026-02-12); ideal dining pendant paired with PH table lamps.",
-    "pros": ["Strong warm glare-free timber light matches PH optics philosophy", "PEFC-certified Finnish craftsmanship resists cheap flat-pack clones", "HK$9,720 Octo 4240 sits in PH 5 / PH 2/1 flagship band", "Stocked on Mohd"],
-    "risks": ["Bulky box (Ø54 × H68 cm) raises dimensional air-freight cost", "No rechargeable portable entry SKU", "Hardwired ceiling pendant requires HK electrician installation"],
+    "pros": [
+      "Strong warm glare-free timber light matches PH optics philosophy",
+      "PEFC-certified Finnish craftsmanship resists cheap flat-pack clones",
+      "HK$9,720 Octo 4240 sits in PH 5 / PH 2/1 flagship band",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Bulky box (Ø54 × H68 cm) raises dimensional air-freight cost",
+      "No rechargeable portable entry SKU",
+      "Hardwired ceiling pendant requires HK electrician installation"
+    ],
     "verdict": "High-Ticket Anchor",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 2, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 1 },
-    "scores": {
-      "overlap": { "value": 6.6, "reason": "Verified Manks HK showroom & FB reel co-assortment with Louis Poulsen." },
-      "aesthetic": { "value": 8.9, "reason": "Organic birch slats create iconic warm Japandi glow beloved in HK wood-tone renovations." },
-      "practicality": { "value": 5.4, "reason": "Native 220–240V, but large Ø54×68cm pendant volume + hardwired install limit impulse purchases." },
-      "priceLadder": { "value": 7.6, "reason": "Directly complements PH 5 / PH 2/1 dining & living spend (HK$9,720–10,850)." },
-      "marginSupply": { "value": 7.6, "reason": "Stocked on Mohd; Manks HK$9,720 vs EU ~€850–1,100 (~HK$7,111–9,202) gives modest spread before freight." },
-      "trustRisk": { "value": 8.2, "reason": "Handmade bent birch quality separates originals clearly from poor imitations." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 2,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-manks-octo", "src-manks-secto", "src-muse-manks", "src-mohd-catalog"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.6,
+        "reason": "Verified Manks HK showroom & FB reel co-assortment with Louis Poulsen."
+      },
+      "aesthetic": {
+        "value": 8.9,
+        "reason": "Organic birch slats create iconic warm Japandi glow beloved in HK wood-tone renovations."
+      },
+      "practicality": {
+        "value": 5.4,
+        "reason": "Native 220–240V, but large Ø54×68cm pendant volume + hardwired install limit impulse purchases."
+      },
+      "priceLadder": {
+        "value": 7.6,
+        "reason": "Directly complements PH 5 / PH 2/1 dining & living spend (HK$9,720–10,850)."
+      },
+      "marginSupply": {
+        "value": 7.6,
+        "reason": "Stocked on Mohd; Manks HK$9,720 vs EU ~€850–1,100 (~HK$7,111–9,202) gives modest spread before freight."
+      },
+      "trustRisk": {
+        "value": 8.2,
+        "reason": "Handmade bent birch quality separates originals clearly from poor imitations."
+      }
+    },
+    "sourceIds": [
+      "src-manks-octo",
+      "src-manks-secto",
+      "src-muse-manks",
+      "src-mohd-catalog"
+    ]
   },
   {
     "id": "nuura",
@@ -302,22 +763,69 @@
     "heroSkuId": "nuura-blossi",
     "heroAssetFile": "nuura-blossi.webp",
     "tagline": "Modern Danish mouth-blown opal glass — soft Nordic successor next to LP at MyConcept.",
-    "hkStockists": ["MyConcept (40 SKUs)"],
+    "hkStockists": [
+      "MyConcept (40 SKUs)"
+    ],
     "lpPairingNote": "Stocked directly alongside LP at MyConcept (40 SKUs) and cited in Danish retail essay beside Panthella & &Tradition.",
-    "pros": ["Wide HK list vs EU spread (Blossi Table HK$9,780 vs Mohd ~€679)", "Stunning warm champagne/gold opal glow aligns with LP Nocturne mood", "Low counterfeit flooding compared to Panthella/Flowerpot", "Stocked on Mohd"],
-    "risks": ["Mouth-blown glass increases breakage risk in shipping", "Younger brand (2017) needs brief story introduction in HK"],
+    "pros": [
+      "Wide HK list vs EU spread (Blossi Table HK$9,780 vs Mohd ~€679)",
+      "Stunning warm champagne/gold opal glow aligns with LP Nocturne mood",
+      "Low counterfeit flooding compared to Panthella/Flowerpot",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Mouth-blown glass increases breakage risk in shipping",
+      "Younger brand (2017) needs brief story introduction in HK"
+    ],
     "verdict": "High-Ticket Anchor",
-    "channelSignals": { "dealerMyConcept": 2, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 0 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 6.0, "reason": "MyConcept carries 40 Nuura SKUs beside LP; also linked in DK retail essay (Muse non-HK context)." },
-      "aesthetic": { "value": 8.8, "reason": "Refined Nordic brass + mouth-blown glass captures Nordic soft light exceptionally well." },
-      "practicality": { "value": 5.8, "reason": "Native 220–240V compact table/wall pieces, but glass shades demand heavy packaging." },
-      "priceLadder": { "value": 7.6, "reason": "Liila 1 (HK$3,680) to Blossi Table (HK$9,780–10,880) hits the PH 2/1 upgrade pocket." },
-      "marginSupply": { "value": 8.4, "reason": "Stocked on Mohd; Blossi Table HK$9,780 vs Mohd €679 (~HK$5,680 ex-ship) is a very strong gross spread." },
-      "trustRisk": { "value": 7.8, "reason": "Low dupe saturation; newer brand needs a short editorial note." }
+    "channelSignals": {
+      "dealerMyConcept": 2,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 0
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-nuura", "src-mohd-blossi", "src-muse-report"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.0,
+        "reason": "MyConcept carries 40 Nuura SKUs beside LP; also linked in DK retail essay (Muse non-HK context)."
+      },
+      "aesthetic": {
+        "value": 8.8,
+        "reason": "Refined Nordic brass + mouth-blown glass captures Nordic soft light exceptionally well."
+      },
+      "practicality": {
+        "value": 5.8,
+        "reason": "Native 220–240V compact table/wall pieces, but glass shades demand heavy packaging."
+      },
+      "priceLadder": {
+        "value": 7.6,
+        "reason": "Liila 1 (HK$3,680) to Blossi Table (HK$9,780–10,880) hits the PH 2/1 upgrade pocket."
+      },
+      "marginSupply": {
+        "value": 8.4,
+        "reason": "Stocked on Mohd; Blossi Table HK$9,780 vs Mohd €679 (~HK$5,680 ex-ship) is a very strong gross spread."
+      },
+      "trustRisk": {
+        "value": 7.8,
+        "reason": "Low dupe saturation; newer brand needs a short editorial note."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-nuura",
+      "src-mohd-blossi",
+      "src-muse-report"
+    ]
   },
   {
     "id": "northern",
@@ -334,22 +842,69 @@
     "heroSkuId": "north-birdy",
     "heroAssetFile": "northern-birdy.webp",
     "tagline": "Birger Dahl's 1952 Birdy — understated Nordic mid-century desk & reading companion.",
-    "hkStockists": ["MyConcept (58 SKUs)"],
+    "hkStockists": [
+      "MyConcept (58 SKUs)"
+    ],
     "lpPairingNote": "Stocked right beside LP at MyConcept (58 SKUs) and recommended on Reddit for 'cozy Nordic fixtures' alongside Louis Poulsen.",
-    "pros": ["Metal shades ship safely with low breakage", "True 1952 mid-century Nordic heritage (Birger Dahl)", "Strong HK retail vs EU spread on Birdy Table (HK$4,640–5,840 vs ~€250–380)", "Stocked on Mohd"],
-    "risks": ["Lower HK social/XHS pull than Danish/Italian icons", "No viral portable SKU for fast acquisition"],
+    "pros": [
+      "Metal shades ship safely with low breakage",
+      "True 1952 mid-century Nordic heritage (Birger Dahl)",
+      "Strong HK retail vs EU spread on Birdy Table (HK$4,640–5,840 vs ~€250–380)",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Lower HK social/XHS pull than Danish/Italian icons",
+      "No viral portable SKU for fast acquisition"
+    ],
     "verdict": "Strong Addition",
-    "channelSignals": { "dealerMyConcept": 2, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 5.8, "reason": "58 SKUs at MyConcept beside LP + Reddit recommendation; quiet HK social footprint." },
-      "aesthetic": { "value": 8.0, "reason": "Classic matte-metal + brass reading silhouettes complement PH tables effortlessly." },
-      "practicality": { "value": 7.8, "reason": "Native 220–240V, compact table/wall mounts, durable spun aluminum shades." },
-      "priceLadder": { "value": 7.2, "reason": "Sits cleanly in the middle HK$4.6k–8.1k gap between Panthella 250 and PH 2/1." },
-      "marginSupply": { "value": 7.8, "reason": "Stocked on Mohd; Birdy HK$4,640–5,840 vs EU ~€250–380 (~HK$2,091–3,179 ex-ship) leaves healthy room." },
-      "trustRisk": { "value": 7.8, "reason": "Low dupe saturation; authentic Norwegian heritage appeals to purists." }
+    "channelSignals": {
+      "dealerMyConcept": 2,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 0,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-northern", "src-mohd-catalog", "src-reddit-lp"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 1,
+      "tier3Global": 1,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 5.8,
+        "reason": "58 SKUs at MyConcept beside LP + Reddit recommendation; quiet HK social footprint."
+      },
+      "aesthetic": {
+        "value": 8.0,
+        "reason": "Classic matte-metal + brass reading silhouettes complement PH tables effortlessly."
+      },
+      "practicality": {
+        "value": 7.8,
+        "reason": "Native 220–240V, compact table/wall mounts, durable spun aluminum shades."
+      },
+      "priceLadder": {
+        "value": 7.2,
+        "reason": "Sits cleanly in the middle HK$4.6k–8.1k gap between Panthella 250 and PH 2/1."
+      },
+      "marginSupply": {
+        "value": 7.8,
+        "reason": "Stocked on Mohd; Birdy HK$4,640–5,840 vs EU ~€250–380 (~HK$2,091–3,179 ex-ship) leaves healthy room."
+      },
+      "trustRisk": {
+        "value": 7.8,
+        "reason": "Low dupe saturation; authentic Norwegian heritage appeals to purists."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-northern",
+      "src-mohd-catalog",
+      "src-reddit-lp"
+    ]
   },
   {
     "id": "hay",
@@ -366,22 +921,69 @@
     "heroSkuId": "hay-pc-portable",
     "heroAssetFile": "hay-pc-portable.webp",
     "tagline": "PC Portable & Matin pleated lamps — ultra-approachable Danish gateway below Panthella.",
-    "hkStockists": ["HOMELESS.hk"],
+    "hkStockists": [
+      "HOMELESS.hk"
+    ],
     "lpPairingNote": "High HK youth/renter overlap via HOMELESS.hk alongside &Tradition Flowerpot and Audo Carrie; Matin offers pleated warmth under HK$2,500.",
-    "pros": ["Lowest friction price point (HK$1,085 PC Portable; HK$2,095 Matin Ø30)", "Matin's pleated cotton shade & brass stem delight Instagram/XHS", "Easy, lightweight shipping & USB-C charging", "Stocked on Mohd"],
-    "risks": ["Thin margin on PC Portable (HOMELESS already HK$1,085 vs EU ~€90–130)", "Lower luxury prestige could slightly dilute PH heirloom tone if over-indexed"],
+    "pros": [
+      "Lowest friction price point (HK$1,085 PC Portable; HK$2,095 Matin Ø30)",
+      "Matin's pleated cotton shade & brass stem delight Instagram/XHS",
+      "Easy, lightweight shipping & USB-C charging",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Thin margin on PC Portable (HOMELESS already HK$1,085 vs EU ~€90–130)",
+      "Lower luxury prestige could slightly dilute PH heirloom tone if over-indexed"
+    ],
     "verdict": "Entry Traffic Pair",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 2, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 6.6, "reason": "Core HOMELESS lighting peer beside &Tradition/Audo/Verpan; strong entry-tier buyer overlap." },
-      "aesthetic": { "value": 7.4, "reason": "Matin reads refined & warm; PC Portable reads casual/functional rather than heirloom." },
-      "practicality": { "value": 9.2, "reason": "Ultra-light, water-resistant ABS (PC Portable), USB-C; Matin shade ships flat/light." },
-      "priceLadder": { "value": 7.4, "reason": "Strong acquisition funnel (HK$1,085–2,477), though lacks a PH-tier HK$8k+ anchor." },
-      "marginSupply": { "value": 4.8, "reason": "Stocked on Mohd, but HOMELESS HK$1,085 leaves almost no room below EU ~€90–130 (~HK$753–1,088)." },
-      "trustRisk": { "value": 6.2, "reason": "Mass-design visibility brings lookalikes, though low price reduces fake incentives." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-hl-hay-pc", "src-hl-hay-matin", "src-mohd-catalog", "src-fds-hay"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 2,
+      "tier3Global": 0,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.6,
+        "reason": "Core HOMELESS lighting peer beside &Tradition/Audo/Verpan; strong entry-tier buyer overlap."
+      },
+      "aesthetic": {
+        "value": 7.4,
+        "reason": "Matin reads refined & warm; PC Portable reads casual/functional rather than heirloom."
+      },
+      "practicality": {
+        "value": 9.2,
+        "reason": "Ultra-light, water-resistant ABS (PC Portable), USB-C; Matin shade ships flat/light."
+      },
+      "priceLadder": {
+        "value": 7.4,
+        "reason": "Strong acquisition funnel (HK$1,085–2,477), though lacks a PH-tier HK$8k+ anchor."
+      },
+      "marginSupply": {
+        "value": 4.8,
+        "reason": "Stocked on Mohd, but HOMELESS HK$1,085 leaves almost no room below EU ~€90–130 (~HK$753–1,088)."
+      },
+      "trustRisk": {
+        "value": 6.2,
+        "reason": "Mass-design visibility brings lookalikes, though low price reduces fake incentives."
+      }
+    },
+    "sourceIds": [
+      "src-hl-hay-pc",
+      "src-hl-hay-matin",
+      "src-mohd-catalog",
+      "src-fds-hay"
+    ]
   },
   {
     "id": "marset",
@@ -398,22 +1000,70 @@
     "heroSkuId": "mar-followme",
     "heroAssetFile": "marset-followme.webp",
     "tagline": "FollowMe oak-handle portable — warm Spanish café icon rivaling Panthella 160.",
-    "hkStockists": ["HOMELESS.hk"],
+    "hkStockists": [
+      "HOMELESS.hk"
+    ],
     "lpPairingNote": "Stocked at HOMELESS beside &Tradition/Audo/Verpan; Muse surfaced HK taste-framing FB post for Marset (not directly LP-paired).",
-    "pros": ["FollowMe created the modern rechargeable designer-lamp category", "Oak handle + polycarbonate dome travels very safely", "Dipping Light offers jewel-like Nocturne glow", "Stocked on Mohd"],
-    "risks": ["Weaker direct LP-pairing proof in HK than &Tradition/Artemide/Audo", "Dipping glass sphere requires fragile packing"],
+    "pros": [
+      "FollowMe created the modern rechargeable designer-lamp category",
+      "Oak handle + polycarbonate dome travels very safely",
+      "Dipping Light offers jewel-like Nocturne glow",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Weaker direct LP-pairing proof in HK than &Tradition/Artemide/Audo",
+      "Dipping glass sphere requires fragile packing"
+    ],
     "verdict": "Strong Addition",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 1 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 1 },
-    "scores": {
-      "overlap": { "value": 5.6, "reason": "Same HOMELESS portable shelf as VP9/Carrie/Pantop + HK taste FB mention (unpaired with LP)." },
-      "aesthetic": { "value": 8.4, "reason": "FollowMe oak + warm diffused glow is pure tactile warmth; Dipping shines in dark rooms." },
-      "practicality": { "value": 9.0, "reason": "Durable USB-C tilting polycarbonate dome with compact HK footprint." },
-      "priceLadder": { "value": 7.8, "reason": "FollowMe (HK$2,150) & Dipping Portable (HK$4,255) bracket Panthella 160/250 cleanly." },
-      "marginSupply": { "value": 6.8, "reason": "Stocked on Mohd; FollowMe HK$2,150 vs EU ~€150–180 (~HK$1,255–1,506 ex-ship) gives decent margin." },
-      "trustRisk": { "value": 7.0, "reason": "Oak handle craftsmanship stands out from cheap plastic imitations." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 1
     },
-    "sourceIds": ["src-hl-marset", "src-hl-dipping", "src-mohd-catalog", "src-fds-followme", "src-muse-report"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 2,
+      "tier3Global": 0,
+      "metaMuse": 1
+    },
+    "scores": {
+      "overlap": {
+        "value": 5.6,
+        "reason": "Same HOMELESS portable shelf as VP9/Carrie/Pantop + HK taste FB mention (unpaired with LP)."
+      },
+      "aesthetic": {
+        "value": 8.4,
+        "reason": "FollowMe oak + warm diffused glow is pure tactile warmth; Dipping shines in dark rooms."
+      },
+      "practicality": {
+        "value": 9.0,
+        "reason": "Durable USB-C tilting polycarbonate dome with compact HK footprint."
+      },
+      "priceLadder": {
+        "value": 7.8,
+        "reason": "FollowMe (HK$2,150) & Dipping Portable (HK$4,255) bracket Panthella 160/250 cleanly."
+      },
+      "marginSupply": {
+        "value": 6.8,
+        "reason": "Stocked on Mohd; FollowMe HK$2,150 vs EU ~€150–180 (~HK$1,255–1,506 ex-ship) gives decent margin."
+      },
+      "trustRisk": {
+        "value": 7.0,
+        "reason": "Oak handle craftsmanship stands out from cheap plastic imitations."
+      }
+    },
+    "sourceIds": [
+      "src-hl-marset",
+      "src-hl-dipping",
+      "src-mohd-catalog",
+      "src-fds-followme",
+      "src-muse-report"
+    ]
   },
   {
     "id": "vitra-akari",
@@ -430,22 +1080,75 @@
     "heroSkuId": "akari-1a",
     "heroAssetFile": "vitra-akari-1a.webp",
     "tagline": "Isamu Noguchi washi-paper icons (EU 220–240V Vitra edition only; JP 100V excluded).",
-    "hkStockists": ["IG Select Shop (@tacktackstudio)", "Cross-border EU (Vitra / Mohd / FDS)"],
+    "hkStockists": [
+      "IG Select Shop (@tacktackstudio)",
+      "Cross-border EU (Vitra / Mohd / FDS)"
+    ],
     "lpPairingNote": "Verified in Muse report inside BOTH an HK creator rental home beside PH 5 (@xxtkaka) AND an HK select-shop grid (@tacktackstudio), plus Reddit & XHS.",
-    "pros": ["One of the highest organic HK/XHS aesthetic pairings with LP PH 5", "Ultra-light flat-pack paper box ships cheap", "EU Vitra editions run 220–240V (avoids JP 100V transformer trap!)", "Stocked on Mohd"],
-    "risks": ["SEVERE Carousell HK replica flood (HK$380 fakes everywhere!)", "Fragile handmade mulberry washi paper — easy to puncture", "EU Type-C plug requires UK/HK adapter note", "No clear authorised HK retail price anchor online"],
+    "pros": [
+      "One of the highest organic HK/XHS aesthetic pairings with LP PH 5",
+      "Ultra-light flat-pack paper box ships cheap",
+      "EU Vitra editions run 220–240V (avoids JP 100V transformer trap!)",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "SEVERE Carousell HK replica flood (HK$380 fakes everywhere!)",
+      "Fragile handmade mulberry washi paper — easy to puncture",
+      "EU Type-C plug requires UK/HK adapter note",
+      "No clear authorised HK retail price anchor online"
+    ],
     "verdict": "Selective / Watch",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 2, "tier3Global": 3, "metaMuse": 2 },
-    "scores": {
-      "overlap": { "value": 8.0, "reason": "Verified HK creator pairing with PH 5 (@xxtkaka) + @tacktackstudio + top Reddit & XHS pairing." },
-      "aesthetic": { "value": 9.4, "reason": "Museum-level sculpture; warm Japandi diffused glow harmonises with Poul Henningsen effortlessly." },
-      "practicality": { "value": 5.0, "reason": "EU Vitra edition is 220–240V, but paper tears easily and ships with EU Type-C plug needing adapter." },
-      "priceLadder": { "value": 6.8, "reason": "EU ~€359–695 (~HK$3,003–5,814 ex-ship) sits cleanly between Panthella 250 & PH 2/1." },
-      "marginSupply": { "value": 6.4, "reason": "Stocked on Mohd; lack of prominent HK authorised retail anchor leaves buyers comparing EU directly." },
-      "trustRisk": { "value": 3.4, "reason": "Extreme counterfeit noise on Carousell HK (HK$380 fakes); buyers struggle to tell authentic Gifu stamps." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 2
     },
-    "sourceIds": ["src-muse-xxtkaka", "src-muse-tacktack", "src-mohd-akari", "src-smow-akari", "src-carousell-akari", "src-reddit-lp", "src-xhs-lamps"]
+    "evidenceTierCounts": {
+      "tier1Hk": 1,
+      "tier2CrossBorder": 2,
+      "tier3Global": 2,
+      "metaMuse": 2
+    },
+    "scores": {
+      "overlap": {
+        "value": 8.0,
+        "reason": "Verified HK creator pairing with PH 5 (@xxtkaka) + @tacktackstudio + top Reddit & XHS pairing."
+      },
+      "aesthetic": {
+        "value": 9.4,
+        "reason": "Museum-level sculpture; warm Japandi diffused glow harmonises with Poul Henningsen effortlessly."
+      },
+      "practicality": {
+        "value": 5.0,
+        "reason": "EU Vitra edition is 220–240V, but paper tears easily and ships with EU Type-C plug needing adapter."
+      },
+      "priceLadder": {
+        "value": 6.8,
+        "reason": "EU ~€359–695 (~HK$3,003–5,814 ex-ship) sits cleanly between Panthella 250 & PH 2/1."
+      },
+      "marginSupply": {
+        "value": 6.4,
+        "reason": "Stocked on Mohd; lack of prominent HK authorised retail anchor leaves buyers comparing EU directly."
+      },
+      "trustRisk": {
+        "value": 3.4,
+        "reason": "Extreme counterfeit noise on Carousell HK (HK$380 fakes); buyers struggle to tell authentic Gifu stamps."
+      }
+    },
+    "sourceIds": [
+      "src-muse-xxtkaka",
+      "src-muse-tacktack",
+      "src-mohd-akari",
+      "src-smow-akari",
+      "src-carousell-akari",
+      "src-reddit-lp",
+      "src-xhs-lamps"
+    ]
   },
   {
     "id": "foscarini",
@@ -462,22 +1165,69 @@
     "heroSkuId": "fos-binic",
     "heroAssetFile": "foscarini-binic.webp",
     "tagline": "Binic compact desk lamp & Lumiere blown-glass — sculptural Italian warmth.",
-    "hkStockists": ["MyConcept (9 SKUs)"],
+    "hkStockists": [
+      "MyConcept (9 SKUs)"
+    ],
     "lpPairingNote": "Stocked beside LP at MyConcept and highlighted in MyConcept's HK lighting guide, though modest active online SKU count (9).",
-    "pros": ["Binic (HK$2,698) is adorable, compact, durable polycarbonate", "Lumiere Nuances (HK$7,280) matches PH 2/1 presence", "Authentic Italian prestige without extreme dupe noise", "Stocked on Mohd"],
-    "risks": ["Modest HK dealer visibility (only 9 SKUs at MyConcept)", "Lumiere blown-glass shade is fragile for air shipping"],
+    "pros": [
+      "Binic (HK$2,698) is adorable, compact, durable polycarbonate",
+      "Lumiere Nuances (HK$7,280) matches PH 2/1 presence",
+      "Authentic Italian prestige without extreme dupe noise",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Modest HK dealer visibility (only 9 SKUs at MyConcept)",
+      "Lumiere blown-glass shade is fragile for air shipping"
+    ],
     "verdict": "Selective / Watch",
-    "channelSignals": { "dealerMyConcept": 1, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 1, "hkForumsAndSocial": 0 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 5.0, "reason": "Named in MyConcept's HK brand guide alongside LP, but only 9 SKUs and minimal HK social hits." },
-      "aesthetic": { "value": 8.0, "reason": "Strong Italian sculptural curves; Lumiere excels in warm evening scenes." },
-      "practicality": { "value": 6.4, "reason": "Native 220–240V; Binic travels safely while Lumiere blown glass demands careful double-boxing." },
-      "priceLadder": { "value": 7.6, "reason": "Binic (HK$2,698) & Lumiere (HK$7,280–7,680) mirror our two-tier price architecture." },
-      "marginSupply": { "value": 7.0, "reason": "Stocked on Mohd; decent MyConcept pricing headroom without heavy local online discounting." },
-      "trustRisk": { "value": 7.2, "reason": "Well-respected Italian maker with far fewer HK knockoffs than Flowerpot/Akari." }
+    "channelSignals": {
+      "dealerMyConcept": 1,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 1,
+      "hkForumsAndSocial": 0
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-foscarini", "src-mc-blog-en", "src-mohd-catalog"]
+    "evidenceTierCounts": {
+      "tier1Hk": 3,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 5.0,
+        "reason": "Named in MyConcept's HK brand guide alongside LP, but only 9 SKUs and minimal HK social hits."
+      },
+      "aesthetic": {
+        "value": 8.0,
+        "reason": "Strong Italian sculptural curves; Lumiere excels in warm evening scenes."
+      },
+      "practicality": {
+        "value": 6.4,
+        "reason": "Native 220–240V; Binic travels safely while Lumiere blown glass demands careful double-boxing."
+      },
+      "priceLadder": {
+        "value": 7.6,
+        "reason": "Binic (HK$2,698) & Lumiere (HK$7,280–7,680) mirror our two-tier price architecture."
+      },
+      "marginSupply": {
+        "value": 7.0,
+        "reason": "Stocked on Mohd; decent MyConcept pricing headroom without heavy local online discounting."
+      },
+      "trustRisk": {
+        "value": 7.2,
+        "reason": "Well-respected Italian maker with far fewer HK knockoffs than Flowerpot/Akari."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-foscarini",
+      "src-mc-blog-en",
+      "src-mohd-catalog"
+    ]
   },
   {
     "id": "ilkw",
@@ -494,22 +1244,71 @@
     "heroSkuId": "ilkw-snowman8",
     "heroAssetFile": "ilkw-snowman8.webp",
     "tagline": "Korean heritage bulb maker's viral Snowman 8 & 22 V2 — playful HK IG/XHS companion.",
-    "hkStockists": ["ALOT Living HK", "IG Select Shop (@tacktackstudio)"],
+    "hkStockists": [
+      "ALOT Living HK",
+      "IG Select Shop (@tacktackstudio)"
+    ],
     "lpPairingNote": "Unexpected Muse catch: appeared in 2 distinct HK LP-linked Instagram contexts — rental home alongside PH 5 (@xxtkaka) and @tacktackstudio beside Panthella 160.",
-    "pros": ["Strong organic HK Gen-Z / millennial appeal (IP44 USB-C Snowman 8!)", "Snowman 22 V2 (HK$2,913) steps cleanly into Panthella 250 territory", "Durable polycarbonate, tiny boxes, dual 2700K/5000K LED", "Authentic 1962 Korean manufacturer (not dropship)"],
-    "risks": ["Not stocked on Mohd (requires Korean wholesale / distributor sourcing)", "Snowman 8 HK$389 ticket is too low standalone (better as add-on/bundle!)", "Less prestige alignment with heirloom PH 3/2 buyers"],
+    "pros": [
+      "Strong organic HK Gen-Z / millennial appeal (IP44 USB-C Snowman 8!)",
+      "Snowman 22 V2 (HK$2,913) steps cleanly into Panthella 250 territory",
+      "Durable polycarbonate, tiny boxes, dual 2700K/5000K LED",
+      "Authentic 1962 Korean manufacturer (not dropship)"
+    ],
+    "risks": [
+      "Not stocked on Mohd (requires Korean wholesale / distributor sourcing)",
+      "Snowman 8 HK$389 ticket is too low standalone (better as add-on/bundle!)",
+      "Less prestige alignment with heirloom PH 3/2 buyers"
+    ],
     "verdict": "Entry Traffic Pair",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 0, "hkMedia": 0, "hkForumsAndSocial": 2 },
-    "evidenceTierCounts": { "tier1Hk": 2, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 2 },
-    "scores": {
-      "overlap": { "value": 6.4, "reason": "Verified in 2 distinct HK LP-linked IG accounts (@xxtkaka beside PH 5, @tacktackstudio beside Panthella 160)." },
-      "aesthetic": { "value": 6.6, "reason": "Charming warm Korean minimalism; playful rather than museum-grade heritage." },
-      "practicality": { "value": 9.4, "reason": "85g IP44 USB-C Snowman 8 & durable polycarbonate Snowman 22 V2; virtually unbreakable in transit." },
-      "priceLadder": { "value": 5.8, "reason": "Snowman 8 (HK$389) works as gift/bundle; Snowman 22 V2 (HK$2,913) fits mid-portable tier." },
-      "marginSupply": { "value": 4.6, "reason": "Not on Mohd; Buy&Ship/Korean direct sellers cap Snowman 8–15 margin tightly in HK." },
-      "trustRisk": { "value": 6.4, "reason": "MoMA-curated credibility helps, though younger HK awareness outside Instagram/Korean design fans." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 0,
+      "hkMedia": 0,
+      "hkForumsAndSocial": 2
     },
-    "sourceIds": ["src-alot-ilkw", "src-muse-xxtkaka", "src-muse-tacktack", "src-moma-ilkw"]
+    "evidenceTierCounts": {
+      "tier1Hk": 1,
+      "tier2CrossBorder": 0,
+      "tier3Global": 1,
+      "metaMuse": 2
+    },
+    "scores": {
+      "overlap": {
+        "value": 6.4,
+        "reason": "Verified in 2 distinct HK LP-linked IG accounts (@xxtkaka beside PH 5, @tacktackstudio beside Panthella 160)."
+      },
+      "aesthetic": {
+        "value": 6.6,
+        "reason": "Charming warm Korean minimalism; playful rather than museum-grade heritage."
+      },
+      "practicality": {
+        "value": 9.4,
+        "reason": "85g IP44 USB-C Snowman 8 & durable polycarbonate Snowman 22 V2; virtually unbreakable in transit."
+      },
+      "priceLadder": {
+        "value": 5.8,
+        "reason": "Snowman 8 (HK$389) works as gift/bundle; Snowman 22 V2 (HK$2,913) fits mid-portable tier."
+      },
+      "marginSupply": {
+        "value": 4.6,
+        "reason": "Not on Mohd; Buy&Ship/Korean direct sellers cap Snowman 8–15 margin tightly in HK."
+      },
+      "trustRisk": {
+        "value": 6.4,
+        "reason": "MoMA-curated credibility helps, though younger HK awareness outside Instagram/Korean design fans."
+      }
+    },
+    "sourceIds": [
+      "src-alot-ilkw",
+      "src-muse-xxtkaka",
+      "src-muse-tacktack",
+      "src-moma-ilkw"
+    ]
   },
   {
     "id": "muuto",
@@ -526,22 +1325,68 @@
     "heroSkuId": "muuto-tip",
     "heroAssetFile": "muuto-tip.webp",
     "tagline": "New Nordic architectural minimalism — Tip desk lamp & Ambit spun-aluminum pendants.",
-    "hkStockists": ["HOMELESS.hk"],
+    "hkStockists": [
+      "HOMELESS.hk"
+    ],
     "lpPairingNote": "Core Scandinavian neighbour at HOMELESS & Finnish Design Shop, appealing to clean modern HK offices and compact dining nooks.",
-    "pros": ["Durable powder-coated aluminum shades ship cleanly", "Tip Table (HK$3,249) & Ambit Ø25 (HK$2,749) fill practical gaps", "Clean minimalist aesthetic pairs calmly with PH", "Stocked on Mohd"],
-    "risks": ["Zero direct LP-paired HK Meta sightings in Muse sample", "Understated silhouettes generate less viral IG/XHS excitement than mushroom lamps"],
+    "pros": [
+      "Durable powder-coated aluminum shades ship cleanly",
+      "Tip Table (HK$3,249) & Ambit Ø25 (HK$2,749) fill practical gaps",
+      "Clean minimalist aesthetic pairs calmly with PH",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Zero direct LP-paired HK Meta sightings in Muse sample",
+      "Understated silhouettes generate less viral IG/XHS excitement than mushroom lamps"
+    ],
     "verdict": "Selective / Watch",
-    "channelSignals": { "dealerMyConcept": 0, "dealerManks": 0, "dealerHomeless": 2, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 0 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 4.4, "reason": "Same HOMELESS/FDS Nordic audience, but zero direct LP co-occurrence seen in HK media or Muse." },
-      "aesthetic": { "value": 7.6, "reason": "Refined functional Nordic minimalism, though less iconic/emotional than Panthella or Atollo." },
-      "practicality": { "value": 8.0, "reason": "Native 220–240V compact metal construction, low breakage risk." },
-      "priceLadder": { "value": 7.0, "reason": "Tip (HK$3,249) & Ambit (HK$1,949–6,595) sit neatly in mid-tier functional lighting." },
-      "marginSupply": { "value": 6.4, "reason": "Stocked on Mohd; moderate spread vs Nordic Nest/FDS frequent seasonal codes." },
-      "trustRisk": { "value": 7.6, "reason": "Low dupe saturation and clean Knoll-owned Danish brand governance." }
+    "channelSignals": {
+      "dealerMyConcept": 0,
+      "dealerManks": 0,
+      "dealerHomeless": 2,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 0,
+      "hkForumsAndSocial": 0
     },
-    "sourceIds": ["src-hl-muuto-tip", "src-hl-muuto-ambit", "src-mohd-catalog"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 4.4,
+        "reason": "Same HOMELESS/FDS Nordic audience, but zero direct LP co-occurrence seen in HK media or Muse."
+      },
+      "aesthetic": {
+        "value": 7.6,
+        "reason": "Refined functional Nordic minimalism, though less iconic/emotional than Panthella or Atollo."
+      },
+      "practicality": {
+        "value": 8.0,
+        "reason": "Native 220–240V compact metal construction, low breakage risk."
+      },
+      "priceLadder": {
+        "value": 7.0,
+        "reason": "Tip (HK$3,249) & Ambit (HK$1,949–6,595) sit neatly in mid-tier functional lighting."
+      },
+      "marginSupply": {
+        "value": 6.4,
+        "reason": "Stocked on Mohd; moderate spread vs Nordic Nest/FDS frequent seasonal codes."
+      },
+      "trustRisk": {
+        "value": 7.6,
+        "reason": "Low dupe saturation and clean Knoll-owned Danish brand governance."
+      }
+    },
+    "sourceIds": [
+      "src-hl-muuto-tip",
+      "src-hl-muuto-ambit",
+      "src-mohd-catalog"
+    ]
   },
   {
     "id": "anglepoise",
@@ -558,21 +1403,67 @@
     "heroSkuId": "ang-type75-mini",
     "heroAssetFile": "anglepoise-type75-mini.webp",
     "tagline": "British spring-arm icon (Paul Smith editions) — study-desk companion beside LP.",
-    "hkStockists": ["MyConcept (4 SKUs)"],
+    "hkStockists": [
+      "MyConcept (4 SKUs)"
+    ],
     "lpPairingNote": "Stocked beside LP at MyConcept; competes softly with Artemide Tolomeo Micro for design-literate HK home-office desks.",
-    "pros": ["British 220–240V Type-G heritage (naturally compatible with HK sockets!)", "Paul Smith colour editions pop nicely as desk accents", "Durable metal construction", "Stocked on Mohd"],
-    "risks": ["Very small MyConcept assortment (4 SKUs) & minimal HK lighting buzz", "Task-lamp function has narrower emotional pull than warm ambient icons"],
+    "pros": [
+      "British 220–240V Type-G heritage (naturally compatible with HK sockets!)",
+      "Paul Smith colour editions pop nicely as desk accents",
+      "Durable metal construction",
+      "Stocked on Mohd"
+    ],
+    "risks": [
+      "Very small MyConcept assortment (4 SKUs) & minimal HK lighting buzz",
+      "Task-lamp function has narrower emotional pull than warm ambient icons"
+    ],
     "verdict": "Selective / Watch",
-    "channelSignals": { "dealerMyConcept": 1, "dealerManks": 0, "dealerHomeless": 0, "dealerColourLiving": 0, "dealerLaneCrawford": 0, "crossBorderFdsMohd": 2, "hkMedia": 0, "hkForumsAndSocial": 0 },
-    "evidenceTierCounts": { "tier1Hk": 1, "tier2CrossBorder": 1, "tier3Global": 1, "metaMuse": 0 },
-    "scores": {
-      "overlap": { "value": 4.2, "reason": "Only 4 SKUs at MyConcept and zero HK social LP pairings observed." },
-      "aesthetic": { "value": 7.2, "reason": "Beloved British industrial classic, though more utilitarian than sculptural warm-glow lamps." },
-      "practicality": { "value": 8.4, "reason": "Native UK 220–240V standard + sturdy metal arm mechanics." },
-      "priceLadder": { "value": 6.2, "reason": "Type 75 Mini/Desk (HK$2,680–2,980) sits in one narrow desk tier." },
-      "marginSupply": { "value": 6.6, "reason": "Stocked on Mohd; decent pricing parity without heavy HK parallel-import crowding." },
-      "trustRisk": { "value": 7.8, "reason": "Authentic UK constant-tension spring mechanism is well respected and hard to fake cleanly." }
+    "channelSignals": {
+      "dealerMyConcept": 1,
+      "dealerManks": 0,
+      "dealerHomeless": 0,
+      "dealerColourLiving": 0,
+      "dealerLaneCrawford": 0,
+      "crossBorderFdsMohd": 2,
+      "hkMedia": 0,
+      "hkForumsAndSocial": 0
     },
-    "sourceIds": ["src-mc-lighting", "src-mc-anglepoise", "src-mohd-catalog"]
+    "evidenceTierCounts": {
+      "tier1Hk": 2,
+      "tier2CrossBorder": 1,
+      "tier3Global": 0,
+      "metaMuse": 0
+    },
+    "scores": {
+      "overlap": {
+        "value": 4.2,
+        "reason": "Only 4 SKUs at MyConcept and zero HK social LP pairings observed."
+      },
+      "aesthetic": {
+        "value": 7.2,
+        "reason": "Beloved British industrial classic, though more utilitarian than sculptural warm-glow lamps."
+      },
+      "practicality": {
+        "value": 8.4,
+        "reason": "Native UK 220–240V standard + sturdy metal arm mechanics."
+      },
+      "priceLadder": {
+        "value": 6.2,
+        "reason": "Type 75 Mini/Desk (HK$2,680–2,980) sits in one narrow desk tier."
+      },
+      "marginSupply": {
+        "value": 6.6,
+        "reason": "Stocked on Mohd; decent pricing parity without heavy HK parallel-import crowding."
+      },
+      "trustRisk": {
+        "value": 7.8,
+        "reason": "Authentic UK constant-tension spring mechanism is well respected and hard to fake cleanly."
+      }
+    },
+    "sourceIds": [
+      "src-mc-lighting",
+      "src-mc-anglepoise",
+      "src-mohd-catalog"
+    ]
   }
 ]
