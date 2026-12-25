@@ -93,7 +93,17 @@
       "p2-src-grau-locator",
       "p2-src-mohd-p2",
       "p2-src-polluxx"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Sunset-warm German aluminium — a cordless calm none of your friends have seen in Causeway Bay.",
+      "pitchEn": "Forget plastic mood lamps that look flat the second you turn them off. Salt is precision-machined in Germany from anodised aluminium and glass optic, built to dim smoothly all the way down to a candle-warm 1300K sunset glow — the kind of quiet light that genuinely signals your long Hong Kong workday is over. Charge it via side USB-C in two hours, set it on your table wire-free, and own a piece you won’t bump into in every local showroom.",
+      "bestForEn": "Evening dining tables, bedside unwind rituals, and design lovers chasing something truly ahead of HK retail.",
+      "objectionEn": "Yes, cheaper lookalikes copy the outline — but they can’t replicate GRAU’s real machined metal weight, glass optic clarity, or true 1300K sunset dimming curve.",
+      "hookZh": "德國精工陽極氧化鋁日落燈——喺銅鑼灣行勻都未必見過嘅低調神器。",
+      "pitchZh": "熄燈就顯膠感嘅氣氛燈可以收埋啦。德國品牌 GRAU 嘅 Salt 用陽極氧化鋁同玻璃光學鏡片精雕而成，最迷人係 1300K 至 2700K 嘅日落調光，一扭暗就似將夕陽請返入屋，真正令香港漫長一日安靜落嚟。側面 USB-C 兩小時快充無線擺枱，仲唔怕同身邊朋友撞款。",
+      "bestForZh": "晚餐枱、睡前放鬆儀式，或者想搶先擁有香港少見德國設計燈嘅你。",
+      "objectionZh": "市面有外觀相似嘅平價仿款，但抄唔到真正車削金屬手感、光學鏡片透度同 1300K 日落暖光過渡。"
+    }
   },
   {
     "id": "vaarnii",
@@ -186,7 +196,17 @@
       "p2-src-vaarnii-hans",
       "p2-src-vaarnii-hoop",
       "p2-src-fds-vaarnii"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Brutalist Finnish pine that glows like a roaring cabin fire inside a high-rise apartment.",
+      "pitchEn": "Reissued from Hans-Agne Jakobsson’s 1960s masterworks by Helsinki’s boldest young studio, Vaarnii’s Hans series swaps clinical white plastic for honest, golden Finnish pine veneer. Switched on, warm E27 light catches every stepped wood ring like glowing embers — instantly softening glass towers and concrete ceilings across Hong Kong. Because Vaarnii doesn’t operate a local showroom here, yours will genuinely stop dinner guests mid-sentence.",
+      "bestForEn": "Dining pendants, warm timber renovations, and architectural collectors looking beyond white domes.",
+      "objectionEn": "Runs natively on Hong Kong’s 220–240V grid with standard electrician install. Just keep natural pine away from direct window dampness and enjoy how the wood deepens gracefully with age.",
+      "hookZh": "芬蘭松木層疊出好似北歐木屋營火咁溫暖嘅建築光影。",
+      "pitchZh": "芬蘭新銳品牌 Vaarnii 重新演繹大師 Hans-Agne Jakobsson 嘅 1960 年代經典，用真實芬蘭松木薄片取代常見嘅白膠燈罩。一開燈，暖光沿住一層層木紋透出，溫潤得似木屋火光，令香港石屎高樓即刻多份大地溫度。由於香港仲未有本地陳列室，每次朋友上門食飯都會忍唔住問你喺邊度搵。",
+      "bestForZh": "飯廳主吊燈、原木裝修單位，或者睇厭咗純白蘑菇燈嘅建築設計迷。",
+      "objectionZh": "原生 220–240V 兼容香港電網，一般電工即可安裝；日常避開潮濕窗邊，松木色澤仲會隨時間變得更有韻味。"
+    }
   },
   {
     "id": "original-btc",
@@ -279,7 +299,17 @@
       "p2-src-muse-p3-obtc",
       "p2-src-obtc-hector",
       "p2-src-mohd-p2"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Hand-cast English bone china that glows like opal glass — with a native Hong Kong plug straight from the box.",
+      "pitchEn": "Crafted in Stoke-on-Trent since 1990, Original BTC’s Hector Medium Dome brings quiet British tactility to bedside tables and reading nooks. Its translucent bone-china shade warms the bulb into a soft, milky glow while the trademark cotton-braided cord adds heritage charm without looking stuffy. Even better: it arrives with a native UK Type-G plug that slots straight into Hong Kong walls — zero adaptors needed.",
+      "bestForEn": "Bedside reading, cozy study corners, and heritage interiors that appreciate real English ceramics.",
+      "objectionEn": "Two honest notes before you fall in love: Hector uses a crisp classic on/off switch (non-dimmable), and unlike cheap high-street metal lookalikes, real slip-cast English bone china glows softly right through the shade itself.",
+      "hookZh": "英國手造骨瓷溫潤透光，仲要原生三腳插頭直插香港插座。",
+      "pitchZh": "Original BTC 自 1990 年堅持英國工藝，Hector Medium Dome 嘅骨瓷燈罩喺開燈嗰刻會透出好似牛奶般柔和嘅暖光，配上標誌性棉質編織電線，低調又有英倫復古氣息。最方便係原裝英規 Type-G 三腳插頭，開箱直插香港牆身插座，連轉插都慳返。",
+      "bestForZh": "床頭閱讀位、書房角落，或者欣賞英國陶瓷工藝同低調質感嘅屋主。",
+      "objectionZh": "誠實話你知：呢款係經典開關掣（不設調光）；而且市面上平價金屬仿款遮死光線，只有真正英國骨瓷先可以連成個燈罩一齊溫柔發光。"
+    }
   },
   {
     "id": "rubn",
@@ -372,7 +402,17 @@
       "p2-src-rubn-lektor",
       "p2-src-rubn-stockists",
       "p2-src-mohd-p2"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Rare Swedish workshop brass built to order — for buyers who want zero overlap with every showroom in town.",
+      "pitchEn": "Since 1951, Sweden’s RUBN has quietly crafted solid-brass and lacquered-aluminium luminaires with precision you normally only see in bespoke architecture. Niclas Hoflin’s Lektor Table trims away every extra flourish so crisp lines, tactile weight, and calm warm downlight do the talking. You won’t find RUBN stacked in Causeway Bay or on every feed — owning one feels like discovering Sweden’s best-kept lighting secret.",
+      "bestForEn": "Executive desks, quiet living-room consoles, and collectors who prize rarity over hype.",
+      "objectionEn": "Built to order in solid metal for 220–240V grids (simple plug adaptor for EU-spec), Lektor ships tough, skips fragile glass drama, and ages gracefully for decades.",
+      "hookZh": "1951 年瑞典小眾黃銅燈廠，香港幾乎零撞款嘅內行收藏。",
+      "pitchZh": "RUBN 由 1951 年一直喺瑞典人手打造實心黃銅同烤漆鋁燈具，低調到好多香港人都未聽過，但建築師圈內出咗名講究。Niclas Hoflin 設計嘅 Lektor 枱燈減走所有多餘裝飾，只靠份量、比例同安靜嘅下照暖光說話，絕對唔係喺銅鑼灣隨處可見嘅大路款。",
+      "bestForZh": "書房主枱、客廳玄關櫃，或者比起跟風更重視稀缺度同工藝嘅收藏家。",
+      "objectionZh": "原生 220–240V 實心金屬機身（歐規加轉插即可用），運送穩陣唔怕碎，愈用愈有金屬歲月質感。"
+    }
   },
   {
     "id": "kimu",
@@ -464,7 +504,17 @@
       "p2-src-muse-p3-kimu",
       "p2-src-kimu-portable",
       "p2-src-josuia-kimu"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Pull the lantern down for calm, tuck it up for focus — award-winning East-meets-Nordic poetry, now cordless.",
+      "pitchEn": "Taiwan’s KIMU Design captures the heart of both Japanese washi lanterns and crisp Nordic form in the New Old Portable. Pull the industrial paper lantern down to cast a serene, cloud-like glow across dinner; tuck it neatly back inside its ceramic-textured metal dome for clean directional reading light. Ours is strictly the USB-C rechargeable edition (6–18h runtime, 4-step touch dimming) — zero Taiwan 110V corded worries, just pure effortless travel-light poetry.",
+      "bestForEn": "Dining tables, bedside calm, reading nooks, and gifts that celebrate refined contemporary East Asian design.",
+      "objectionEn": "Note carefully: corded Taiwan lamps are 110V, so we offer only the universal USB-C Portable edition — safe in Hong Kong, lightweight, and backed by Red Dot & German Design awards.",
+      "hookZh": "拉低變紙燈籠、收起變北歐罩——紅點獎台灣設計，USB-C 無線版零電壓煩惱。",
+      "pitchZh": "台灣柒木設計嘅《另・一盞東西》移動燈將東方紙燈籠同西方俐落金屬罩融為一體：拉開工業和紙燈籠即刻化成溫柔氣氛光，收起就變返集中清晰嘅閱讀光，似有兩盞燈喺手。我哋嚴選 USB-C 充電版（6–18 小時續航、四段觸控調光），完全避開台灣 110V 插電問題，香港安心即用。",
+      "bestForZh": "餐枱、床頭安靜角落、閱讀時間，或者想送一份最有東方當代詩意嘅禮物。",
+      "objectionZh": "貼心提醒：有線款係台灣 110V，所以我哋只揀通用 USB-C 移動版，榮獲紅點及德國設計大獎，香港充電零煩惱。"
+    }
   },
   {
     "id": "karman",
@@ -557,7 +607,17 @@
       "p2-src-karman-papiria",
       "p2-src-huda",
       "p2-src-mohd-p2"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "A slim Italian silhouette that magnetically anchors even through a linen tablecloth.",
+      "pitchEn": "Known across Italy for poetic, architectural storytelling, Karman brings effortless cleverness to the cordless table with Papiria. Sculpted in minimalist aluminium with a tactile paper-effect diffuser, touch dimming, and selectable colour temperatures, its magnetic base clips cleanly to metal plates — even hidden under a tablecloth during breezy balcony dinners. Zero cords, zero Hong Kong retail saturation, pure Italian wit.",
+      "bestForEn": "Dining tables, entertaining nights, balconies, and modern flats wanting understated Italian flair.",
+      "objectionEn": "USB-C charging eliminates voltage headaches completely, and the compact aluminium body travels safely with far less breakage risk than ceramic or glass centerpieces.",
+      "hookZh": "意大利詩意遇上聰明磁吸設計，鋪住枱布都可以穩穩吸住唔怕跌。",
+      "pitchZh": "意大利品牌 Karman 擅長將建築感變成帶點詩意嘅生活細節。Papiria 移動燈用纖細鋁身配上紙紋擴散效果，觸控即可調光及切換色溫；最聰明係底部磁吸系統，可以隔住餐枱布穩穩吸附喺鐵片底座上面，露台食飯吹風都夠穩陣。USB-C 充電無需轉插，仲係香港罕有嘅意大利小眾選擇。",
+      "bestForZh": "居家宴客餐枱、露台晚餐，或者想搵一盞低調又夠聰明嘅意大利無線燈。",
+      "objectionZh": "全鋁機身輕巧耐用唔怕碎，USB-C 通用充電，完全唔使擔心電壓或者插頭問題。"
+    }
   },
   {
     "id": "bover",
@@ -651,7 +711,17 @@
       "p2-src-zodiac-p2",
       "p2-src-huda",
       "p2-src-mohd-p2"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Barcelona handwoven warmth engineered for humid Hong Kong summers and indoor-outdoor living.",
+      "pitchEn": "Designed by Joana Bover and Gonzalo Milá in Barcelona, Bover’s Nans and Garota series wrap warm 220–240V light in intricate, handwoven synthetic fibre. That means you get the dreamy, tactile glow of rattan and Mediterranean summers — without worrying about Hong Kong’s 90% humidity, mould, or fragile weaving splitting apart. Hang one over a dining table or balcony nook to instantly bring coastal calm home.",
+      "bestForEn": "Balconies, terrace dining, humid coastal flats, and open-plan rooms craving organic texture.",
+      "objectionEn": "Unlike untreated bamboo or natural rattan that warps in Hong Kong’s wet season, Bover’s engineered synthetic weave stays crisp, cleanable, and weather-tough for years.",
+      "hookZh": "巴塞隆拿手工編織暖光，專治香港潮濕天氣又帶嚟地中海鬆弛感。",
+      "pitchZh": "Joana Bover 同 Gonzalo Milá 設計嘅 Nans／Garota 系列，用手工編織耐用合成纖維包住 220–240V 暖光，望落有天然藤編嗰份溫柔層次，卻完全唔怕香港回南天潮濕發霉或者變形。掛喺露台定開放式飯廳，即刻有地中海度假屋嗰份放鬆感覺。",
+      "bestForZh": "露台、半戶外飯廳、潮濕海邊單位，或者想幫屋企增添編織層次嘅空間。",
+      "objectionZh": "普通藤燈喺香港潮濕季節好易變形發黑，Bover 專用工程編織纖維防潮又易打理，長掛都依然靚仔。"
+    }
   },
   {
     "id": "lumir",
@@ -744,7 +814,17 @@
       "p2-src-muse-p3-lumir",
       "p2-src-lumir-kr",
       "p2-src-lumir-intl"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "IP65 waterproof Korean engineering in a refined giftable shell — ready for dining tables, showers, or storms.",
+      "pitchEn": "LUMIR blends real Seoul lighting optics (wide-angle OSRAM LEDs) with playful, tactile forms that brighten any Hong Kong flat instantly. Go architectural with the die-cast aluminium R Portable or soft and joyful with the glass Yeolmae fruit silhouette — both charge magnetically / via USB-C and handle splashes effortlessly (IP65 on R Portable). Easy to gift, easy to tuck into a compact flat, and still off the radar in local Hong Kong malls.",
+      "bestForEn": "Gift occasions, desk corners, bathrooms, humid balconies, and stylish everyday mood lighting.",
+      "objectionEn": "Don’t confuse engineering with novelty gadgets: R Portable pairs real IP65 weatherproofing and OSRAM optical clarity in a sleek metal housing built to travel cleanly.",
+      "hookZh": "韓國光學品牌 IP65 防水設計——玩味果實感定金屬俐落感都任你揀。",
+      "pitchZh": "首爾品牌 LUMIR 將實用光學工程（廣角 OSRAM LED）藏入超討喜嘅外型入面：想型格就揀壓鑄鋁 R Portable（IP65 防水），想溫柔就揀果實造型嘅 Yeolmae。兩款都支援磁吸／USB-C 充電，放書枱、浴室或者露台都得，而且暫時喺香港商場幾乎買唔到。",
+      "bestForZh": "送禮、書枱角落、浴室放鬆、潮濕露台，或者想喺細單位加一點輕鬆質感。",
+      "objectionZh": "唔係普通平價小夜燈，R Portable 有真正 IP65 防水規格加光學透鏡，亮度均勻而且紮實耐攜。"
+    }
   },
   {
     "id": "neoz",
@@ -836,7 +916,17 @@
       "p2-src-muse-p3",
       "p2-src-neoz-piccolo",
       "p2-src-neoz-cooee"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "The secret cordless lamp glowing on Michelin-starred dining tables — now ready for yours with a HK plug included.",
+      "pitchEn": "Since 1983, Sydney’s NEOZ has quietly lit the world’s finest restaurants with glare-free spun-metal downlight you feel rather than stare into. Both Cooee 2c and the machined brass Piccolo arrive with universal 100–240V charging trays and multi-country plugs including Hong Kong’s own Type-G — plus replaceable batteries and bodies so you buy once and keep it working for a decade.",
+      "bestForEn": "Formal dining tables, wine corners, quiet minimalist apartments, and buyers who hate disposable electronics.",
+      "objectionEn": "Forget sealed rechargeable lamps that die when the battery ages — NEOZ builds modular, serviceable hospitality hardware meant to stay on your table year after year, straight out of the box on HK sockets.",
+      "hookZh": "全球米芝蓮餐廳餐枱背後嘅秘密無線燈——原裝包埋香港三腳插。",
+      "pitchZh": "由 1983 年開始，澳洲 NEOZ 專為頂級餐廳打造完全唔刺眼嘅車削金屬下照氣氛燈。無論 Cooee 2c 定實心黃銅 Piccolo，原裝已經連國際 100–240V 多國充電座（包埋香港 Type-G 三腳插！），最難得係電池同燈身都可以獨立更換，買一盞真正可以用足好多年。",
+      "bestForZh": "餐枱主氣氛燈、酒櫃角、極簡實用派家居，或者好憎「電池老化就要成盞換」嘅買家。",
+      "objectionZh": "市面唔少充電燈電池死咗就變垃圾，NEOZ 用模組化可維修餐廳級結構，加上香港直插插頭，長遠計其實最慳心。"
+    }
   },
   {
     "id": "moongkle",
@@ -928,7 +1018,17 @@
       "p2-src-muse-p3-moongkle",
       "p2-src-moongkle-tw",
       "p2-src-moongkle-kr"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "A tiny Korean lighthouse for your nightstand — warm stone-and-globe calm at an impulse-gift price.",
+      "pitchEn": "Inspired by a solitary lighthouse beam, Seoul studio Moongkle crafted Beacon with a speckled, stone-textured base and a frosted glowing globe no wider than a coffee mug (Ø72 × H137mm). Charge it over USB-C, place it on the tiniest Hong Kong bedside ledge or bookshelf, and enjoy instant warmth that looks thoughtfully curated rather than mass-market plastic. Already a cult hit in Korea and Taiwan — still fresh territory in Hong Kong.",
+      "bestForEn": "Tiny bedside ledges, bookshelves, office desks, Secret Santa / housewarming add-on gifts.",
+      "objectionEn": "Yes, it’s petite — and that’s the magic in a compact flat: big visual texture in a footprint that leaves room for your phone, mug, and book.",
+      "hookZh": "韓國燈塔靈感掌心小燈，細過一隻咖啡杯咁慳位又治癒。",
+      "pitchZh": "首爾工作室 Moongkle 嘅 Beacon 靈感來自孤獨而溫暖嘅燈塔，麻點石紋底座配上霧面圓球燈罩，直徑只有 72mm（高 137mm），擺喺最窄嘅香港床頭櫃或者書架都綽綽有餘。USB-C 充電即用，喺韓國同台灣已經人氣爆燈，喺香港仲未有人撞款。",
+      "bestForZh": "超窄床頭櫃、書架點綴、辦公室枱面，或者做新居禮盒入面最討喜嘅加購驚喜。",
+      "objectionZh": "細細盞正正係佢喺香港細單位嘅優勢——放埋部電話、水杯同書之後依然有呼吸空間。"
+    }
   },
   {
     "id": "helle-mardahl",
@@ -1022,7 +1122,17 @@
       "p2-src-hm-eu",
       "p2-src-mplus-hm",
       "p2-src-ssense-hm"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Signed Danish mouth-blown glass art — the joyful collectible piece guests talk about all night.",
+      "pitchEn": "If your apartment is full of calm white walls and quiet wood, one hand-blown Bon Bon Table Lamp from Copenhagen’s Helle Mardahl changes the entire story. Each signed lamp is mouth-blown in saturated candy-coloured glass in small batches — no two bubbles or curves are ever identical — casting a warm, luminous glow through brass details. Forget blending in; this is functional art you’ll keep on display like a prized sculpture.",
+      "bestForEn": "Statement consoles, pastel/eclectic living rooms, and collectors seeking signed Danish glass art.",
+      "objectionEn": "Because it’s genuine mouth-blown glass on 230V EU spec (simple HK adaptor), treat it like a prized vase: give it a calm perch away from tight walkways and enjoy a one-of-a-kind original nobody else owns.",
+      "hookZh": "丹麥簽名手工吹製糖果玻璃燈——擺一盞就夠令全場傾足一晚。",
+      "pitchZh": "如果你屋企本身以米白、木色為主調，丹麥設計師 Helle Mardahl 嘅 Bon Bon 玻璃燈就係最令人心動嘅焦點。每一盞都係小量手工吹製並附簽名，氣泡同弧度獨一無二，開燈時通透糖果色玻璃配黃銅細節，光影靚到似一件識發光嘅現代藝術品。",
+      "bestForZh": "玄關焦點櫃、玩味感客廳，或者想收藏真正丹麥手工簽名玻璃藝術嘅買家。",
+      "objectionZh": "正宗口吹玻璃加上 230V 歐規（配轉插即用），建議放喺穩妥唔易撞到嘅櫃面，好似珍惜一件花瓶一樣欣賞佢嘅獨一無二。"
+    }
   },
   {
     "id": "articolo-studios",
@@ -1114,6 +1224,16 @@
       "p2-src-muse-p3-articolo",
       "p2-src-articolo",
       "p2-src-ladeux"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Melbourne quiet-luxury bronze and fluted glass — boutique-hotel wall sculpture for your renovation.",
+      "pitchEn": "Crafted in Melbourne from cast bronze and mouth-blown textured glass, Articolo Studios’ Cubo Wall Sconce turns an ordinary Hong Kong hallway or beside-bed wall into a five-star architectural statement. Warm 220–240V dimmable light catches every ripple in the thick handmade glass, delivering unmistakable calm luxury with zero flashy logos. If you’re renovating and want walls that feel custom-commissioned rather than catalogue-bought, start here.",
+      "bestForEn": "Full apartment renovations, bedside hardwired sconces, entry hallways, and quiet-luxury master suites.",
+      "objectionEn": "Because Cubo is a hardwired architectural fixture crafted in heavy bronze and textured glass, plan wiring with your electrician early — once installed, it reads like bespoke hospitality architecture.",
+      "hookZh": "澳洲墨爾本鑄銅配口吹壓紋玻璃，令屋企牆身即刻升格五星酒店質感。",
+      "pitchZh": "墨爾本建築燈飾品牌 Articolo Studios 嘅 Cubo 壁燈，用實心鑄銅同手工吹製壓紋玻璃將普通走廊或者床頭牆變成安靜而有份量嘅建築焦點。220–240V 暖光穿透厚實玻璃紋理，唔靠浮誇 logo，一眼就感覺到係為新屋度身訂造嘅靜奢品味。",
+      "bestForZh": "全屋裝修項目、床頭暗線壁燈、玄關走廊，或者追求精品酒店氛圍嘅主人套房。",
+      "objectionZh": "呢款屬於硬接線建築級燈具，記得喺裝修早期同電工夾好出線位；一裝上去嘅質感完全唔係普通零售燈可以比。"
+    }
   }
 ]

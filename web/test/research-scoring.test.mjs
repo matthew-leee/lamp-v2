@@ -283,3 +283,18 @@ test("source rigor: zero bare homepage URLs (except login-gated allowlist) and 1
     );
   }
 });
+
+test("customer sales pitches: present on all 30 brands (EN + zh-HK), zero internal jargon leakage", () => {
+  const p1Brands = readJson("plan1-brands.json");
+  const p2Brands = readJson("plan2-brands.json");
+  const internalRe = /\b(mohd|l0|l1|l2|l3|margin|spread|muse|tier a|tier b|authorised dealer|authorized dealer)\b/i;
+
+  for (const b of [...p1Brands, ...p2Brands]) {
+    const bp = b.buyerPitch;
+    assert.ok(bp, `missing buyerPitch on ${b.id}`);
+    for (const key of ["hookEn", "pitchEn", "bestForEn", "objectionEn", "hookZh", "pitchZh", "bestForZh", "objectionZh"]) {
+      assert.ok(typeof bp[key] === "string" && bp[key].trim().length >= 12, `short/missing buyerPitch.${key} on ${b.id}`);
+      assert.doesNotMatch(bp[key], internalRe, `internal jargon leaked into buyerPitch.${key} on ${b.id}`);
+    }
+  }
+});

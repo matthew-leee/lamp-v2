@@ -76,6 +76,17 @@ export interface SocialAudit {
   samplePostUrl: string;
 }
 
+export interface BuyerPitch {
+  hookEn: string;
+  pitchEn: string;
+  bestForEn: string;
+  objectionEn: string;
+  hookZh: string;
+  pitchZh: string;
+  bestForZh: string;
+  objectionZh: string;
+}
+
 export interface ResearchBrand {
   id: string;
   name: string;
@@ -85,6 +96,7 @@ export interface ResearchBrand {
   whiteSpaceLevel?: WhiteSpaceLevel;
   whyNotInHk?: string;
   socialAudit?: SocialAudit;
+  buyerPitch?: BuyerPitch;
   segment: BuyerSegment;
   relationship: BrandRelationship;
   powerBadge: "USB-C" | "220–240V" | "USB-C + 220–240V";

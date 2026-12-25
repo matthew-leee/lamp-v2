@@ -81,7 +81,17 @@
       "src-hj-brands",
       "src-reddit-lp",
       "src-xhs-lamps"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "The Danish icon that turns any 400 sq ft Hong Kong corner into a quiet Copenhagen evening.",
+      "pitchEn": "If you love the soft glow of a classic Panthella, Verner Panton’s Flowerpot VP9 is its natural companion. Two lacquered domes cradle the bulb so you only ever feel warm, gentle light — never a harsh glare in your eyes after a long day. It charges effortlessly over USB-C with three dimming steps, so you can carry it from your study desk to dinner to the bedside table with zero trailing cables.",
+      "bestForEn": "Bedside shelf, compact dining table, or housewarming gift for someone who appreciates real Danish design.",
+      "objectionEn": "Cheap dome lamps flatten out the second you switch them off — Flowerpot VP9 carries Verner Panton’s exact 1968 proportions and clean, lacquered finish that holds its presence day and night.",
+      "hookZh": "一盞來自哥本哈根嘅經典圓頂，令香港細單位夜晚即刻安靜溫柔落嚟。",
+      "pitchZh": "如果你已經鍾意 Panthella 嗰種唔刺眼嘅暖光，Verner Panton 設計嘅 Flowerpot VP9 絕對係最夾嘅拍檔。雙層圓頂燈罩遮住燈泡直射，夜晚開燈只剩低柔和均勻嘅光暈，睇落好舒服。支援 USB-C 充電同三段調光，冇電線阻住，由書枱拎去飯枱再拎返床頭一樣咁自在。",
+      "bestForZh": "床頭櫃、細餐枱，或者送畀鍾意北歐設計嘅朋友做新居禮物。",
+      "objectionZh": "坊間平價「蘑菇燈」熄燈之後望落好膠好單薄；VP9 保留 1968 年原版比例同細緻烤漆質感，開唔開燈都似一件雕塑擺設。"
+    }
   },
   {
     "id": "artemide",
@@ -167,7 +177,17 @@
       "src-hj-brands",
       "src-reddit-lp",
       "src-xhs-lamps"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Italian engineering that disappears into your desk — until you notice how effortlessly it lights your night.",
+      "pitchEn": "Michele De Lucchi and Giancarlo Fassina’s Tolomeo Micro is the rare desk lamp architects actually keep at home for decades. Machined from anodised aluminium with a poised spring arm, it directs crisp, focused light straight onto your book or laptop while keeping the rest of the room calm and uncluttered. Compact enough for a Hong Kong study nook, yet unmistakably serious about craft.",
+      "bestForEn": "Home-office desks, reading corners, and narrow bedside ledges where floor space matters.",
+      "objectionEn": "Yes, a basic clip lamp costs less — but Tolomeo Micro stays balanced at any angle for years without drooping, and runs natively on Hong Kong’s 220–240V grid (with a simple plug adaptor if European-spec).",
+      "hookZh": "建築師屋企用足幾十年都唔會換嘅意大利工作燈。",
+      "pitchZh": "Tolomeo Micro 唔靠花巧外型搶鏡，而係靠精準嘅陽極氧化鋁結構同彈簧臂，一推就停喺你想要嘅角度，光線集中又唔會照花成間房。身形夠纖巧，擺喺香港書房細枱或者床頭層架剛剛好，真正做到「耐用、好用、耐睇」。",
+      "bestForZh": "在家工作書枱、閱讀角落，或者唔想佔太多空間嘅床頭位。",
+      "objectionZh": "普通枱燈用半年較位就會垂低，Tolomeo 嘅經典平衡機構勝在夠穩陣；原生支援香港 220–240V 電壓（歐規插頭只須配轉插，無需變壓器）。"
+    }
   },
   {
     "id": "flos",
@@ -255,7 +275,17 @@
       "src-fds-bellhop",
       "src-mohd-catalog",
       "src-xhs-lamps"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "The sculptural Italian cordless lamp that makes dinner at home feel like a boutique hotel bar.",
+      "pitchEn": "You already love how a warm mushroom silhouette softens a Hong Kong flat after 9pm — Bellhop is its sharper, architectural cousin. Designed by Edward Barber and Jay Osgerby in rich coloured polycarbonate, its 4-step dimmer casts a crisp, glare-free pool of warm light across the table with zero cables in the way. Charge it via USB-C and watch one small piece instantly elevate the entire room.",
+      "bestForEn": "Dining tables, wine bars, balcony drinks, or a standout gift with instant Italian pedigree.",
+      "objectionEn": "Wondering if cordless feels flimsy? Bellhop has a reassuring weighted feel, a refined 4-step touch dimmer, and the Flos silhouette design lovers recognise from a single glance.",
+      "hookZh": "將屋企餐枱即刻變身精品酒店酒吧嘅意大利無線氣氛燈。",
+      "pitchZh": "如果你鍾意蘑菇燈嗰份柔和感，Edward Barber 同 Jay Osgerby 為 Flos 設計嘅 Bellhop 就係更俐落、更有建築味嘅選擇。亮面聚碳酸酯燈身配四段觸控調光，光線集中又唔刺眼，冇電線纏繞。USB-C 充電即拎即用，一擺上枱成個空間即刻有格調。",
+      "bestForZh": "餐枱、酒櫃吧枱、露台小酌，或者想送一份一眼睇得出質感嘅設計禮物。",
+      "objectionZh": "擔心無線燈太輕似玩具？Bellhop 手感紮實、調光層次細膩，無論開燈定熄燈都係經典意大利設計比例。"
+    }
   },
   {
     "id": "audo-copenhagen",
@@ -341,7 +371,17 @@
       "src-muse-ssteno",
       "src-muse-mc-pendant",
       "src-mohd-catalog"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Mouth-blown opal glass and a quiet handle — Copenhagen hygge built for Hong Kong nights.",
+      "pitchEn": "Some lamps shout for attention; Norm Architects’ Carrie simply makes a room exhale. The frosted opal-glass globe softens the bulb into a warm candle-like glow, framed by a slim powder-coated steel or leather handle you can carry from sofa to balcony. With USB-C charging and three brightness steps, it blends seamlessly beside PH classics without competing with them.",
+      "bestForEn": "Evening wind-down by the sofa, bedside tables, and dinner gatherings where harsh ceiling lights stay off.",
+      "objectionEn": "Plastic portable globes scratch and glare; Carrie’s mouth-blown opal glass gives you that unmistakable warm translucency real glass lovers notice the second it lights up.",
+      "hookZh": "吹製蛋白石玻璃配俐落提把，把哥本哈根嘅鬆弛感帶返香港屋企。",
+      "pitchZh": "Norm Architects 設計嘅 Carrie 唔係浮誇款，而係一開燈就令成間房靜落嚟嗰種耐看燈。霧面蛋白石玻璃將光線化開到好似燭光咁溫柔，配上極簡鋼材／皮革提把，由梳化拎去露台或者睡房都咁順手。支援 USB-C 充電同三段調光，同 PH 系列放埋一齊亦完全唔搶戲。",
+      "bestForZh": "放工後熄大燈用嘅梳化邊燈、床頭夜燈，或者朋友上嚟食飯嘅餐枱氣氛燈。",
+      "objectionZh": "膠罩燈開燈容易有硬光同刮花，Carrie 用嘅係吹製蛋白石玻璃，光澤通透感望落明顯高一班。"
+    }
   },
   {
     "id": "oluce",
@@ -424,7 +464,17 @@
       "src-fds-atollo",
       "src-mohd-catalog",
       "src-reddit-lp"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Geometric Italian sculpture that looks like a museum piece before you even touch the switch.",
+      "pitchEn": "Vico Magistretti’s 1977 Atollo is pure architectural geometry — cylinder, cone, and hemisphere working in effortless balance. In lacquered metal, the underside of the dome catches the dual E27 glow and washes your sideboard with warm, theatrical light while staying completely glare-free. It’s the centerpiece you buy once, build a living room around, and keep through every move.",
+      "bestForEn": "Living-room sideboards, entry consoles, and design-led flats ready for a true forever lamp.",
+      "objectionEn": "It’s an investment, so think cost-per-year: the metal edition is far tougher than blown glass in a busy flat, runs on native 220–240V with universal dimming, and never goes out of style.",
+      "hookZh": "唔使開燈都已經似藝術館藏品嘅意大利幾何雕塑。",
+      "pitchZh": "Vico Magistretti 喺 1977 年設計嘅 Atollo，只用圓柱、圓錐同半球三種幾何就成為永恆經典。金屬烤漆版開燈之後，燈罩內壁將暖光溫柔反射落櫃面，完全唔刺眼又有層次。呢盞唔係跟風買嚟影相嘅燈，而係陪你搬幾次屋都依然係全場焦點嘅代表作。",
+      "bestForZh": "客廳邊櫃、玄關櫃，或者想搵一盞真正壓得住場嘅「終身級」主燈。",
+      "objectionZh": "金屬版比玻璃版更耐用、唔怕日常碰撞，原生 220–240V 支援調光，計返用十年二十年其實非常值得。"
+    }
   },
   {
     "id": "gubi",
@@ -505,7 +555,17 @@
       "src-ne-multilite",
       "src-mohd-catalog",
       "src-reddit-lp"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Two rotatable Danish shades — six completely different moods in a single lamp.",
+      "pitchEn": "Hong Kong apartments ask every piece to earn its footprint, and Louis Weisdorf’s Multi-Lite Portable does exactly that. Two quarter-sphere shades rotate independently around its crisp spun-metal frame: aim the light up for soft ambient bounce, down for focused reading, or split them asymmetrically for quiet evening drama. With USB-C charging, you get brass-toned Danish drama without a single cord or electrician.",
+      "bestForEn": "Small living rooms, dining tables, and multi-use spaces that shift from work mode to dinner mode.",
+      "objectionEn": "If you’re tired of static dome lamps that do just one trick, Multi-Lite gives you interactive sculpture plus practical directional light — and zero wall-socket hassle.",
+      "hookZh": "輕輕轉一轉燈罩，一盞丹麥經典即刻變出唔同光影氣氛。",
+      "pitchZh": "香港屋企每吋位都珍貴，Louis Weisdorf 設計嘅 Multi-Lite 移動版就最識「一燈多用」。兩片外罩可以獨立旋轉：向上照係柔和天花反射光，向下照係專注閱讀光，兩邊錯開仲可以造出不對稱雕塑感。USB-C 充電免拉線，由工作枱轉去晚飯枱一樣咁型。",
+      "bestForZh": "客飯廳合一嘅細單位、書枱兼餐枱，或者想揀一件有互動感嘅設計單品。",
+      "objectionZh": "睇厭咗只可以向下照嘅普通圓頂燈，Multi-Lite 可以隨心情調節光影方向，而且完全唔使鑽牆拉電線。"
+    }
   },
   {
     "id": "ambientec",
@@ -586,7 +646,17 @@
       "src-amb-stockist",
       "src-mohd-catalog",
       "src-xhs-lamps"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Machined Japanese metal with candle-level calm — built to survive rain, humidity, and decades of touch.",
+      "pitchEn": "If you appreciate precision the way watch collectors love a mechanical crown, Ambientec’s Turn will win you over in five seconds. Carved in Japan from solid aluminium, brass, or stainless steel by Nao Tamura, it sits heavily in the hand and glows with a soft, flicker-free pool of warm light. Rated IP66 waterproof on a universal charging stand, it moves effortlessly from dining table to humid Hong Kong terrace without flinching.",
+      "bestForEn": "Dining tables, wine nights, balconies, bathrooms, and discerning buyers who want heirloom-grade portability.",
+      "objectionEn": "Yes, Turn costs more than a plastic rechargeable lamp — because you’re buying solid machined metal, IP66 weatherproofing, and serviceable Japanese build quality rather than a disposable battery shell.",
+      "hookZh": "日本車削實心金屬工藝，好似收藏機械錶咁有份量嘅無線氣氛燈。",
+      "pitchZh": "如果你欣賞細節質感，Nao Tamura 為 Ambientec 設計嘅 Turn 一拎上手就會明白點解咁多人鍾意。實心鋁／黃銅／不鏽鋼一體車削，手感沉穩紮實，燈光溫潤唔閃爍。IP66 防水加上國際電壓充電底座，香港潮濕天氣或者拎出露台食飯落雨都唔使驚。",
+      "bestForZh": "餐枱燭光晚餐、露台小酌、浴室放鬆，或者想揀一盞真正「傳得落去」嘅便攜燈。",
+      "objectionZh": "佢比膠質充電燈貴一截，但你買到嘅係實心金屬機身、IP66 防水級別同日本工藝耐用度，唔係用兩年就想掉嘅消耗品。"
+    }
   },
   {
     "id": "verpan",
@@ -666,7 +736,17 @@
       "src-mohd-catalog",
       "src-reddit-lp",
       "src-muse-report"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Pure Verner Panton charm — a flared Danish bell silhouette that plays nicely with every palette.",
+      "pitchEn": "Verpan’s Pantop Ø18 Portable brings Verner Panton’s joyful 1980 bell shape down to a compact, go-anywhere size. The flared polycarbonate shade gently bounces light outward so dinner guests see warm faces, not bare LEDs, and its finishes range from serene cream white to playful chrome and gloss tones. Charge it via USB and drop an instant dose of Danish personality on any narrow shelf.",
+      "bestForEn": "Entry-level Danish design buyers, bookshelves, bedside tables, and colourful eclectic flats.",
+      "objectionEn": "Pantop gives you genuine Verner Panton heritage at an approachable portable ticket — an effortless way to add Danish warmth without rearranging your whole room.",
+      "hookZh": "Verner Panton 標誌性嘅喇叭鐘罩比例，輕巧可愛又夠百搭。",
+      "pitchZh": "Verpan 嘅 Pantop Ø18 移動版將 1980 年經典鐘形輪廓縮小到最適合香港蝸居嘅尺寸。向外展開嘅燈罩將光線均勻柔化，食飯傾偈照落人面夠自然唔生硬；由奶油白到金屬銀都好容易襯屋企色系。USB 充電隨時移動，點綴書架定床頭一樣亮眼。",
+      "bestForZh": "首次入手北歐設計燈嘅買家、書架凹位、床頭櫃，或者想加一抹玩味色彩嘅家居。",
+      "objectionZh": "價位相對親民，唔使大改裝修就可以將正宗 Verner Panton 設計帶返屋企，性價比好高。"
+    }
   },
   {
     "id": "secto-design",
@@ -746,7 +826,17 @@
       "src-manks-secto",
       "src-muse-manks",
       "src-mohd-catalog"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Hand-bent Finnish birch that casts quiet Nordic forest warmth straight across your dining table.",
+      "pitchEn": "Most statement pendants feel heavy in a compact flat, but Seppo Koho’s Octo 4240 floats like air. Handcrafted in Finland from form-pressed birch slats, the open ribs hide the bulb completely from view while filtering warm light softly across wood, plaster, and evening meals. It’s the rare Ø540mm dining centerpiece that adds huge architectural soul without making a low Hong Kong ceiling feel crowded.",
+      "bestForEn": "Dining tables, open-plan living/dining rooms, and renovation projects craving organic wood warmth.",
+      "objectionEn": "Hardwired installation is simple for any HK electrician (native 220–240V E27), and the airy slatted birch body keeps shipping weight and visual bulk remarkably light.",
+      "hookZh": "芬蘭手工彎曲樺木，令餐枱即刻擁有安靜溫潤嘅北歐木香質感。",
+      "pitchZh": "香港樓底通常唔算太高，好多大吊燈一掛上就會覺得壓迫；Seppo Koho 設計嘅 Octo 4240 偏偏又輕盈又有氣勢。芬蘭手工熱壓樺木條將燈泡完全遮蔽，暖光從木縫之間滲出嚟，唔刺眼之餘仲令成張飯枱更有層次。",
+      "bestForZh": "飯廳主吊燈、開放式客飯廳，或者鍾意木系侘寂、北歐自然風嘅新屋裝修。",
+      "objectionZh": "原生 220–240V E27 接口，本地電工安裝方便；中空樺木結構視覺唔焗促，又比實心玻璃吊燈更輕巧安全。"
+    }
   },
   {
     "id": "nuura",
@@ -825,7 +915,17 @@
       "src-mc-nuura",
       "src-mohd-blossi",
       "src-muse-report"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Quiet luxury in mouth-blown opal glass — soft Nordic daylight captured for evening calm.",
+      "pitchEn": "Inspired by the gentle golden light of Scandinavian autumn, Sofie Refer’s Blossi Table pairs a sleek metal stem with a crystal-clear mouth-blown glass dome that hides its warm integrated LED disc. Instead of shooting harsh light straight at your eyes, the glow bounces back across the curved glass like late-afternoon sun on water. It’s serene, refined, and feels effortlessly upscale beside neutral linen, timber, and marble.",
+      "bestForEn": "Master-bedroom sideboards, calm minimalist living rooms, and quiet-luxury apartment styling.",
+      "objectionEn": "Its clean metal-and-glass silhouette pairs naturally with Hong Kong’s native 220–240V grid (just use an adaptor for EU-spec plugs) and won’t visually clash with any white or wood furniture you already own.",
+      "hookZh": "口吹玻璃折射出好似北歐秋日黃昏咁溫柔嘅靜奢暖光。",
+      "pitchZh": "Sofie Refer 設計嘅 Blossi 枱燈將內置暖光 LED 藏喺頂部，光線沿住口吹玻璃弧面折射落金屬燈柱，柔和到好似下午陽光灑落水面咁舒服。整體線條乾淨克制，擺喺米白、原木或者石材家具隔離，唔張揚但質感一眼就睇得出。",
+      "bestForZh": "主人房邊櫃、極簡安靜嘅客廳，或者追求靜奢氛圍嘅家居配搭。",
+      "objectionZh": "支援香港 220–240V 電壓（歐規插頭配轉插即可使用），設計百搭唔挑家具，長放都唔會睇厭。"
+    }
   },
   {
     "id": "northern",
@@ -904,7 +1004,17 @@
       "src-mc-northern",
       "src-mohd-catalog",
       "src-reddit-lp"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "A 1952 Norwegian icon re-energised — sculptural task lighting with unmistakable mid-century poise.",
+      "pitchEn": "First sketched by Birger Dahl in 1952, Northern’s Birdy balances an angled aluminium shade on a crisp steel or brass stem so cleanly it reads like mid-century kinetic art. Direct the warm E27 beam onto your favourite armchair or desk notebook, then tilt it slightly down when you’re done for soft architectural calm. For buyers who love Nordic heritage beyond the usual Copenhagen names, Birdy feels like an insider’s choice.",
+      "bestForEn": "Reading armchairs, architect-inspired desks, and bedside tables needing directional warmth.",
+      "objectionEn": "Unlike fragile paper or trendy resin lamps, Birdy’s solid metal shade and weighted base handle daily adjusting effortlessly on Hong Kong’s 220–240V grid (EU plug adaptor if imported).",
+      "hookZh": "1952 年挪威現代主義經典——比熱門大牌更識貨嘅低調之選。",
+      "pitchZh": "Birger Dahl 喺 1952 年設計嘅 Birdy，用一塊微斜鋁質燈罩配上俐落鋼／黃銅支架，線條乾淨到似件動態雕塑。睇書、做嘢時可以精準調校角度，唔用時向下斜垂就變成一件耐睇嘅角落擺設。如果你唔想屋企撞款，挪威設計嘅 Birdy 夠晒有個性。",
+      "bestForZh": "閱讀單人梳化邊、設計感書枱，或者需要聚焦照明嘅床頭位。",
+      "objectionZh": "全金屬燈罩加穩重底座，日日郁動都唔怕撞爛；支援 220–240V 市電（歐規插頭加轉插即用）。"
+    }
   },
   {
     "id": "hay",
@@ -983,7 +1093,17 @@
       "src-hl-hay-matin",
       "src-mohd-catalog",
       "src-fds-hay"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "No-fuss Danish colour and waterproof practicality — the easiest everyday portable lamp you’ll own.",
+      "pitchEn": "Pierre Charpin’s HAY PC Portable strips lighting down to what you actually need: a clean matte silhouette, soft diffused glow from its hidden polycarbonate diffuser, and a water-resistant ABS shell you never have to baby. Charge it over USB and take it from study desk to dining table to weekend balcony without worrying about knocks, spills, or Hong Kong humidity. Smart, unpretentious design that punches well above its price.",
+      "bestForEn": "First apartment setups, busy desks, renters, outdoor balconies, and effortless housewarming gifts.",
+      "objectionEn": "Want real designer taste without locking up HK$3,000+ or stressing over delicate glass? PC Portable gives you genuine Copenhagen design pedigree in a tough, wipe-clean body.",
+      "hookZh": "防水耐撞、顏色俐落嘅日常便攜燈，完全唔使就住用。",
+      "pitchZh": "Pierre Charpin 為 HAY 設計嘅 PC Portable 將複雜嘢全部減走，留低啞面俐落輪廓同柔和防眩光擴散罩。防潑水 ABS 機身唔怕撞、唔怕濕氣，USB 充電後由書房、餐枱用到露台都輕鬆自在，係非常啱香港日常生活節奏嘅入門設計燈。",
+      "bestForZh": "租屋族、第一間自己屋企、日常工作枱、露台，或者預算啱啱好嘅入伙禮物。",
+      "objectionZh": "唔想一開始就花三千幾又怕打爛玻璃？PC Portable 用實惠價錢就帶到正宗哥本哈根設計返屋企，粗用都一樣靚。"
+    }
   },
   {
     "id": "marset",
@@ -1063,7 +1183,17 @@
       "src-mohd-catalog",
       "src-fds-followme",
       "src-muse-report"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Grab the oak handle, tilt the dome, carry warm light anywhere — Barcelona joy in lamp form.",
+      "pitchEn": "There’s a reason Inma Bermúdez’s FollowMe became a modern classic the moment it launched. The warm bent-oak handle invites you to pick it up like a lantern, while the tilting polycarbonate dome lets you aim gentle, 3-step dimmed light straight onto your book or dinner table. USB-C rechargeable with zero cords, it adds organic wood warmth that softens sleek Hong Kong interiors instantly.",
+      "bestForEn": "Cozy reading nooks, dinner tables, balconies, kids’ bedrooms, and thoughtful housewarming gifts.",
+      "objectionEn": "Many wood-handled lookalikes feel loose or emit cold blue LEDs; FollowMe pairs crisp Barcelona craftsmanship with balanced tilting hinges and genuinely inviting warm light.",
+      "hookZh": "一隻橡木提手加可傾斜燈罩，拎住行到邊暖到邊。",
+      "pitchZh": "Inma Bermúdez 設計嘅 FollowMe 咁受歡迎係有原因嘅：天然橡木彎曲提手好自然令人想拎起佢，而可前後傾斜嘅聚碳酸酯燈罩配合三段調光，睇書定食飯都可以調到最啱角度。USB-C 無線充電，木質細節亦即刻令現代香港家居柔和好多。",
+      "bestForZh": "閱讀角落、晚餐桌面、露台小酌、小朋友房，或者有溫度嘅新居禮物。",
+      "objectionZh": "好多仿款較位好鬆而且燈光偏冷偏白；正版 FollowMe 轉軸順滑實淨，暖光色澤亦明顯更柔和耐睇。"
+    }
   },
   {
     "id": "vitra-akari",
@@ -1148,7 +1278,17 @@
       "src-carousell-akari",
       "src-reddit-lp",
       "src-xhs-lamps"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Isamu Noguchi’s 1951 glowing paper sculpture — museum poetry tailored for 220–240V homes.",
+      "pitchEn": "Few objects calm a room faster than genuine Gifu washi stretched over bamboo ribs. Isamu Noguchi designed the Akari 1A so sunlight and lamplight filter through handmade paper like a quiet lantern, instantly softening sharp concrete walls and glass windows in a Hong Kong apartment. Because ours focuses strictly on the European 220–240V Vitra edition (never 100V Japan-only versions), you get poetic warmth with zero step-down transformer clutter.",
+      "bestForEn": "Japandi or minimalist living rooms, calm bedrooms, and collectors seeking an iconic sculptural lamp.",
+      "objectionEn": "Worried about paper in Hong Kong humidity? Keep Akari away from damp windows and wipe gently dry — its handmade Gifu washi breathes naturally and only needs simple care. EU 220–240V spec uses a simple HK plug adaptor, no transformer.",
+      "hookZh": "野口勇 1951 年手工岐阜和紙光雕塑，專選 220–240V 歐規版。",
+      "pitchZh": "好少燈可以好似 Akari 1A 咁，一開燈就令成間屋靜晒。傳統岐阜手工和紙繃喺竹骨上面，將燈泡化成溫柔透亮嘅光體，特別適合中和香港常見嘅石屎牆同冷硬窗框感。我哋只揀歐規 Vitra 220–240V 版本（絕非日本 100V 版），插香港轉插就用得，唔使拖住隻重甸甸變壓器。",
+      "bestForZh": "Japandi／日系極簡客廳、安靜睡房，或者想收藏一件經典雕塑燈嘅設計迷。",
+      "objectionZh": "擔心香港潮濕影響和紙？只要避開潮濕窗邊、平日乾身輕掃塵，手工和紙其實好耐擺。（歐規 220–240V 只需配轉插，無需變壓器。）"
+    }
   },
   {
     "id": "foscarini",
@@ -1227,7 +1367,17 @@
       "src-mc-foscarini",
       "src-mc-blog-en",
       "src-mohd-catalog"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Petite Italian personality — a cheerful curved spotlight shaped for tight Hong Kong shelves.",
+      "pitchEn": "Designed by Ionna Vautrin for Foscarini, Binic packs playful Italian charm into a compact tabletop footprint inspired by seaside windsocks. Its glossy ABS and polycarbonate shell focuses a cozy, warm downward glow across a bedside stack, hallway console, or narrow bookshelf — zero glare, zero fuss, just effortless character. If your apartment feels a little too beige, Binic brings the smile.",
+      "bestForEn": "Compact bedrooms, entry shelves, creative desks, and buyers who want a subtle pop of colour.",
+      "objectionEn": "Tough ABS/polycarbonate means zero fragile-glass anxiety, and it runs natively on Hong Kong’s 220–240V voltage (simple adaptor if EU-plug spec).",
+      "hookZh": "細細盞夠晒精靈，專為香港窄層架而設嘅意大利設計小物。",
+      "pitchZh": "Ionna Vautrin 為 Foscarini 設計嘅 Binic 靈感來自海邊風向袋，弧形可愛又帶點玩味。體積細細盞，擺喺床頭、玄關窄櫃或者書架都完全唔阻位，將暖光溫柔聚落枱面，唔刺眼之餘仲令偏素色嘅屋企即刻多咗一點靈氣。",
+      "bestForZh": "細睡房、玄關窄架、創意書枱，或者想為素色屋企加一抹柔和色彩嘅你。",
+      "objectionZh": "ABS 加聚碳酸酯外殼耐用唔怕撞，原生支援香港 220–240V 電壓（歐規插頭加轉插即用）。"
+    }
   },
   {
     "id": "ilkw",
@@ -1308,7 +1458,17 @@
       "src-muse-xxtkaka",
       "src-muse-tacktack",
       "src-moma-ilkw"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Seoul’s viral pocket-sized mood lamp — 85 grams of instant warm comfort anywhere.",
+      "pitchEn": "The adorable stacked silhouette that took Seoul cafés and Tokyo design stores by storm now fits right in your palm. ILKW’s Snowman 8 weighs just 85 grams with a magnetic base, IP44 splash resistance, USB-C charging, and selectable warm 2700K or crisp 5000K light. Stick it to a fridge or headboard shelf, toss it in a weekender bag, or gift it to a friend — it brings effortless joy at an easy entry price.",
+      "bestForEn": "Bedside catch-alls, bookshelves, kids’ rooms, travel kits, and under-HK$500 designer gifts.",
+      "objectionEn": "Skip generic imitations — authentic ILKW polycarbonate diffuses cleanly with zero harsh hotspot and switches reliably between warm ambience and clear light.",
+      "hookZh": "首爾咖啡店爆紅嘅掌心雪人燈，只重 85g 隨時拎住走。",
+      "pitchZh": "ILKW 嘅 Snowman 8 用可愛嘅雙層圓弧造型迷倒晒首爾同東京設計店，細細隻只有 85 克重，內建磁吸底座同 IP44 防潑水，仲可以喺 2700K 暖光同 5000K 白光之間切換，USB-C 充電超方便。吸喺金屬架、擺床頭，定係送朋友做禮物都零壓力。",
+      "bestForZh": "床頭小物位、書架裝飾、小朋友房、旅行隨身燈，或者 HK$500 以內嘅有品味禮物。",
+      "objectionZh": "唔好買山寨版，正版聚碳酸酯透光均勻唔會見到一點點硬燈珠，調色切換亦更穩定耐用。"
+    }
   },
   {
     "id": "muuto",
@@ -1386,7 +1546,17 @@
       "src-hl-muuto-tip",
       "src-hl-muuto-ambit",
       "src-mohd-catalog"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "Calm Copenhagen minimalism stripped to pure function — zero clutter on a tight desk.",
+      "pitchEn": "Jens Fager designed Muuto’s Tip Table to feel effortless the moment your hand rests on the button. Cast and extruded in silky matte aluminium, the slender arm tilts cleanly to aim glare-free integrated LED light right where you read or sketch — with no exposed hinges, springs, or visual noise. For quiet, modern Hong Kong interiors that value breathing room, Tip is pure clarity.",
+      "bestForEn": "Minimalist workspaces, bedside reading ledges, and clean Scandinavian apartment renovations.",
+      "objectionEn": "Its powder-coated metal body takes daily use in stride, runs natively on 220–240V (simple plug adaptor for EU-spec), and keeps visual clutter near zero.",
+      "hookZh": "將多餘線條全部刪走，最啱香港細書枱嘅安靜北歐工作燈。",
+      "pitchZh": "Jens Fager 為 Muuto 設計嘅 Tip 枱燈一望落就覺得好舒服：啞面鑄鋁一體線條，冇外露彈簧或者複雜關節，內置柔和 LED 配俐落傾斜燈頭，睇書畫圖光線剛好唔刺眼。如果你追求乾淨有呼吸感嘅現代家居，Tip 就係剛剛好嘅選擇。",
+      "bestForZh": "極簡工作枱、床頭閱讀位，或者偏好俐落北歐風格嘅新屋設計。",
+      "objectionZh": "金屬啞面塗層耐刮易打理，支援 220–240V 電壓（歐規配轉插即用），長期放枱面依然簡潔耐看。"
+    }
   },
   {
     "id": "anglepoise",
@@ -1464,6 +1634,16 @@
       "src-mc-lighting",
       "src-mc-anglepoise",
       "src-mohd-catalog"
-    ]
+    ],
+    "buyerPitch": {
+      "hookEn": "British design heritage since 1935 — dressed in crisp Paul Smith colour.",
+      "pitchEn": "Few desk lamps carry nearly a century of real engineering history. Sir Kenneth Grange’s Type 75 Mini brings Anglepoise’s famous constant-tension arms to a compact scale ideal for Hong Kong desks — dressed here with Paul Smith’s joyful, razor-sharp colour accents. It locks smoothly into position, anchors on a heavy cast-iron base, and adds instant British studio character to any work corner.",
+      "bestForEn": "Home offices, study desks, bookshelves, and collectors who love heritage industrial craft.",
+      "objectionEn": "Sourced in UK spec, Anglepoise plugs natively into Hong Kong’s Type-G sockets with zero adaptors needed — built from solid aluminium and cast iron to outlast trendy plastic lamps.",
+      "hookZh": "1935 年英國經典工程設計，加埋 Paul Smith 標誌性玩味撞色。",
+      "pitchZh": "好少書枱燈好似 Anglepoise 咁背靠近百年英國工藝。Type 75 Mini 將經典平衡臂縮細到更適合香港書枱嘅比例，再撞上 Paul Smith 俐落嘅色塊點綴。重身鑄鐵底座配全鋁燈身，一推即穩唔會走位，擺喺工作枱即刻有倫敦工作室味道。",
+      "bestForZh": "在家工作書枱、書房、書架角落，或者鍾意經典工業設計嘅收藏者。",
+      "objectionZh": "英規版本直插香港三腳插頭（Type-G）完全唔使轉插，鋁金屬同鑄鐵用料紮實耐用。"
+    }
   }
 ]

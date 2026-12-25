@@ -217,6 +217,23 @@ export default function AdminResearchClient({
   );
   const [selectedBrandId, setSelectedBrandId] = useState<string | null>(null);
   const [lightboxAsset, setLightboxAsset] = useState<{ file: string; caption: string } | null>(null);
+  const [pitchLang, setPitchLang] = useState<"en" | "zh">("en");
+  const [pitchCopied, setPitchCopied] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setPitchCopied(false);
+    if (copyTimerRef.current !== null) {
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = null;
+    }
+    return () => {
+      if (copyTimerRef.current !== null) {
+        window.clearTimeout(copyTimerRef.current);
+        copyTimerRef.current = null;
+      }
+    };
+  }, [selectedBrandId]);
 
   // Brand Explorer filters & pagination (Plan 1)
   const [brandSearch, setBrandSearch] = useState("");
@@ -2330,6 +2347,108 @@ export default function AdminResearchClient({
                 </button>
               </form>
             </div>
+
+            {/* Direct-to-Customer HK Sales Pitch */}
+            {selectedResult.brand.buyerPitch && (() => {
+              const bp = selectedResult.brand.buyerPitch;
+              const isZh = pitchLang === "zh";
+              const hook = isZh ? bp.hookZh : bp.hookEn;
+              const body = isZh ? bp.pitchZh : bp.pitchEn;
+              const bestFor = isZh ? bp.bestForZh : bp.bestForEn;
+              const objection = isZh ? bp.objectionZh : bp.objectionEn;
+              const copyText = isZh
+                ? `${selectedResult.brand.name}\n\n${hook}\n\n${body}\n\n最啱空間：${bestFor}\n\n如果客人猶豫：${objection}`
+                : `${selectedResult.brand.name}\n\n${hook}\n\n${body}\n\nBest for: ${bestFor}\n\nIf they hesitate: ${objection}`;
+              return (
+                <section
+                  aria-label="Customer-facing HK sales pitch"
+                  className="mt-5 border border-[var(--color-glow)]/45 bg-[var(--surface-elevated)] p-4 sm:p-5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--color-glow)]">
+                        Direct Customer Pitch · Ready for IG / WhatsApp / PDP
+                      </p>
+                      <h2 className="mt-0.5 font-serif text-lg text-[var(--text-primary)]">
+                        How to Sell {selectedResult.brand.name} to an HK Buyer
+                      </h2>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <div role="group" aria-label="Pitch language" className="inline-flex border border-[var(--border-hairline)] bg-[var(--surface-page)]">
+                        <button
+                          type="button"
+                          aria-pressed={!isZh}
+                          onClick={() => {
+                            setPitchLang("en");
+                            setPitchCopied(false);
+                          }}
+                          className={`min-h-11 px-3 text-[11px] font-medium uppercase tracking-[0.08em] sm:min-h-8 ${
+                            !isZh
+                              ? "bg-[var(--text-primary)] text-[var(--surface-page)]"
+                              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          EN
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={isZh}
+                          onClick={() => {
+                            setPitchLang("zh");
+                            setPitchCopied(false);
+                          }}
+                          className={`min-h-11 px-3 text-[11px] font-medium sm:min-h-8 ${
+                            isZh
+                              ? "bg-[var(--text-primary)] text-[var(--surface-page)]"
+                              : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          }`}
+                        >
+                          繁中
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof navigator !== "undefined" && navigator.clipboard) {
+                            navigator.clipboard.writeText(copyText).then(() => {
+                              setPitchCopied(true);
+                              if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+                              copyTimerRef.current = window.setTimeout(() => {
+                                setPitchCopied(false);
+                                copyTimerRef.current = null;
+                              }, 1800);
+                            }).catch(() => {});
+                          }
+                        }}
+                        className="min-h-11 border border-[var(--border-strong)] bg-[var(--surface-page)] px-3 text-[11px] uppercase tracking-[0.08em] text-[var(--text-primary)] hover:bg-[var(--text-primary)] hover:text-[var(--surface-page)] sm:min-h-8"
+                      >
+                        {pitchCopied ? "Copied ✓" : "Copy pitch"}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="mt-3 font-serif text-base italic text-[var(--text-primary)]">
+                    “{hook}”
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-[var(--text-primary)]">
+                    {body}
+                  </p>
+                  <div className="mt-3 grid grid-cols-1 gap-2 border-t border-[var(--border-hairline)] pt-3 text-xs sm:grid-cols-2">
+                    <div>
+                      <span className="font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                        {isZh ? "最啱空間：" : "Best for: "}
+                      </span>
+                      <span className="text-[var(--text-primary)]">{bestFor}</span>
+                    </div>
+                    <div>
+                      <span className="font-semibold uppercase tracking-[0.08em] text-[var(--text-secondary)]">
+                        {isZh ? "如果客人猶豫：" : "If they hesitate: "}
+                      </span>
+                      <span className="text-[var(--text-primary)]">{objection}</span>
+                    </div>
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* Live Score Breakdown */}
             <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
